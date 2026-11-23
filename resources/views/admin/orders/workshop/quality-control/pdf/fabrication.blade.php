@@ -2,8 +2,12 @@
     $dimensionRows = collect($payload['dimension_checks'] ?? []);
     $materialRows = collect($payload['materials'] ?? []);
     $weldingRows = collect($payload['welding'] ?? []);
-    $beforeFiles = collect($filesByCategory->get('fabrication_before', collect()));
-    $afterFiles = collect($filesByCategory->get('fabrication_after', collect()));
+    $beforeAttachments = collect($filesByCategory->get('fabrication_before', collect()));
+    $afterAttachments = collect($filesByCategory->get('fabrication_after', collect()));
+    $beforeFiles = $beforeAttachments->reject(fn ($file) => $file->isPdf())->values();
+    $afterFiles = $afterAttachments->reject(fn ($file) => $file->isPdf())->values();
+    $beforeHasPdf = $beforeAttachments->contains(fn ($file) => $file->isPdf());
+    $afterHasPdf = $afterAttachments->contains(fn ($file) => $file->isPdf());
     $signature = collect($payload['signature'] ?? []);
     $makerSigned = $report->status === \App\Models\QualityControlReport::STATUS_SUBMITTED
         && $report->hasValidMakerSignature();
@@ -61,7 +65,6 @@
         .photo-cell { width: 50%; border: 1px solid #111; height: 230px; text-align: center; vertical-align: middle; padding: 6px; }
         .photo-cell img { max-width: 100%; max-height: 205px; }
         .photo-caption { margin-top: 4px; font-size: 9px; color: #374151; }
-        .pdf-attachment { margin: 55px auto 8px; width: 75%; border: 1px solid #dc2626; background: #fef2f2; color: #991b1b; padding: 18px 8px; font-size: 13px; font-weight: bold; }
         .muted { color: #6b7280; }
     </style>
 </head>
@@ -209,11 +212,9 @@
                 @foreach ($pageRows as $chunk)
                     <tr>
                         @foreach ($chunk as $file)
-                            @php($path = $file->isPdf() ? null : $imagePath($file))
+                            @php($path = $imagePath($file))
                             <td class="photo-cell">
-                                @if ($file->isPdf())
-                                    <div class="pdf-attachment">LAMPIRAN PDF</div>
-                                @elseif ($path)
+                                @if ($path)
                                     <img src="{{ $path }}" alt="">
                                 @endif
                                 <div class="photo-caption">{{ $file->original_name }}</div>
@@ -227,13 +228,15 @@
             </table>
         </div>
     @empty
-        <div class="page-break">
-            @include('admin.orders.workshop.quality-control.pdf._fabrication-header')
-            <div class="section-title">Gambar teknik Pekerjaan Fabrikasi / Barang Sebelum Repair</div>
-            <table class="photo-grid">
-                <tr><td class="photo-cell muted">Belum ada lampiran.</td><td class="photo-cell"></td></tr>
-            </table>
-        </div>
+        @unless ($beforeHasPdf)
+            <div class="page-break">
+                @include('admin.orders.workshop.quality-control.pdf._fabrication-header')
+                <div class="section-title">Gambar teknik Pekerjaan Fabrikasi / Barang Sebelum Repair</div>
+                <table class="photo-grid">
+                    <tr><td class="photo-cell muted">Belum ada lampiran.</td><td class="photo-cell"></td></tr>
+                </table>
+            </div>
+        @endunless
     @endforelse
 
     @forelse ($afterFiles->chunk(2)->chunk(2) as $pageRows)
@@ -244,11 +247,9 @@
                 @foreach ($pageRows as $chunk)
                     <tr>
                         @foreach ($chunk as $file)
-                            @php($path = $file->isPdf() ? null : $imagePath($file))
+                            @php($path = $imagePath($file))
                             <td class="photo-cell">
-                                @if ($file->isPdf())
-                                    <div class="pdf-attachment">LAMPIRAN PDF</div>
-                                @elseif ($path)
+                                @if ($path)
                                     <img src="{{ $path }}" alt="">
                                 @endif
                                 <div class="photo-caption">{{ $file->original_name }}</div>
@@ -262,13 +263,15 @@
             </table>
         </div>
     @empty
-        <div class="page-break">
-            @include('admin.orders.workshop.quality-control.pdf._fabrication-header')
-            <div class="section-title">Bukti Pendukung Foto Setelah Fabrikasi / Repair dan QC</div>
-            <table class="photo-grid">
-                <tr><td class="photo-cell muted">Belum ada lampiran.</td><td class="photo-cell"></td></tr>
-            </table>
-        </div>
+        @unless ($afterHasPdf)
+            <div class="page-break">
+                @include('admin.orders.workshop.quality-control.pdf._fabrication-header')
+                <div class="section-title">Bukti Pendukung Foto Setelah Fabrikasi / Repair dan QC</div>
+                <table class="photo-grid">
+                    <tr><td class="photo-cell muted">Belum ada lampiran.</td><td class="photo-cell"></td></tr>
+                </table>
+            </div>
+        @endunless
     @endforelse
 </body>
 </html>

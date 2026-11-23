@@ -14,6 +14,7 @@ use App\Services\Approvals\ApprovalNotificationService;
 use App\Services\BengkelTasks\WorkshopWorkPackagePresenter;
 use App\Services\BengkelTasks\WorkshopWorkPackageService;
 use App\Services\QualityControl\QualityControlSignatureService;
+use App\Support\PdfMergeService;
 use App\Support\SignatureImageStorage;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
@@ -273,16 +274,50 @@ class OrderWorkshopQualityControlController extends Controller
         $paper = $type === QualityControlReport::TYPE_REFURBISH ? 'landscape' : 'portrait';
         $filename = 'qc-'.$type.'-'.$order->nomor_order.'.pdf';
 
-        return Pdf::loadView("admin.orders.workshop.quality-control.pdf.{$type}", [
+        $filesByCategory = $qualityControlReport->files->groupBy('category');
+        $pdfOutput = Pdf::loadView("admin.orders.workshop.quality-control.pdf.{$type}", [
             'order' => $order,
             'report' => $qualityControlReport,
             'payload' => $qualityControlReport->payload ?: $this->defaultPayload($order, $type),
-            'filesByCategory' => $qualityControlReport->files->groupBy('category'),
+            'filesByCategory' => $filesByCategory,
             'workPackages' => $qualityControlReport->status === QualityControlReport::STATUS_SUBMITTED
                 && ! empty($qualityControlReport->payload['work_packages_snapshot'] ?? null)
                 ? $qualityControlReport->payload['work_packages_snapshot']
                 : $this->workPackagePresenter->snapshotForOrder($order),
-        ])->setPaper('a4', $paper)->stream($filename);
+        ])->setPaper('a4', $paper)->output();
+
+        if ($type === QualityControlReport::TYPE_FABRICATION) {
+            $attachmentOutputs = collect(['fabrication_before', 'fabrication_after'])
+                ->flatMap(fn (string $category) => collect($filesByCategory->get($category, collect())))
+                ->filter(fn (QualityControlReportFile $file): bool => $file->isPdf())
+                ->map(function (QualityControlReportFile $file): ?string {
+                    $disk = Storage::disk('public');
+
+                    return $disk->exists($file->file_path)
+                        ? ($disk->get($file->file_path) ?: null)
+                        : null;
+                })
+                ->filter()
+                ->values()
+                ->all();
+
+            if ($attachmentOutputs !== []) {
+                $pdfOutput = app(PdfMergeService::class)->merge(
+                    [$pdfOutput, ...$attachmentOutputs],
+                    title: $filename,
+                    context: [
+                        'controller' => static::class,
+                        'quality_control_report_id' => $qualityControlReport->id,
+                    ],
+                );
+            }
+        }
+
+        return response($pdfOutput, Response::HTTP_OK, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => sprintf('inline; filename="%s"', $filename),
+            'Cache-Control' => 'private, no-store, max-age=0',
+        ]);
     }
 
     public function resendApproval(Request $request, Order $order, QualityControlReport $qualityControlReport): RedirectResponse

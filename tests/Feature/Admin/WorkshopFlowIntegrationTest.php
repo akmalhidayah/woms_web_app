@@ -135,8 +135,8 @@ class WorkshopFlowIntegrationTest extends TestCase
             ->post(route('admin.orders.workshop.quality-control.store', $order), [
                 'status' => QualityControlReport::STATUS_DRAFT,
                 'report_date' => now()->toDateString(),
-                'fabrication_before' => [UploadedFile::fake()->createWithContent('gambar-teknik.pdf', "%PDF-1.4\ngambar teknik")],
-                'fabrication_after' => [UploadedFile::fake()->createWithContent('bukti-qc.pdf', "%PDF-1.4\nbukti qc")],
+                'fabrication_before' => [UploadedFile::fake()->createWithContent('gambar-teknik.pdf', $this->pdfOutput('Gambar teknik', 2))],
+                'fabrication_after' => [UploadedFile::fake()->createWithContent('bukti-qc.pdf', $this->pdfOutput('Bukti QC', 2))],
             ])
             ->assertSessionDoesntHaveErrors()
             ->assertRedirect();
@@ -160,6 +160,15 @@ class WorkshopFlowIntegrationTest extends TestCase
             ->get(route('admin.orders.workshop.quality-control.edit', [$order, $report]))
             ->assertOk()
             ->assertSee('Buka PDF');
+
+        $pdfResponse = $this->actingAs($admin)
+            ->get(route('admin.orders.workshop.quality-control.pdf', [$order, $report]))
+            ->assertOk()
+            ->assertHeader('Content-Type', 'application/pdf');
+
+        $pdfOutput = $pdfResponse->getContent();
+        $this->assertIsString($pdfOutput);
+        $this->assertSame(5, $this->pdfPageCount($pdfOutput));
     }
 
     public function test_refurbish_qc_still_rejects_pdf_in_photo_fields(): void
@@ -410,5 +419,34 @@ class WorkshopFlowIntegrationTest extends TestCase
         ]);
 
         return [$order->fresh('orderWorkshop'), $task];
+    }
+
+    private function pdfOutput(string $text, int $pageCount = 1): string
+    {
+        $pdf = new \FPDF;
+
+        for ($page = 1; $page <= $pageCount; $page++) {
+            $pdf->AddPage();
+            $pdf->SetFont('Arial', '', 12);
+            $pdf->Cell(0, 10, $text.' '.$page);
+        }
+
+        return $pdf->Output('S');
+    }
+
+    private function pdfPageCount(string $pdfOutput): int
+    {
+        $temporaryFile = tempnam(sys_get_temp_dir(), 'woms-qc-test-');
+        $this->assertNotFalse($temporaryFile);
+
+        try {
+            file_put_contents($temporaryFile, $pdfOutput);
+
+            return (new \setasign\Fpdi\Fpdi)->setSourceFile($temporaryFile);
+        } finally {
+            if (is_string($temporaryFile) && is_file($temporaryFile)) {
+                unlink($temporaryFile);
+            }
+        }
     }
 }

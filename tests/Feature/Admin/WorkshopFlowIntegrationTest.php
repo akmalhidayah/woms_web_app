@@ -124,6 +124,63 @@ class WorkshopFlowIntegrationTest extends TestCase
             ->assertSee('Dalam Pemeriksaan');
     }
 
+    public function test_fabrication_qc_accepts_pdf_for_both_attachment_fields(): void
+    {
+        Storage::fake('public');
+
+        $admin = $this->superAdmin();
+        [$order] = $this->workshopOrder($admin, OrderWorkshop::PROGRESS_QUALITY_CONTROL, true);
+
+        $this->actingAs($admin)
+            ->post(route('admin.orders.workshop.quality-control.store', $order), [
+                'status' => QualityControlReport::STATUS_DRAFT,
+                'report_date' => now()->toDateString(),
+                'fabrication_before' => [UploadedFile::fake()->createWithContent('gambar-teknik.pdf', "%PDF-1.4\ngambar teknik")],
+                'fabrication_after' => [UploadedFile::fake()->createWithContent('bukti-qc.pdf', "%PDF-1.4\nbukti qc")],
+            ])
+            ->assertSessionDoesntHaveErrors()
+            ->assertRedirect();
+
+        $report = $order->qualityControlReports()->firstOrFail();
+        $files = $report->files()->orderBy('category')->get();
+
+        $this->assertCount(2, $files);
+        $this->assertSame(['fabrication_after', 'fabrication_before'], $files->pluck('category')->all());
+        $this->assertTrue($files->every(fn ($file): bool => $file->isPdf()));
+
+        foreach ($files as $file) {
+            Storage::disk('public')->assertExists($file->file_path);
+
+            $this->actingAs($admin)
+                ->get(route('admin.quality-control.files.preview', [$report, $file]))
+                ->assertOk();
+        }
+
+        $this->actingAs($admin)
+            ->get(route('admin.orders.workshop.quality-control.edit', [$order, $report]))
+            ->assertOk()
+            ->assertSee('Buka PDF');
+    }
+
+    public function test_refurbish_qc_still_rejects_pdf_in_photo_fields(): void
+    {
+        Storage::fake('public');
+
+        $admin = $this->superAdmin();
+        [$order] = $this->workshopOrder($admin, OrderWorkshop::PROGRESS_QUALITY_CONTROL, true);
+        $order->update(['catatan' => 'Regu Bengkel (Refurbish)']);
+
+        $this->actingAs($admin)
+            ->post(route('admin.orders.workshop.quality-control.store', $order), [
+                'status' => QualityControlReport::STATUS_DRAFT,
+                'report_date' => now()->toDateString(),
+                'refurbish_repair' => [UploadedFile::fake()->createWithContent('repair.pdf', "%PDF-1.4\nrepair")],
+            ])
+            ->assertSessionHasErrors('refurbish_repair.0');
+
+        $this->assertDatabaseMissing('quality_control_reports', ['order_id' => $order->id]);
+    }
+
     public function test_qc_progress_counts_maker_workshop_and_user_stages(): void
     {
         Storage::fake('public');

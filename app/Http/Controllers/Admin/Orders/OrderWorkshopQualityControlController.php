@@ -363,7 +363,7 @@ class OrderWorkshopQualityControlController extends Controller
         Storage::disk('public')->delete($file->file_path);
         $file->delete();
 
-        return back()->with('status', 'Foto Quality Control berhasil dihapus.');
+        return back()->with('status', 'Lampiran Quality Control berhasil dihapus.');
     }
 
     public function showFile(QualityControlReport $qualityControlReport, QualityControlReportFile $file)
@@ -449,7 +449,9 @@ class OrderWorkshopQualityControlController extends Controller
 
         foreach ($this->fileCategories($type) as $category) {
             $rules[$category] = ['nullable', 'array'];
-            $rules[$category.'.*'] = ['image', 'mimes:jpg,jpeg,png,webp', 'max:5120'];
+            $rules[$category.'.*'] = $this->categoryAcceptsPdf($type, $category)
+                ? ['file', 'mimes:jpg,jpeg,png,webp,pdf', 'max:5120']
+                : ['image', 'mimes:jpg,jpeg,png,webp', 'max:5120'];
         }
 
         return $request->validate($rules);
@@ -674,7 +676,7 @@ class OrderWorkshopQualityControlController extends Controller
                     'category' => $category,
                     'file_path' => $path,
                     'original_name' => $file->getClientOriginalName(),
-                    'mime_type' => $file->getClientMimeType(),
+                    'mime_type' => $file->getMimeType() ?: $file->getClientMimeType(),
                     'size' => $file->getSize(),
                     'sort_order' => $nextSortOrder++,
                 ]);
@@ -723,6 +725,12 @@ class OrderWorkshopQualityControlController extends Controller
         return $type === QualityControlReport::TYPE_FABRICATION
             ? ['fabrication_before', 'fabrication_after']
             : ['refurbish_repair', 'refurbish_sparepart', 'refurbish_commissioning'];
+    }
+
+    private function categoryAcceptsPdf(string $type, string $category): bool
+    {
+        return $type === QualityControlReport::TYPE_FABRICATION
+            && in_array($category, ['fabrication_before', 'fabrication_after'], true);
     }
 
     /**

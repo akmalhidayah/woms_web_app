@@ -212,11 +212,13 @@
                 'name' => 'fabrication_before',
                 'label' => 'Gambar teknik Pekerjaan Fabrikasi / Barang Sebelum Repair',
                 'files' => $filesByCategory->get('fabrication_before', collect()),
+                'allowPdf' => true,
             ])
             @include('admin.orders.workshop.quality-control._photo-upload', [
                 'name' => 'fabrication_after',
                 'label' => 'Bukti Pendukung Foto Setelah Fabrikasi / Repair dan QC',
                 'files' => $filesByCategory->get('fabrication_after', collect()),
+                'allowPdf' => true,
             ])
         </section>
 
@@ -304,13 +306,24 @@
                 target.classList.toggle('hidden', files.length === 0);
 
                 files.forEach((file) => {
-                    const url = URL.createObjectURL(file);
                     const card = document.createElement('div');
                     card.className = 'overflow-hidden rounded-xl border border-blue-100 bg-white shadow-sm';
-                    card.innerHTML = `
-                        <img src="${url}" alt="" class="h-32 w-full object-cover">
-                        <div class="truncate px-3 py-2 text-[11px] font-medium text-slate-600">${file.name}</div>
-                    `;
+                    const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+                    const preview = document.createElement(isPdf ? 'div' : 'img');
+                    const name = document.createElement('div');
+
+                    if (isPdf) {
+                        preview.className = 'flex h-32 w-full items-center justify-center bg-rose-50 text-sm font-bold text-rose-700';
+                        preview.textContent = 'Dokumen PDF';
+                    } else {
+                        preview.className = 'h-32 w-full object-cover';
+                        preview.alt = '';
+                        preview.src = URL.createObjectURL(file);
+                    }
+
+                    name.className = 'truncate px-3 py-2 text-[11px] font-medium text-slate-600';
+                    name.textContent = file.name;
+                    card.append(preview, name);
                     target.appendChild(card);
                 });
             });

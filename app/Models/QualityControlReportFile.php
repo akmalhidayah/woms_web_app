@@ -33,4 +33,10 @@ class QualityControlReportFile extends Model
     {
         return Storage::disk('public')->url($this->file_path);
     }
+
+    public function isPdf(): bool
+    {
+        return strtolower((string) $this->mime_type) === 'application/pdf'
+            || strtolower(pathinfo($this->file_path, PATHINFO_EXTENSION)) === 'pdf';
+    }
 }

@@ -1,6 +1,7 @@
 @php
     $viewerTitle = $title ?? 'Preview Dokumen';
     $viewerUrl = $url ?? null;
+    $viewerCanRetry = $allowRetry ?? false;
 @endphp
 
 <div
@@ -102,6 +103,7 @@
         <div
             id="approvalPdfLoadingState"
             class="hidden h-[28rem] items-center justify-center px-6 text-center text-sm font-semibold text-slate-600 sm:h-[36rem] xl:h-[42rem]"
+            role="status"
         >
             Memuat dokumen...
         </div>
@@ -110,7 +112,20 @@
             id="approvalPdfErrorState"
             class="hidden border-b border-slate-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-800"
         >
-            Preview PDF tidak dapat dimuat. Silakan gunakan tombol Buka Dokumen.
+            @if ($viewerCanRetry)
+                <div class="flex flex-wrap items-center gap-3">
+                    <span role="alert">Preview PDF tidak dapat dimuat.</span>
+                    <button
+                        type="button"
+                        id="approvalPdfRetry"
+                        class="rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold hover:bg-red-100 disabled:opacity-50"
+                    >
+                        Coba Lagi
+                    </button>
+                </div>
+            @else
+                Preview PDF tidak dapat dimuat. Silakan gunakan tombol Buka Dokumen.
+            @endif
         </div>
 
         <div id="approvalPdfCanvasWrapper" class="hidden h-[28rem] max-w-full overflow-auto p-3 sm:h-[36rem] xl:h-[42rem] xl:p-4">
@@ -127,16 +142,23 @@
 </div>
 
 @once
-    <script defer src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+    @unless ($viewerCanRetry)
+        <script defer src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+    @endunless
     <script>
-        document.addEventListener('DOMContentLoaded', () => {
+        ((initializePdfPreview) => {
+            if (document.getElementById('approvalPdfRetry')) {
+                initializePdfPreview();
+            } else {
+                document.addEventListener('DOMContentLoaded', initializePdfPreview, { once: true });
+            }
+        })(() => {
             const root = document.getElementById('approvalPdfPreview');
 
             if (! root) {
                 return;
             }
 
-            const pdfjsLib = window.pdfjsLib;
             const toolbar = document.getElementById('approvalPdfToolbar');
             const title = document.getElementById('activePreviewTitle');
             const openLink = document.getElementById('activePreviewOpen');
@@ -151,6 +173,7 @@
             const emptyState = document.getElementById('approvalPdfEmptyState');
             const loadingState = document.getElementById('approvalPdfLoadingState');
             const errorState = document.getElementById('approvalPdfErrorState');
+            const retryButton = document.getElementById('approvalPdfRetry');
             const canvasWrapper = document.getElementById('approvalPdfCanvasWrapper');
             const canvas = document.getElementById('approvalPdfCanvas');
             const fallbackFrame = document.getElementById('activePreviewFrame');
@@ -159,19 +182,56 @@
                 return;
             }
 
-            if (pdfjsLib) {
-                pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-            }
-
             const canvasContext = canvas.getContext('2d');
             const controlButtons = [prevButton, nextButton, zoomOutButton, zoomInButton, fitWidthButton];
+            const pdfJsBaseUrl = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174';
+            const previewIdleTimeout = 30_000;
+            let libraryRequest = null;
+            let activeDocumentTitle = '';
             let activeDocumentUrl = '';
             let activeRenderKey = 0;
+            let pageRenderKey = 0;
+            let loadingTimeout = null;
             let loadingTask = null;
             let renderTask = null;
             let pdfDocument = null;
             let currentPage = 1;
             let currentScale = 1;
+
+            const loadPdfLibrary = () => {
+                if (window.pdfjsLib || ! retryButton) {
+                    return Promise.resolve(window.pdfjsLib);
+                }
+
+                libraryRequest ??= new Promise((resolve, reject) => {
+                    const script = document.createElement('script');
+                    const fail = () => {
+                        window.clearTimeout(timeout);
+                        script.remove();
+                        reject(new Error('PDF.js failed to load'));
+                    };
+                    const timeout = window.setTimeout(fail, previewIdleTimeout);
+
+                    script.src = `${pdfJsBaseUrl}/pdf.min.js`;
+                    script.crossOrigin = 'anonymous';
+                    script.referrerPolicy = 'no-referrer';
+                    script.addEventListener('error', fail, { once: true });
+                    script.addEventListener('load', () => {
+                        if (! window.pdfjsLib) {
+                            fail();
+                            return;
+                        }
+
+                        window.clearTimeout(timeout);
+                        resolve(window.pdfjsLib);
+                    }, { once: true });
+                    document.head.appendChild(script);
+                }).finally(() => {
+                    libraryRequest = null;
+                });
+
+                return libraryRequest;
+            };
 
             const showElement = (element, displayClass = 'block') => {
                 if (! element) {
@@ -235,8 +295,14 @@
                 canvas.height = 0;
             };
 
+            const clearLoadingTimeout = () => {
+                window.clearTimeout(loadingTimeout);
+                loadingTimeout = null;
+            };
+
             const cancelActiveRender = () => {
                 activeRenderKey += 1;
+                clearLoadingTimeout();
 
                 if (renderTask) {
                     renderTask.cancel();
@@ -244,7 +310,7 @@
                 }
 
                 if (loadingTask) {
-                    loadingTask.destroy();
+                    loadingTask.destroy().catch(() => {});
                     loadingTask = null;
                 }
 
@@ -271,6 +337,10 @@
                 hideElement(fallbackFrame);
                 showElement(loadingState, 'flex');
                 setControlsDisabled(true);
+
+                if (retryButton) {
+                    retryButton.disabled = true;
+                }
             };
 
             const showCanvasState = () => {
@@ -282,84 +352,90 @@
                 showElement(canvasWrapper, 'block');
             };
 
-            const showFallbackFrame = (documentUrl) => {
+            const showPreviewFailure = () => {
+                cancelActiveRender();
                 showElement(toolbar, 'flex');
                 hideElement(emptyState);
                 hideElement(loadingState);
                 showElement(errorState, 'block');
                 hideElement(canvasWrapper);
-                fallbackFrame.src = documentUrl || 'about:blank';
-                showElement(fallbackFrame, 'block');
+                if (retryButton) {
+                    hideElement(fallbackFrame);
+                    retryButton.disabled = false;
+                } else {
+                    fallbackFrame.src = activeDocumentUrl || 'about:blank';
+                    showElement(fallbackFrame, 'block');
+                }
                 resetCanvas();
-                setControlsDisabled(true);
                 updateControls();
             };
 
-            const renderPage = async (renderKey = activeRenderKey) => {
-                if (! pdfDocument || renderKey !== activeRenderKey) {
+            const renderPage = async (fitWidth = false) => {
+                if (! pdfDocument) {
                     return;
                 }
 
-                if (renderTask) {
-                    renderTask.cancel();
-                    renderTask = null;
-                }
-
-                const page = await pdfDocument.getPage(currentPage);
-
-                if (renderKey !== activeRenderKey) {
-                    return;
-                }
-
-                const viewport = page.getViewport({ scale: currentScale });
-                const pixelRatio = window.devicePixelRatio || 1;
-                canvas.width = Math.floor(viewport.width * pixelRatio);
-                canvas.height = Math.floor(viewport.height * pixelRatio);
-                canvas.style.width = `${Math.floor(viewport.width)}px`;
-                canvas.style.height = `${Math.floor(viewport.height)}px`;
-
-                showCanvasState();
-                updateControls();
-
-                renderTask = page.render({
-                    canvasContext,
-                    viewport,
-                    transform: pixelRatio !== 1 ? [pixelRatio, 0, 0, pixelRatio, 0, 0] : null,
-                });
+                const renderKey = activeRenderKey;
+                const pageKey = ++pageRenderKey;
+                const isCurrentRender = () => renderKey === activeRenderKey && pageKey === pageRenderKey;
 
                 try {
+                    const page = await pdfDocument.getPage(currentPage);
+
+                    if (! isCurrentRender()) {
+                        return;
+                    }
+
+                    renderTask?.cancel();
+
+                    if (fitWidth) {
+                        const baseViewport = page.getViewport({ scale: 1 });
+                        const availableWidth = Math.max(canvasWrapper.parentElement.clientWidth - 32, 240);
+                        currentScale = Math.min(Math.max(availableWidth / baseViewport.width, 0.5), 2.5);
+                    }
+
+                    const viewport = page.getViewport({ scale: currentScale });
+                    const pixelRatio = window.devicePixelRatio || 1;
+                    canvas.width = Math.floor(viewport.width * pixelRatio);
+                    canvas.height = Math.floor(viewport.height * pixelRatio);
+                    canvas.style.width = `${Math.floor(viewport.width)}px`;
+                    canvas.style.height = `${Math.floor(viewport.height)}px`;
+
+                    renderTask = page.render({
+                        canvasContext,
+                        viewport,
+                        transform: pixelRatio !== 1 ? [pixelRatio, 0, 0, pixelRatio, 0, 0] : null,
+                    });
+
                     await renderTask.promise;
-                } catch (error) {
-                    if (error?.name !== 'RenderingCancelledException' && renderKey === activeRenderKey) {
-                        showFallbackFrame(activeDocumentUrl);
+
+                    if (isCurrentRender()) {
+                        clearLoadingTimeout();
+                        showCanvasState();
+                        updateControls();
+                    }
+                } catch {
+                    if (isCurrentRender()) {
+                        showPreviewFailure();
                     }
                 } finally {
-                    if (renderKey === activeRenderKey) {
+                    if (isCurrentRender()) {
                         renderTask = null;
                     }
                 }
             };
 
-            const fitToWidth = async () => {
-                if (! pdfDocument || ! canvasWrapper) {
-                    return;
-                }
-
-                const page = await pdfDocument.getPage(currentPage);
-                const baseViewport = page.getViewport({ scale: 1 });
-                const availableWidth = Math.max(canvasWrapper.clientWidth - 32, 240);
-                currentScale = Math.min(Math.max(availableWidth / baseViewport.width, 0.5), 2.5);
-                await renderPage();
-            };
+            const fitToWidth = () => renderPage(true);
 
             const loadPdf = async (documentTitle, documentUrl) => {
                 cancelActiveRender();
+                activeDocumentTitle = documentTitle || 'Preview Dokumen';
                 activeDocumentUrl = documentUrl || '';
                 currentPage = 1;
                 currentScale = 1;
 
                 if (title) {
-                    title.textContent = documentTitle || 'Preview Dokumen';
+                    title.textContent = activeDocumentTitle;
                 }
 
                 [openLink, downloadLink].forEach((link) => {
@@ -376,37 +452,61 @@
                     return;
                 }
 
-                if (! pdfjsLib) {
-                    showFallbackFrame(activeDocumentUrl);
-                    return;
-                }
-
                 const renderKey = activeRenderKey;
                 showLoadingState();
                 fallbackFrame.src = 'about:blank';
 
                 try {
-                    loadingTask = pdfjsLib.getDocument({
-                        url: activeDocumentUrl,
-                        withCredentials: true,
-                    });
-                    pdfDocument = await loadingTask.promise;
+                    const pdfjsLib = await loadPdfLibrary();
 
                     if (renderKey !== activeRenderKey) {
                         return;
                     }
 
-                    await fitToWidth();
-                } catch (error) {
-                    if (renderKey === activeRenderKey) {
-                        showFallbackFrame(activeDocumentUrl);
+                    if (! pdfjsLib) {
+                        showPreviewFailure();
+                        return;
                     }
-                } finally {
+
+                    pdfjsLib.GlobalWorkerOptions.workerSrc = `${pdfJsBaseUrl}/pdf.worker.min.js`;
+                    const task = pdfjsLib.getDocument({
+                        url: activeDocumentUrl,
+                        withCredentials: true,
+                    });
+                    loadingTask = task;
+
+                    if (retryButton) {
+                        const restartTimeout = () => {
+                            window.clearTimeout(loadingTimeout);
+                            loadingTimeout = window.setTimeout(showPreviewFailure, previewIdleTimeout);
+                        };
+
+                        let downloadedBytes = 0;
+                        task.onProgress = ({ loaded }) => {
+                            if (renderKey === activeRenderKey && loadingTimeout !== null && loaded > downloadedBytes) {
+                                downloadedBytes = loaded;
+                                restartTimeout();
+                            }
+                        };
+                        restartTimeout();
+                    }
+
+                    const loadedDocument = await task.promise;
+
+                    if (renderKey !== activeRenderKey) {
+                        return;
+                    }
+
+                    pdfDocument = loadedDocument;
+                    await fitToWidth();
+                } catch {
                     if (renderKey === activeRenderKey) {
-                        loadingTask = null;
+                        showPreviewFailure();
                     }
                 }
             };
+
+            retryButton?.addEventListener('click', () => loadPdf(activeDocumentTitle, activeDocumentUrl));
 
             prevButton?.addEventListener('click', async () => {
                 if (! pdfDocument || currentPage <= 1) {

@@ -200,6 +200,7 @@
                                 @include('approval.partials.pdfjs-preview', [
                                     'title' => 'Preview PDF HPP',
                                     'url' => $hppPdfUrl,
+                                    'allowRetry' => true,
                                 ])
                             </div>
                         </div>
@@ -736,12 +737,7 @@
             };
 
             initializeSignaturePad();
-
-            if (document.readyState === 'loading') {
-                document.addEventListener('DOMContentLoaded', initializePreview, { once: true });
-            } else {
-                initializePreview();
-            }
+            initializePreview();
         })();
     </script>
 </body>

@@ -2,6 +2,7 @@
     $viewerTitle = $title ?? 'Preview Dokumen';
     $viewerUrl = $url ?? null;
     $viewerCanRetry = $allowRetry ?? false;
+    $pdfJsBaseUrl = url('assets/vendor/pdfjs/3.11.174');
 @endphp
 
 <div
@@ -9,6 +10,7 @@
     class="overflow-hidden rounded-2xl border border-slate-200 bg-slate-50"
     data-initial-title="{{ $viewerTitle }}"
     data-initial-url="{{ $viewerUrl }}"
+    data-pdf-js-base-url="{{ $pdfJsBaseUrl }}"
 >
     <div
         id="approvalPdfToolbar"
@@ -114,7 +116,7 @@
         >
             @if ($viewerCanRetry)
                 <div class="flex flex-wrap items-center gap-3">
-                    <span role="alert">Preview PDF tidak dapat dimuat.</span>
+                    <span id="approvalPdfErrorMessage" role="alert">Preview PDF tidak dapat dimuat.</span>
                     <button
                         type="button"
                         id="approvalPdfRetry"
@@ -143,7 +145,7 @@
 
 @once
     @unless ($viewerCanRetry)
-        <script defer src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+        <script defer src="{{ $pdfJsBaseUrl }}/pdf.min.js"></script>
     @endunless
     <script>
         ((initializePdfPreview) => {
@@ -173,6 +175,7 @@
             const emptyState = document.getElementById('approvalPdfEmptyState');
             const loadingState = document.getElementById('approvalPdfLoadingState');
             const errorState = document.getElementById('approvalPdfErrorState');
+            const errorMessage = document.getElementById('approvalPdfErrorMessage');
             const retryButton = document.getElementById('approvalPdfRetry');
             const canvasWrapper = document.getElementById('approvalPdfCanvasWrapper');
             const canvas = document.getElementById('approvalPdfCanvas');
@@ -184,8 +187,9 @@
 
             const canvasContext = canvas.getContext('2d');
             const controlButtons = [prevButton, nextButton, zoomOutButton, zoomInButton, fitWidthButton];
-            const pdfJsBaseUrl = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174';
+            const pdfJsBaseUrl = root.dataset.pdfJsBaseUrl;
             const previewIdleTimeout = 30_000;
+            const busyRetryDelay = 5_000;
             let libraryRequest = null;
             let activeDocumentTitle = '';
             let activeDocumentUrl = '';
@@ -213,8 +217,6 @@
                     const timeout = window.setTimeout(fail, previewIdleTimeout);
 
                     script.src = `${pdfJsBaseUrl}/pdf.min.js`;
-                    script.crossOrigin = 'anonymous';
-                    script.referrerPolicy = 'no-referrer';
                     script.addEventListener('error', fail, { once: true });
                     script.addEventListener('load', () => {
                         if (! window.pdfjsLib) {
@@ -352,8 +354,14 @@
                 showElement(canvasWrapper, 'block');
             };
 
-            const showPreviewFailure = () => {
+            const showPreviewFailure = (error) => {
                 cancelActiveRender();
+                const serverBusy = [429, 503, 508].includes(error?.status);
+                if (errorMessage) {
+                    errorMessage.textContent = serverBusy
+                        ? 'Server sedang sibuk. Tunggu sebentar, lalu coba lagi.'
+                        : 'Preview PDF tidak dapat dimuat.';
+                }
                 showElement(toolbar, 'flex');
                 hideElement(emptyState);
                 hideElement(loadingState);
@@ -361,7 +369,15 @@
                 hideElement(canvasWrapper);
                 if (retryButton) {
                     hideElement(fallbackFrame);
-                    retryButton.disabled = false;
+                    retryButton.disabled = serverBusy;
+                    if (serverBusy) {
+                        const failedRenderKey = activeRenderKey;
+                        window.setTimeout(() => {
+                            if (failedRenderKey === activeRenderKey) {
+                                retryButton.disabled = false;
+                            }
+                        }, busyRetryDelay);
+                    }
                 } else {
                     fallbackFrame.src = activeDocumentUrl || 'about:blank';
                     showElement(fallbackFrame, 'block');
@@ -414,9 +430,9 @@
                         showCanvasState();
                         updateControls();
                     }
-                } catch {
+                } catch (error) {
                     if (isCurrentRender()) {
-                        showPreviewFailure();
+                        showPreviewFailure(error);
                     }
                 } finally {
                     if (isCurrentRender()) {
@@ -428,6 +444,10 @@
             const fitToWidth = () => renderPage(true);
 
             const loadPdf = async (documentTitle, documentUrl) => {
+                if (retryButton?.disabled && documentUrl && documentUrl === activeDocumentUrl) {
+                    return;
+                }
+
                 cancelActiveRender();
                 activeDocumentTitle = documentTitle || 'Preview Dokumen';
                 activeDocumentUrl = documentUrl || '';
@@ -472,6 +492,7 @@
                     const task = pdfjsLib.getDocument({
                         url: activeDocumentUrl,
                         withCredentials: true,
+                        isEvalSupported: false,
                     });
                     loadingTask = task;
 
@@ -499,9 +520,9 @@
 
                     pdfDocument = loadedDocument;
                     await fitToWidth();
-                } catch {
+                } catch (error) {
                     if (renderKey === activeRenderKey) {
-                        showPreviewFailure();
+                        showPreviewFailure(error);
                     }
                 }
             };

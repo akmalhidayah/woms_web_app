@@ -27,7 +27,7 @@ class EquipmentInspectionController extends Controller
     {
         $approval = $workflow->resolve($request->user(), $token);
 
-        return $pdf->response($approval->inspection);
+        return $pdf->response($approval->inspection, approvalPreview: true);
     }
 
     public function decide(DecideEquipmentInspectionRequest $request, string $token, EquipmentInspectionWorkflow $workflow): RedirectResponse

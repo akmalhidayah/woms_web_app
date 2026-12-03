@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin\Orders;
 
+use App\Services\Approvals\ApprovalPreviewFiles;
 use App\Domain\Orders\Enums\OrderUserNoteStatus;
 use App\Http\Controllers\Controller;
 use App\Models\BengkelTask;
@@ -260,7 +261,7 @@ class OrderWorkshopQualityControlController extends Controller
         return $redirect;
     }
 
-    public function pdf(Order $order, QualityControlReport $qualityControlReport)
+    public function pdf(Order $order, QualityControlReport $qualityControlReport, bool $approvalPreview = false)
     {
         $redirect = $this->guardReportBelongsToOrder($order, $qualityControlReport);
 
@@ -275,7 +276,8 @@ class OrderWorkshopQualityControlController extends Controller
         $filename = 'qc-'.$type.'-'.$order->nomor_order.'.pdf';
 
         $filesByCategory = $qualityControlReport->files->groupBy('category');
-        $pdfOutput = Pdf::loadView("admin.orders.workshop.quality-control.pdf.{$type}", [
+        $view = "admin.orders.workshop.quality-control.pdf.{$type}";
+        $data = [
             'order' => $order,
             'report' => $qualityControlReport,
             'payload' => $qualityControlReport->payload ?: $this->defaultPayload($order, $type),
@@ -284,34 +286,30 @@ class OrderWorkshopQualityControlController extends Controller
                 && ! empty($qualityControlReport->payload['work_packages_snapshot'] ?? null)
                 ? $qualityControlReport->payload['work_packages_snapshot']
                 : $this->workPackagePresenter->snapshotForOrder($order),
-        ])->setPaper('a4', $paper)->output();
+        ];
 
-        if ($type === QualityControlReport::TYPE_FABRICATION) {
-            $attachmentOutputs = collect(['fabrication_before', 'fabrication_after'])
-                ->flatMap(fn (string $category) => collect($filesByCategory->get($category, collect())))
-                ->filter(fn (QualityControlReportFile $file): bool => $file->isPdf())
-                ->map(function (QualityControlReportFile $file): ?string {
-                    $disk = Storage::disk('public');
+        $disk = Storage::disk('public');
+        $paths = $type === QualityControlReport::TYPE_FABRICATION
+            ? collect(['fabrication_before', 'fabrication_after'])
+                ->flatMap(fn (string $category) => $filesByCategory->get($category, collect()))
+                ->filter(fn (QualityControlReportFile $file) => $file->isPdf() && $disk->exists($file->file_path))
+                ->pluck('file_path')->values()->all()
+            : [];
+        $finish = function (string $output) use ($paths, $disk, $filename, $qualityControlReport): string {
+            $attachments = collect($paths)->map(fn ($path) => $disk->get($path))->filter()->values()->all();
 
-                    return $disk->exists($file->file_path)
-                        ? ($disk->get($file->file_path) ?: null)
-                        : null;
-                })
-                ->filter()
-                ->values()
-                ->all();
+            return $attachments === [] ? $output : app(PdfMergeService::class)->merge(
+                [$output, ...$attachments], title: $filename,
+                context: ['controller' => static::class, 'quality_control_report_id' => $qualityControlReport->id],
+            );
+        };
 
-            if ($attachmentOutputs !== []) {
-                $pdfOutput = app(PdfMergeService::class)->merge(
-                    [$pdfOutput, ...$attachmentOutputs],
-                    title: $filename,
-                    context: [
-                        'controller' => static::class,
-                        'quality_control_report_id' => $qualityControlReport->id,
-                    ],
-                );
-            }
+        if ($approvalPreview) {
+            return app(ApprovalPreviewFiles::class)->viewResponse(request(), $view, $data, $filename, $paper,
+                array_map(fn ($path) => $disk->path($path), $paths), $finish);
         }
+
+        $pdfOutput = $finish(Pdf::loadView($view, $data)->setPaper('a4', $paper)->output());
 
         return response($pdfOutput, Response::HTTP_OK, [
             'Content-Type' => 'application/pdf',

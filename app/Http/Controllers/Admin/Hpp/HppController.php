@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin\Hpp;
 
+use App\Services\Approvals\ApprovalPreviewFiles;
 use App\Domain\Orders\Enums\OrderDocumentType;
 use App\Domain\Orders\Enums\OrderUserNoteStatus;
 use App\Http\Controllers\Controller;
@@ -128,7 +129,7 @@ class HppController extends Controller
         ]);
     }
 
-    public function pdf(Hpp $hpp): Response
+    public function pdf(Hpp $hpp, bool $approvalPreview = false): Response
     {
         $hpp->loadMissing([
             'order',
@@ -145,6 +146,19 @@ class HppController extends Controller
                 Response::HTTP_NOT_FOUND
             );
 
+            if ($approvalPreview) {
+                $disk = Storage::disk('public');
+                $path = $finalDocumentSignature->signed_document_path;
+
+                return app(ApprovalPreviewFiles::class)->fileResponse(
+                    request(),
+                    $disk->path($path),
+                    $finalDocumentSignature->signed_document_original_name ?: basename($path),
+                    $finalDocumentSignature->signed_document_mime_type
+                        ?: ($disk->mimeType($path) ?: 'application/octet-stream'),
+                );
+            }
+
             return response()->file(
                 Storage::disk('public')->path($finalDocumentSignature->signed_document_path),
                 $this->pdfNoCacheHeaders([
@@ -156,6 +170,11 @@ class HppController extends Controller
                     ).'"',
                 ]),
             );
+        }
+
+        if ($approvalPreview) {
+            return app(ApprovalPreviewFiles::class)->viewResponse(request(), 'admin.hpp.hpppdf', ['hpp' => $hpp],
+                'hpp-'.$hpp->nomor_order.'.pdf', 'landscape');
         }
 
         $pdf = Pdf::loadView('admin.hpp.hpppdf', [

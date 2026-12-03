@@ -1,7 +1,7 @@
 <?php
 
 use App\Services\Maintenance\MaintenanceSnapshotRepository;
-use App\Services\Pkm\BastApprovalPdfPreview;
+use App\Services\Approvals\ApprovalPreviewFiles;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -23,7 +23,7 @@ Schedule::call(fn () => app(MaintenanceSnapshotRepository::class)->recordHeartbe
     ->everyFiveMinutes()
     ->withoutOverlapping();
 
-Schedule::call(fn () => app(BastApprovalPdfPreview::class)->prune())
-    ->name('approval:prune-bast-pdf-previews')
+Schedule::call(fn () => app(ApprovalPreviewFiles::class)->prune())
+    ->name('approval:prune-pdf-previews')
     ->daily()
     ->withoutOverlapping();

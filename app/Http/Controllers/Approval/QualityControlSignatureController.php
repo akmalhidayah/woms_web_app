@@ -58,7 +58,7 @@ class QualityControlSignatureController extends Controller
         $report = $signature->qualityControlReport;
 
         return app(OrderWorkshopQualityControlController::class)
-            ->pdf($report->order, $report);
+            ->pdf($report->order, $report, approvalPreview: true);
     }
 
     public function sign(Request $request, string $token): RedirectResponse

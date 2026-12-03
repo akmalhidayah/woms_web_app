@@ -195,8 +195,6 @@
                                 @include('approval.partials.pdfjs-preview', [
                                     'title' => $currentBastPreviewTitle,
                                     'url' => $bastPdfUrl,
-                                    'allowRetry' => true,
-                                    'versionedUrls' => array_values(array_filter([$bastPdfUrl, $terminOneBastPdfUrl])),
                                 ])
                             </div>
                         </div>

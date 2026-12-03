@@ -124,7 +124,7 @@
                             <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                                 <div>
                                     <div class="text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-400">Preview Dokumen</div>
-                                    <h2 class="mt-1 text-lg font-bold text-slate-900">PDF Quality Control</h2>
+                                    <h2 id="activePreviewTitle" class="mt-1 text-lg font-bold text-slate-900">PDF Quality Control</h2>
                                 </div>
                             </div>
                         </div>

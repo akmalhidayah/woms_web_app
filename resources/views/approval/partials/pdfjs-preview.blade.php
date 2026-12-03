@@ -1,7 +1,6 @@
 @php
     $viewerTitle = $title ?? 'Preview Dokumen';
     $viewerUrl = $url ?? null;
-    $viewerCanRetry = $allowRetry ?? false;
     $pdfJsBaseUrl = url('assets/vendor/pdfjs/3.11.174');
 @endphp
 
@@ -9,9 +8,9 @@
     id="approvalPdfPreview"
     class="overflow-hidden rounded-2xl border border-slate-200 bg-slate-50"
     data-initial-title="{{ $viewerTitle }}"
+    data-initial-pdf="{{ ($initialPdf ?? true) ? '1' : '0' }}"
     data-initial-url="{{ $viewerUrl }}"
     data-pdf-js-base-url="{{ $pdfJsBaseUrl }}"
-    data-versioned-urls="{{ json_encode($versionedUrls ?? []) }}"
 >
     <div
         id="approvalPdfToolbar"
@@ -115,47 +114,31 @@
             id="approvalPdfErrorState"
             class="hidden border-b border-slate-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-800"
         >
-            @if ($viewerCanRetry)
-                <div class="flex flex-wrap items-center gap-3">
-                    <span id="approvalPdfErrorMessage" role="alert">Preview PDF tidak dapat dimuat.</span>
-                    <button
-                        type="button"
-                        id="approvalPdfRetry"
-                        class="rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold hover:bg-red-100 disabled:opacity-50"
-                    >
-                        Coba Lagi
-                    </button>
-                </div>
-            @else
-                Preview PDF tidak dapat dimuat. Silakan gunakan tombol Buka Dokumen.
-            @endif
+            <div class="flex flex-wrap items-center gap-3">
+                <span id="approvalPdfErrorMessage" role="alert">Dokumen tidak dapat dimuat.</span>
+                <button
+                    type="button"
+                    id="approvalPdfRetry"
+                    class="rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold hover:bg-red-100 disabled:opacity-50"
+                >
+                    Coba Lagi
+                </button>
+            </div>
         </div>
 
         <div id="approvalPdfCanvasWrapper" class="hidden h-[28rem] max-w-full overflow-auto p-3 sm:h-[36rem] xl:h-[42rem] xl:p-4">
+            <img id="approvalPreviewImage" class="hidden mx-auto max-w-none rounded-sm bg-white" alt="">
             <canvas id="approvalPdfCanvas" class="mx-auto block max-w-full rounded-sm bg-white"></canvas>
         </div>
 
-        <iframe
-            id="activePreviewFrame"
-            src="about:blank"
-            class="hidden h-[28rem] w-full bg-white sm:h-[36rem] xl:h-[42rem]"
-            title="{{ $viewerTitle }}"
-        ></iframe>
     </div>
 </div>
 
+@include('approval.partials.image-loader')
+
 @once
-    @unless ($viewerCanRetry)
-        <script defer src="{{ $pdfJsBaseUrl }}/pdf.min.js"></script>
-    @endunless
     <script>
-        ((initializePdfPreview) => {
-            if (document.getElementById('approvalPdfRetry')) {
-                initializePdfPreview();
-            } else {
-                document.addEventListener('DOMContentLoaded', initializePdfPreview, { once: true });
-            }
-        })(() => {
+        (() => {
             const root = document.getElementById('approvalPdfPreview');
 
             if (! root) {
@@ -182,16 +165,16 @@
             const retryButton = document.getElementById('approvalPdfRetry');
             const canvasWrapper = document.getElementById('approvalPdfCanvasWrapper');
             const canvas = document.getElementById('approvalPdfCanvas');
-            const fallbackFrame = document.getElementById('activePreviewFrame');
+            const previewImage = document.getElementById('approvalPreviewImage');
+            let imageUrl = null;
 
-            if (! canvas || ! fallbackFrame) {
+            if (! canvas || ! previewImage) {
                 return;
             }
 
             const canvasContext = canvas.getContext('2d');
             const controlButtons = [prevButton, nextButton, zoomOutButton, zoomInButton, fitWidthButton];
             const pdfJsBaseUrl = root.dataset.pdfJsBaseUrl;
-            const versionedUrls = new Set(JSON.parse(root.dataset.versionedUrls || '[]'));
             const previewIdleTimeout = 30_000;
             const busyRetryDelay = 5_000;
             let libraryRequest = null;
@@ -204,11 +187,12 @@
             let loadingTask = null;
             let renderTask = null;
             let pdfDocument = null;
+            let imageReady = false;
             let currentPage = 1;
             let currentScale = 1;
 
             const loadPdfLibrary = () => {
-                if (window.pdfjsLib || ! retryButton) {
+                if (window.pdfjsLib) {
                     return Promise.resolve(window.pdfjsLib);
                 }
 
@@ -267,10 +251,11 @@
             };
 
             const updateControls = () => {
-                const totalPages = pdfDocument ? pdfDocument.numPages : 0;
+                const totalPages = pdfDocument ? pdfDocument.numPages : (imageReady ? 1 : 0);
+                const activePage = pdfDocument ? currentPage : (imageReady ? 1 : 0);
 
                 if (pageIndicator) {
-                    pageIndicator.textContent = `${totalPages ? currentPage : 0} / ${totalPages}`;
+                    pageIndicator.textContent = `${totalPages ? activePage : 0} / ${totalPages}`;
                 }
 
                 if (zoomLabel) {
@@ -287,7 +272,7 @@
 
                 [zoomOutButton, zoomInButton, fitWidthButton].forEach((button) => {
                     if (button) {
-                        button.disabled = ! pdfDocument;
+                        button.disabled = ! pdfDocument && ! imageReady;
                     }
                 });
             };
@@ -308,10 +293,8 @@
             };
 
             const startLoadingTimeout = () => {
-                if (retryButton) {
-                    clearLoadingTimeout();
-                    loadingTimeout = window.setTimeout(showPreviewFailure, previewIdleTimeout);
-                }
+                clearLoadingTimeout();
+                loadingTimeout = window.setTimeout(showPreviewFailure, previewIdleTimeout);
             };
 
             const cancelActiveRender = () => {
@@ -319,6 +302,15 @@
                 clearLoadingTimeout();
                 revisionRequest?.abort();
                 revisionRequest = null;
+                imageReady = false;
+                previewImage.style.width = '';
+                previewImage.removeAttribute('src');
+                if (imageUrl) {
+                    URL.revokeObjectURL(imageUrl);
+                    imageUrl = null;
+                }
+                hideElement(previewImage);
+                showElement(canvas);
 
                 if (renderTask) {
                     renderTask.cancel();
@@ -338,7 +330,6 @@
                 hideElement(loadingState);
                 hideElement(errorState);
                 hideElement(canvasWrapper);
-                hideElement(fallbackFrame);
                 showElement(emptyState, 'flex');
                 resetCanvas();
                 setControlsDisabled(true);
@@ -350,13 +341,15 @@
                 hideElement(emptyState);
                 hideElement(errorState);
                 hideElement(canvasWrapper);
-                hideElement(fallbackFrame);
                 showElement(loadingState, 'flex');
                 hideElement(progressBar);
-                progressBar.value = 0;
-                loadingMessage.textContent = 'Memuat dokumen...';
-                setControlsDisabled(true);
-
+                if (progressBar) {
+                    progressBar.value = 0;
+                }
+                if (loadingMessage) {
+                    loadingMessage.textContent = 'Memuat dokumen...';
+                }
+                updateControls();
                 if (retryButton) {
                     retryButton.disabled = true;
                 }
@@ -367,7 +360,6 @@
                 hideElement(emptyState);
                 hideElement(loadingState);
                 hideElement(errorState);
-                hideElement(fallbackFrame);
                 showElement(canvasWrapper, 'block');
             };
 
@@ -375,7 +367,7 @@
                 cancelActiveRender();
                 const serverBusy = [429, 503, 508].includes(error?.status);
                 if (errorMessage) {
-                    let message = 'Preview PDF tidak dapat dimuat.';
+                    let message = 'Dokumen tidak dapat dimuat.';
                     if (serverBusy) {
                         message = 'Server sedang sibuk. Tunggu sebentar, lalu coba lagi.';
                     } else if (error?.status === 412) {
@@ -389,19 +381,15 @@
                 showElement(errorState, 'block');
                 hideElement(canvasWrapper);
                 if (retryButton) {
-                    hideElement(fallbackFrame);
                     retryButton.disabled = serverBusy;
-                    if (serverBusy) {
-                        const failedRenderKey = activeRenderKey;
-                        window.setTimeout(() => {
-                            if (failedRenderKey === activeRenderKey) {
-                                retryButton.disabled = false;
-                            }
-                        }, busyRetryDelay);
-                    }
-                } else {
-                    fallbackFrame.src = activeDocumentUrl || 'about:blank';
-                    showElement(fallbackFrame, 'block');
+                }
+                if (serverBusy) {
+                    const failedRenderKey = activeRenderKey;
+                    window.setTimeout(() => {
+                        if (failedRenderKey === activeRenderKey && retryButton) {
+                            retryButton.disabled = false;
+                        }
+                    }, busyRetryDelay);
                 }
                 resetCanvas();
                 updateControls();
@@ -462,13 +450,36 @@
                 }
             };
 
-            const fitToWidth = () => renderPage(true);
-
-            const loadRevision = async (documentUrl) => {
-                if (! versionedUrls.has(documentUrl)) {
-                    return null;
+            const renderImage = (fitWidth = false) => {
+                if (! imageReady) {
+                    return;
                 }
 
+                const naturalWidth = Math.max(previewImage.naturalWidth || 1, 1);
+
+                if (fitWidth) {
+                    const availableWidth = Math.max(canvasWrapper.parentElement.clientWidth - 32, 240);
+                    currentScale = Math.min(Math.max(availableWidth / naturalWidth, 0.25), 2.5);
+                }
+
+                previewImage.style.width = `${Math.max(1, Math.floor(naturalWidth * currentScale))}px`;
+                clearLoadingTimeout();
+                hideElement(canvas);
+                showElement(previewImage, 'block');
+                showCanvasState();
+                updateControls();
+            };
+
+            const fitToWidth = () => {
+                if (imageReady) {
+                    renderImage(true);
+                    return Promise.resolve();
+                }
+
+                return renderPage(true);
+            };
+
+            const loadMetadata = async (documentUrl) => {
                 revisionRequest = new AbortController();
                 const response = await fetch(documentUrl, {
                     method: 'HEAD',
@@ -481,21 +492,30 @@
                     throw Object.assign(new Error('PDF revision request failed'), { status: response.status });
                 }
 
-                return response.headers.get('ETag');
+                return {
+                    etag: response.headers.get('ETag'),
+                    type: response.headers.get('Content-Type')?.split(';')[0].trim(),
+                };
             };
 
             const showLoadingProgress = (loaded, total) => {
                 if (! Number.isFinite(total) || total <= 0) {
-                    loadingMessage.textContent = `Memuat dokumen... ${Math.floor(loaded / 1024)} KB`;
+                    if (loadingMessage) {
+                        loadingMessage.textContent = `Memuat dokumen... ${Math.floor(loaded / 1024)} KB`;
+                    }
                     return;
                 }
 
                 const percent = Math.min(100, Math.floor(loaded * 100 / total));
-                progressBar.value = percent;
-                showElement(progressBar, 'block');
-                loadingMessage.textContent = percent === 100
-                    ? 'Menyiapkan tampilan dokumen...'
-                    : `Memuat dokumen... ${percent}%`;
+                if (progressBar) {
+                    progressBar.value = percent;
+                    showElement(progressBar, 'block');
+                }
+                if (loadingMessage) {
+                    loadingMessage.textContent = percent === 100
+                        ? 'Menyiapkan tampilan dokumen...'
+                        : `Memuat dokumen... ${percent}%`;
+                }
             };
 
             const loadPdf = async (documentTitle, documentUrl) => {
@@ -522,25 +542,54 @@
                 });
 
                 if (! activeDocumentUrl) {
-                    fallbackFrame.src = 'about:blank';
                     showEmptyState();
                     return;
                 }
 
                 const renderKey = activeRenderKey;
                 showLoadingState();
-                fallbackFrame.src = 'about:blank';
                 startLoadingTimeout();
 
                 try {
-                    const [pdfjsLib, etag] = await Promise.all([
-                        loadPdfLibrary(),
-                        loadRevision(activeDocumentUrl),
-                    ]);
+                    const library = root.dataset.initialPdf === '1' && activeDocumentUrl === root.dataset.initialUrl
+                        ? loadPdfLibrary()
+                        : null;
+                    // Always observe both requests, including failures while HEAD is pending.
+                    const [metadata, earlyLibrary] = await Promise.all([loadMetadata(activeDocumentUrl), library]);
+                    const { etag, type } = metadata;
+                    if (renderKey !== activeRenderKey) return;
 
-                    if (renderKey !== activeRenderKey) {
+                    if (type?.startsWith('image/')) {
+                        const blob = await window.loadApprovalImage(activeDocumentUrl, {
+                            etag,
+                            signal: revisionRequest.signal,
+                            onProgress: (loaded, total) => {
+                                if (renderKey !== activeRenderKey) return;
+                                showLoadingProgress(loaded, total);
+                                startLoadingTimeout();
+                            },
+                        });
+                        if (renderKey !== activeRenderKey) return;
+                        revisionRequest = null;
+                        const nextImageUrl = URL.createObjectURL(blob);
+                        imageUrl = nextImageUrl;
+                        previewImage.alt = activeDocumentTitle;
+                        previewImage.src = nextImageUrl;
+                        await previewImage.decode();
+                        if (renderKey !== activeRenderKey) {
+                            if (imageUrl === nextImageUrl) {
+                                URL.revokeObjectURL(nextImageUrl);
+                                imageUrl = null;
+                            }
+                            return;
+                        }
+                        imageReady = true;
+                        renderImage(true);
                         return;
                     }
+
+                    const pdfjsLib = earlyLibrary || await loadPdfLibrary();
+                    if (renderKey !== activeRenderKey) return;
 
                     if (! pdfjsLib) {
                         showPreviewFailure();
@@ -604,27 +653,37 @@
             });
 
             zoomOutButton?.addEventListener('click', async () => {
-                if (! pdfDocument) {
+                if (! pdfDocument && ! imageReady) {
                     return;
                 }
 
-                currentScale = Math.max(currentScale - 0.15, 0.5);
+                currentScale = Math.max(currentScale - 0.15, imageReady ? 0.25 : 0.5);
+                if (imageReady) {
+                    renderImage();
+                    return;
+                }
+
                 await renderPage();
             });
 
             zoomInButton?.addEventListener('click', async () => {
-                if (! pdfDocument) {
+                if (! pdfDocument && ! imageReady) {
                     return;
                 }
 
                 currentScale = Math.min(currentScale + 0.15, 3);
+                if (imageReady) {
+                    renderImage();
+                    return;
+                }
+
                 await renderPage();
             });
 
             fitWidthButton?.addEventListener('click', fitToWidth);
 
             window.addEventListener('resize', () => {
-                if (! pdfDocument) {
+                if (! pdfDocument && ! imageReady) {
                     return;
                 }
 
@@ -637,6 +696,6 @@
             };
 
             loadPdf(root.dataset.initialTitle || 'Preview Dokumen', root.dataset.initialUrl || '');
-        });
+        })();
     </script>
 @endonce

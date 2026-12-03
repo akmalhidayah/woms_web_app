@@ -2,6 +2,7 @@
 
 namespace App\Services\Orders;
 
+use App\Services\Approvals\ApprovalPreviewFiles;
 use App\Domain\Orders\Enums\OrderDocumentType;
 use App\Models\Order;
 use App\Models\OrderDocument;
@@ -50,11 +51,16 @@ class OrderDocumentService
     /**
      * Preview an order document from current or legacy storage.
      */
-    public function preview(OrderDocument $document): BinaryFileResponse
+    public function preview(OrderDocument $document, bool $approvalPreview = false): BinaryFileResponse
     {
         $disk = $this->diskContaining($document->path_file);
 
         abort_unless($disk, 404, 'File dokumen tidak ditemukan di storage.');
+
+        if ($approvalPreview) {
+            return app(ApprovalPreviewFiles::class)->fileResponse(request(), $disk->path($document->path_file), $document->nama_file_asli,
+                $disk->mimeType($document->path_file) ?: 'application/octet-stream');
+        }
 
         return response()->file(
             $disk->path($document->path_file),

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Services\Approvals\ApprovalPreviewFiles;
 use App\Http\Controllers\Controller;
 use App\Models\Order;
 use App\Models\User;
@@ -303,11 +304,11 @@ class WorkshopHandoverController extends Controller
         return $this->renderPdf($workshopHandover);
     }
 
-    public function renderPdf(WorkshopHandover $workshopHandover): Response
+    public function renderPdf(WorkshopHandover $workshopHandover, bool $approvalPreview = false): Response
     {
         $workshopHandover->loadMissing(['order.workPackages.assignments', 'admin', 'recipient']);
 
-        return response(Pdf::loadView('admin.workshop-handover.pdf', [
+        $data = [
             'handover' => $workshopHandover,
             'photoSources' => collect($workshopHandover->photo_paths ?? [])
                 ->map(fn (string $path): ?string => Storage::disk('local')->exists($path) ? Storage::disk('local')->path($path) : null)
@@ -317,7 +318,13 @@ class WorkshopHandoverController extends Controller
             'adminSignatureSource' => $this->privatePath($workshopHandover->admin_signature_path),
             'userSignatureSource' => $this->privatePath($workshopHandover->user_signature_path),
             'workPackages' => $workshopHandover->order?->workPackages ?? collect(),
-        ])->setPaper('a4', 'portrait')->output(), Response::HTTP_OK, [
+        ];
+        if ($approvalPreview) {
+            return app(ApprovalPreviewFiles::class)->viewResponse(request(), 'admin.workshop-handover.pdf', $data,
+                $workshopHandover->document_no.'.pdf', 'portrait');
+        }
+
+        return response(Pdf::loadView('admin.workshop-handover.pdf', $data)->setPaper('a4', 'portrait')->output(), Response::HTTP_OK, [
             'Content-Type' => 'application/pdf',
             'Content-Disposition' => 'inline; filename="'.$workshopHandover->document_no.'.pdf"',
             'Cache-Control' => 'private, no-store, max-age=0',

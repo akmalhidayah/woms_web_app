@@ -34,7 +34,7 @@
 
         <section class="grid gap-4 lg:grid-cols-[minmax(0,1.5fr)_minmax(20rem,.8fr)]">
             <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-                <h2 class="mb-3 text-sm font-bold">Preview Dokumen</h2>
+                <h2 id="activePreviewTitle" class="mb-3 text-sm font-bold">Bukti Serah Terima</h2>
                 @include('approval.partials.pdfjs-preview', ['title' => 'Bukti Serah Terima', 'url' => $pdfUrl])
             </div>
             <div class="space-y-4">
@@ -42,7 +42,28 @@
                     <h2 class="text-sm font-bold">Foto Bukti</h2>
                     <div class="mt-3 grid grid-cols-2 gap-2">
                         @forelse ($photoUrls as $index => $url)
-                            <img src="{{ $url }}" alt="Foto bukti {{ $index + 1 }}" class="h-28 w-full rounded-lg object-cover ring-1 ring-slate-200">
+                            <div
+                                class="overflow-hidden rounded-lg bg-slate-50 ring-1 ring-slate-200"
+                                data-handover-photo
+                                data-photo-url="{{ $url }}"
+                            >
+                                <div data-photo-loading class="flex h-28 items-center justify-center px-2 text-center text-xs font-medium text-slate-500">
+                                    Memuat foto {{ $index + 1 }}...
+                                </div>
+                                <a href="{{ $url }}" target="_blank" rel="noopener noreferrer" data-photo-link class="hidden">
+                                    <img data-photo-img alt="Foto bukti {{ $index + 1 }}" class="h-28 w-full object-cover">
+                                </a>
+                                <div data-photo-error class="hidden h-28 flex-col items-center justify-center gap-2 bg-rose-50 px-2 text-center">
+                                    <span data-photo-error-message role="alert" class="text-xs font-medium text-rose-800">Foto bukti {{ $index + 1 }} gagal dimuat.</span>
+                                    <button
+                                        type="button"
+                                        data-photo-retry
+                                        class="rounded-md border border-rose-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-rose-800 hover:bg-rose-100 disabled:opacity-50"
+                                    >
+                                        Coba Lagi
+                                    </button>
+                                </div>
+                            </div>
                         @empty
                             <p class="col-span-2 text-sm text-slate-500">Foto bukti belum tersedia.</p>
                         @endforelse
@@ -67,6 +88,141 @@
             </div>
         </section>
     </main>
+    @include('approval.partials.image-loader')
+    @if (! empty($photoUrls))
+    <script>
+        (() => {
+            const busyRetryDelay = 5_000;
+
+            document.querySelectorAll('[data-handover-photo]').forEach((card, index) => {
+                const url = card.dataset.photoUrl;
+                const loadingBox = card.querySelector('[data-photo-loading]');
+                const link = card.querySelector('[data-photo-link]');
+                const image = card.querySelector('[data-photo-img]');
+                const errorBox = card.querySelector('[data-photo-error]');
+                const errorMessage = card.querySelector('[data-photo-error-message]');
+                const retryButton = card.querySelector('[data-photo-retry]');
+                const labelNumber = index + 1;
+                let activeController = null;
+                let objectUrl = null;
+                let loadKey = 0;
+
+                if (! url || ! image) {
+                    return;
+                }
+
+                const showState = (state) => {
+                    loadingBox?.classList.toggle('hidden', state !== 'loading');
+                    loadingBox?.classList.toggle('flex', state === 'loading');
+                    link?.classList.toggle('hidden', state !== 'ready');
+                    link?.classList.toggle('block', state === 'ready');
+                    errorBox?.classList.toggle('hidden', state !== 'error');
+                    errorBox?.classList.toggle('flex', state === 'error');
+                };
+
+                const loadPhoto = async () => {
+                    if (retryButton?.disabled) {
+                        return;
+                    }
+
+                    const currentKey = ++loadKey;
+                    activeController?.abort();
+                    const controller = new AbortController();
+                    activeController = controller;
+
+                    if (loadingBox) {
+                        loadingBox.textContent = `Memuat foto ${labelNumber}...`;
+                    }
+                    if (retryButton) {
+                        retryButton.disabled = true;
+                    }
+                    showState('loading');
+
+                    try {
+                        const head = await fetch(url, {
+                            method: 'HEAD',
+                            credentials: 'same-origin',
+                            cache: 'no-store',
+                            signal: controller.signal,
+                        });
+
+                        if (! head.ok) {
+                            throw Object.assign(new Error('Photo metadata request failed'), { status: head.status });
+                        }
+
+                        const blob = await window.loadApprovalImage(url, {
+                            etag: head.headers.get('ETag'),
+                            signal: controller.signal,
+                            onProgress: (loaded, total) => {
+                                if (currentKey !== loadKey || ! loadingBox) {
+                                    return;
+                                }
+                                loadingBox.textContent = total > 0
+                                    ? `Memuat foto ${labelNumber}... ${Math.min(100, Math.floor(loaded * 100 / total))}%`
+                                    : `Memuat foto ${labelNumber}... ${Math.floor(loaded / 1024)} KB`;
+                            },
+                        });
+
+                        if (currentKey !== loadKey) {
+                            return;
+                        }
+
+                        const nextObjectUrl = URL.createObjectURL(blob);
+                        if (objectUrl) {
+                            URL.revokeObjectURL(objectUrl);
+                        }
+                        objectUrl = nextObjectUrl;
+                        image.src = nextObjectUrl;
+                        await image.decode();
+
+                        if (currentKey !== loadKey) {
+                            if (objectUrl === nextObjectUrl) {
+                                URL.revokeObjectURL(nextObjectUrl);
+                                objectUrl = null;
+                            }
+                            return;
+                        }
+
+                        if (retryButton) {
+                            retryButton.disabled = false;
+                        }
+                        showState('ready');
+                    } catch (error) {
+                        if (currentKey !== loadKey) {
+                            return;
+                        }
+
+                        const serverBusy = [429, 503, 508].includes(error?.status);
+                        if (errorMessage) {
+                            if (serverBusy) {
+                                errorMessage.textContent = 'Server sedang sibuk. Tunggu sebentar, lalu coba lagi.';
+                            } else if (error?.status === 412) {
+                                errorMessage.textContent = `Foto bukti ${labelNumber} berubah. Coba lagi.`;
+                            } else {
+                                errorMessage.textContent = `Foto bukti ${labelNumber} gagal dimuat.`;
+                            }
+                        }
+
+                        showState('error');
+                        if (retryButton) {
+                            retryButton.disabled = serverBusy;
+                            if (serverBusy) {
+                                window.setTimeout(() => {
+                                    if (currentKey === loadKey) {
+                                        retryButton.disabled = false;
+                                    }
+                                }, busyRetryDelay);
+                            }
+                        }
+                    }
+                };
+
+                retryButton?.addEventListener('click', loadPhoto);
+                loadPhoto();
+            });
+        })();
+    </script>
+    @endif
     @if ($canSign)
     <script>
         (() => {

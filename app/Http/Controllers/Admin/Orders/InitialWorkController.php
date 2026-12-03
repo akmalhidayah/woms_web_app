@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin\Orders;
 
+use App\Services\Approvals\ApprovalPreviewFiles;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\Orders\StoreInitialWorkRequest;
 use App\Http\Requests\Admin\Orders\UpdateInitialWorkRequest;
@@ -160,18 +161,22 @@ class InitialWorkController extends Controller
     /**
      * Stream the initial work as PDF.
      */
-    public function pdf(Order $order, InitialWork $initialWork): Response
+    public function pdf(Order $order, InitialWork $initialWork, bool $approvalPreview = false): Response
     {
         abort_unless((int) $initialWork->order_id === (int) $order->getKey(), 404);
 
         $initialWork->loadMissing(['signatures', 'unitWork']);
 
-        $pdf = Pdf::loadView('admin.orders.initial-work-pdf', [
+        $data = [
             'order' => $order,
             'initialWork' => $initialWork,
-        ])->setPaper('a4', 'portrait');
+        ];
+        $filename = 'initial-work-'.$order->nomor_order.'.pdf';
+        if ($approvalPreview) {
+            return app(ApprovalPreviewFiles::class)->viewResponse(request(), 'admin.orders.initial-work-pdf', $data, $filename, 'portrait');
+        }
 
-        return $pdf->stream('initial-work-'.$order->nomor_order.'.pdf');
+        return Pdf::loadView('admin.orders.initial-work-pdf', $data)->setPaper('a4', 'portrait')->stream($filename);
     }
 
     public function resendApproval(Request $request, Order $order, InitialWork $initialWork): RedirectResponse

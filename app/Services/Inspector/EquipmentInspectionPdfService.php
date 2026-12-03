@@ -2,6 +2,7 @@
 
 namespace App\Services\Inspector;
 
+use App\Services\Approvals\ApprovalPreviewFiles;
 use App\Models\EquipmentInspection;
 use App\Support\Inspector\EquipmentInspectionPdfPresenter;
 use App\Support\Inspector\InspectionImageStorage;
@@ -18,11 +19,24 @@ final class EquipmentInspectionPdfService
 {
     public function __construct(private readonly EquipmentInspectionPdfPresenter $presenter, private readonly InspectionImageStorage $images) {}
 
-    public function response(EquipmentInspection $inspection, ?int $version = null): Response
+    public function response(EquipmentInspection $inspection, ?int $version = null, bool $approvalPreview = false): Response
     {
         if ($inspection->status === EquipmentInspection::STATUS_APPROVED && ($version === null || $version === $inspection->document_version)) {
             abort_unless($inspection->final_pdf_path && $inspection->final_pdf_sha256, 409, 'Arsip PDF final belum tersedia. Admin dapat mencoba arsip ulang tanpa mengubah approval.');
             $binary = $this->images->read($inspection->final_pdf_path, $inspection->final_pdf_sha256);
+            if ($approvalPreview) {
+                $response = app(ApprovalPreviewFiles::class)->fileResponse(request(), Storage::disk(InspectionImageStorage::DISK)->path($inspection->final_pdf_path),
+                    'inspeksi-'.$inspection->public_id.'.pdf');
+                $response->headers->set('X-Content-Type-Options', 'nosniff');
+
+                return $response;
+            }
+        } elseif ($approvalPreview) {
+            $response = app(ApprovalPreviewFiles::class)->viewResponse(request(), 'inspector.inspections.pdf', $this->presenter->present($inspection, $version),
+                'inspeksi-'.$inspection->public_id.'.pdf', 'portrait', options: ['isRemoteEnabled' => false]);
+            $response->headers->set('X-Content-Type-Options', 'nosniff');
+
+            return $response;
         } else {
             $binary = $this->render($inspection, $version);
         }

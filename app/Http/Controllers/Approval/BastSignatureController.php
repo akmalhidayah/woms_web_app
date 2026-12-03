@@ -112,7 +112,7 @@ class BastSignatureController extends Controller
         $hpp = $this->resolveAttachedHpp($signature->lhppBast);
         abort_unless($hpp, 404, 'HPP sumber BAST tidak ditemukan.');
 
-        return app(AdminHppController::class)->pdf($hpp);
+        return app(AdminHppController::class)->pdf($hpp, approvalPreview: true);
     }
 
     public function previewAbnormalitas(Request $request, string $token): Response
@@ -139,12 +139,6 @@ class BastSignatureController extends Controller
             404,
             'BAST Termin 1 tidak ditemukan.',
         );
-
-        $finalDocumentSignature = $terminOne->finalSignedDocumentSignature();
-
-        if ($finalDocumentSignature?->hasUploadedSignedDocument()) {
-            return $this->pdfPreview->uploadedResponse($request, $finalDocumentSignature);
-        }
 
         return $this->pdfPreview->response($request, $terminOne);
     }
@@ -389,7 +383,7 @@ class BastSignatureController extends Controller
         $document = $order->documents->first(fn ($document): bool => $this->documentMatchesType($document, $type));
         abort_unless($document, 404, 'Dokumen '.$type->label().' tidak ditemukan.');
 
-        return app(OrderDocumentController::class)->preview($order, $document);
+        return app(OrderDocumentController::class)->preview($order, $document, approvalPreview: true);
     }
 
     private function hasOrderDocument(iterable $documents, OrderDocumentType $type): bool

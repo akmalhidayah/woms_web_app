@@ -63,7 +63,7 @@ class InitialWorkSignatureController extends Controller
         ]);
 
         return app(AdminInitialWorkController::class)
-            ->pdf($signature->initialWork->order, $signature->initialWork);
+            ->pdf($signature->initialWork->order, $signature->initialWork, approvalPreview: true);
     }
 
     public function sign(Request $request, string $token): RedirectResponse
@@ -184,22 +184,15 @@ class InitialWorkSignatureController extends Controller
 
     public function previewAbnormalitas(Request $request, string $token): Response
     {
-        $signature = $this->resolveSignatureByToken($token);
-        $this->authorizeSigner($request, $signature);
-
-        $signature->loadMissing(['initialWork.order.documents']);
-
-        $order = $signature->initialWork->order;
-        $document = $order->documents
-            ->firstWhere('jenis_dokumen.value', 'abnormalitas');
-
-        abort_unless($document, 404, 'Dokumen abnormalitas tidak ditemukan.');
-
-        return app(OrderDocumentController::class)
-            ->preview($order, $document);
+        return $this->previewOrderDocument($request, $token, OrderDocumentType::Abnormalitas, 'Dokumen abnormalitas tidak ditemukan.');
     }
 
     public function previewGambarTeknik(Request $request, string $token): Response
+    {
+        return $this->previewOrderDocument($request, $token, OrderDocumentType::GambarTeknik, 'Dokumen gambar teknik tidak ditemukan.');
+    }
+
+    private function previewOrderDocument(Request $request, string $token, OrderDocumentType $type, string $missingMessage): Response
     {
         $signature = $this->resolveSignatureByToken($token);
         $this->authorizeSigner($request, $signature);
@@ -207,33 +200,32 @@ class InitialWorkSignatureController extends Controller
         $signature->loadMissing(['initialWork.order.documents']);
 
         $order = $signature->initialWork->order;
-        $document = $order->documents
-            ->firstWhere('jenis_dokumen.value', 'gambar_teknik');
+        abort_unless($order, 404, 'Order sumber Initial Work tidak ditemukan.');
 
-        abort_unless($document, 404, 'Dokumen gambar teknik tidak ditemukan.');
+        $document = $order->documents->first(fn ($document): bool => $this->documentMatchesType($document, $type));
+        abort_unless($document, 404, $missingMessage);
 
         return app(OrderDocumentController::class)
-            ->preview($order, $document);
+            ->preview($order, $document, approvalPreview: true);
     }
 
     private function hasOrderDocument(iterable $documents, OrderDocumentType $type): bool
     {
         foreach ($documents as $document) {
-            $documentType = $document->jenis_dokumen;
-
-            if ($documentType instanceof OrderDocumentType) {
-                if ($documentType === $type) {
-                    return true;
-                }
-
-                continue;
-            }
-
-            if ((string) $documentType === $type->value) {
+            if ($this->documentMatchesType($document, $type)) {
                 return true;
             }
         }
 
         return false;
+    }
+
+    private function documentMatchesType(mixed $document, OrderDocumentType $type): bool
+    {
+        $documentType = $document->jenis_dokumen;
+
+        return $documentType instanceof OrderDocumentType
+            ? $documentType === $type
+            : (string) $documentType === $type->value;
     }
 }

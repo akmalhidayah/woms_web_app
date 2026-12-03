@@ -149,7 +149,7 @@
                                     <div class="text-[11px] font-semibold uppercase tracking-[0.16em] text-stone-400">
                                         Preview Dokumen
                                     </div>
-                                    <h2 class="mt-1 text-lg font-bold text-slate-900">
+                                    <h2 id="activePreviewTitle" class="mt-1 text-lg font-bold text-slate-900">
                                         Preview PDF Initial Work
                                     </h2>
                                     <p class="mt-1 text-sm text-slate-500">
@@ -338,6 +338,7 @@
 
             const previewTitle = document.getElementById('activePreviewTitle');
             const previewOpen = document.getElementById('activePreviewOpen');
+            const previewDownload = document.getElementById('activePreviewDownload');
             const previewButtons = document.querySelectorAll('.preview-tab-btn');
 
             const setActivePreview = (key) => {
@@ -350,6 +351,10 @@
 
                 if (previewOpen) {
                     previewOpen.href = config.url;
+                }
+
+                if (previewDownload) {
+                    previewDownload.href = config.url;
                 }
 
                 window.approvalPdfPreview?.load(config.title, config.url);

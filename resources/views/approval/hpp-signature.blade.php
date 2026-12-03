@@ -166,7 +166,7 @@
                             <div class="flex flex-col gap-3 border-b border-slate-200 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
                                 <div>
                                     <div class="text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-400">Preview Dokumen</div>
-                                    <h2 class="mt-1 text-lg font-bold text-slate-900">Preview PDF HPP</h2>
+                                    <h2 id="activePreviewTitle" class="mt-1 text-lg font-bold text-slate-900">Preview PDF HPP</h2>
                                 </div>
 
                                 <div class="flex flex-wrap items-center gap-2">
@@ -200,7 +200,7 @@
                                 @include('approval.partials.pdfjs-preview', [
                                     'title' => 'Preview PDF HPP',
                                     'url' => $hppPdfUrl,
-                                    'allowRetry' => true,
+                                    'initialPdf' => ! ($signature->hpp?->finalSignedDocumentSignature()?->hasUploadedSignedDocument() ?? false),
                                 ])
                             </div>
                         </div>
@@ -384,6 +384,7 @@
 
             const previewTitle = document.getElementById('activePreviewTitle');
             const previewOpen = document.getElementById('activePreviewOpen');
+            const previewDownload = document.getElementById('activePreviewDownload');
             const previewButtons = document.querySelectorAll('.preview-tab-btn');
 
             const setActivePreview = (key) => {
@@ -399,6 +400,10 @@
 
                 if (previewOpen) {
                     previewOpen.href = config.url;
+                }
+
+                if (previewDownload) {
+                    previewDownload.href = config.url;
                 }
 
                 window.approvalPdfPreview?.load(config.title, config.url);

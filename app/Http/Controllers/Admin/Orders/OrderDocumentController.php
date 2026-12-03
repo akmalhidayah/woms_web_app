@@ -132,11 +132,11 @@ class OrderDocumentController extends Controller
     /**
      * Preview the specified document inline in the browser.
      */
-    public function preview(Order $order, OrderDocument $document)
+    public function preview(Order $order, OrderDocument $document, bool $approvalPreview = false)
     {
         abort_unless((int) $document->order_id === (int) $order->getKey(), 404);
 
-        return $this->documentService->preview($document);
+        return $this->documentService->preview($document, $approvalPreview);
     }
 
     /**

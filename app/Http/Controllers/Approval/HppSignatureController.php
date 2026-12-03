@@ -93,7 +93,7 @@ class HppSignatureController extends Controller
 
         $signature->loadMissing('hpp');
 
-        return app(AdminHppController::class)->pdf($signature->hpp);
+        return app(AdminHppController::class)->pdf($signature->hpp, approvalPreview: true);
     }
 
     public function previewAbnormalitas(Request $request, string $token): Response
@@ -345,7 +345,7 @@ class HppSignatureController extends Controller
 
         abort_unless($document, 404, 'Dokumen '.$type->label().' tidak ditemukan.');
 
-        return app(OrderDocumentController::class)->preview($order, $document);
+        return app(OrderDocumentController::class)->preview($order, $document, approvalPreview: true);
     }
 
     private function normalizeNullableString(mixed $value): ?string

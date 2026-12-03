@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Approval;
 use App\Http\Controllers\Admin\WorkshopHandoverController as AdminWorkshopHandoverController;
 use App\Http\Controllers\Controller;
 use App\Models\WorkshopHandover;
+use App\Services\Approvals\ApprovalPreviewFiles;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -101,12 +102,16 @@ class WorkshopHandoverSignatureController extends Controller
         $handover = $this->resolveByToken($token);
         $this->authorizeRecipient($request, $handover);
 
+        $disk = Storage::disk('local');
         $path = $handover->photo_paths[$index] ?? null;
-        abort_unless(is_string($path) && Storage::disk('local')->exists($path), Response::HTTP_NOT_FOUND);
+        abort_unless(is_string($path) && $disk->exists($path), Response::HTTP_NOT_FOUND);
 
-        return response()->file(Storage::disk('local')->path($path), [
-            'Cache-Control' => 'private, no-store, max-age=0',
-        ]);
+        return app(ApprovalPreviewFiles::class)->fileResponse(
+            $request,
+            $disk->path($path),
+            basename($path),
+            $disk->mimeType($path) ?: 'image/jpeg',
+        );
     }
 
     public function pdf(Request $request, string $token): Response
@@ -114,7 +119,7 @@ class WorkshopHandoverSignatureController extends Controller
         $handover = $this->resolveByToken($token);
         $this->authorizeRecipient($request, $handover);
 
-        return app(AdminWorkshopHandoverController::class)->renderPdf($handover);
+        return app(AdminWorkshopHandoverController::class)->renderPdf($handover, approvalPreview: true);
     }
 
     private function resolveByToken(string $token): WorkshopHandover

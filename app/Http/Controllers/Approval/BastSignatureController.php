@@ -9,12 +9,10 @@ use App\Http\Controllers\Controller;
 use App\Models\Hpp;
 use App\Models\LhppBast;
 use App\Models\LhppBastSignature;
-use App\Services\Pkm\BastPdfAttachmentService;
+use App\Services\Pkm\BastApprovalPdfPreview;
 use App\Support\BastApprovalSignatureBuilder;
-use App\Support\PdfMergeService;
 use App\Support\RecentApprovalSignatureResolver;
 use App\Support\SignatureImageStorage;
-use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -28,7 +26,7 @@ class BastSignatureController extends Controller
     public function __construct(
         private readonly BastApprovalSignatureBuilder $signatureBuilder,
         private readonly RecentApprovalSignatureResolver $recentSignatureResolver,
-        private readonly BastPdfAttachmentService $bastPdfAttachmentService,
+        private readonly BastApprovalPdfPreview $pdfPreview,
     ) {}
 
     public function show(Request $request, string $token): View
@@ -97,36 +95,7 @@ class BastSignatureController extends Controller
         abort_unless($signature, 404, 'Token approval BAST tidak valid.');
         $this->authorizeSigner($request, $signature);
 
-        $lhpp = LhppBast::query()
-            ->with([
-                'images',
-                'garansi',
-                'signatures',
-                'purchaseOrder:id,order_id,purchase_order_number',
-                'order.purchaseOrder:id,order_id,purchase_order_number',
-            ])
-            ->findOrFail($signature->lhpp_bast_id);
-
-        $pdf = Pdf::loadView('pkm.lhpp.pdf', [
-            'lhpp' => $lhpp,
-            'materialItems' => collect($lhpp->material_items ?? []),
-            'serviceItems' => collect($lhpp->service_items ?? []),
-        ])->setPaper('a4', 'portrait')->output();
-        $attachmentPdf = $this->bastPdfAttachmentService->pdfOutput($lhpp);
-        $pdfOutputs = array_filter([$pdf, $attachmentPdf]);
-        $pdfOutput = count($pdfOutputs) > 1
-            ? app(PdfMergeService::class)->merge($pdfOutputs, context: ['controller' => static::class])
-            : $pdf;
-
-        return response($pdfOutput, Response::HTTP_OK, [
-            'Content-Type' => 'application/pdf',
-            'Content-Disposition' => sprintf(
-                'inline; filename="bast-%s-%s.pdf"',
-                $lhpp->termin_type === 'termin_2' ? 'termin-2' : 'termin-1',
-                $lhpp->nomor_order,
-            ),
-            'Cache-Control' => 'private, no-store, max-age=0',
-        ]);
+        return $this->pdfPreview->response($request, LhppBast::query()->findOrFail($signature->lhpp_bast_id));
     }
 
     public function previewHpp(Request $request, string $token): Response
@@ -171,53 +140,13 @@ class BastSignatureController extends Controller
             'BAST Termin 1 tidak ditemukan.',
         );
 
-        $terminOne->loadMissing([
-            'images',
-            'garansi',
-            'signatures',
-            'purchaseOrder:id,order_id,purchase_order_number',
-            'order.purchaseOrder:id,order_id,purchase_order_number',
-        ]);
-
         $finalDocumentSignature = $terminOne->finalSignedDocumentSignature();
 
         if ($finalDocumentSignature?->hasUploadedSignedDocument()) {
-            abort_unless(
-                Storage::disk('public')->exists($finalDocumentSignature->signed_document_path),
-                Response::HTTP_NOT_FOUND,
-            );
-
-            return response()->file(
-                Storage::disk('public')->path($finalDocumentSignature->signed_document_path),
-                [
-                    'Content-Type' => $finalDocumentSignature->signed_document_mime_type
-                        ?: (Storage::disk('public')->mimeType($finalDocumentSignature->signed_document_path) ?: 'application/octet-stream'),
-                    'Content-Disposition' => sprintf(
-                        'inline; filename="%s"',
-                        $finalDocumentSignature->signed_document_original_name
-                            ?: basename($finalDocumentSignature->signed_document_path),
-                    ),
-                    'Cache-Control' => 'private, no-store, max-age=0',
-                ],
-            );
+            return $this->pdfPreview->uploadedResponse($request, $finalDocumentSignature);
         }
 
-        $pdf = Pdf::loadView('pkm.lhpp.pdf', [
-            'lhpp' => $terminOne,
-            'materialItems' => collect($terminOne->material_items ?? []),
-            'serviceItems' => collect($terminOne->service_items ?? []),
-        ])->setPaper('a4', 'portrait')->output();
-        $attachmentPdf = $this->bastPdfAttachmentService->pdfOutput($terminOne);
-        $pdfOutputs = array_filter([$pdf, $attachmentPdf]);
-        $pdfOutput = count($pdfOutputs) > 1
-            ? app(PdfMergeService::class)->merge($pdfOutputs, context: ['controller' => static::class])
-            : $pdf;
-
-        return response($pdfOutput, Response::HTTP_OK, [
-            'Content-Type' => 'application/pdf',
-            'Content-Disposition' => sprintf('inline; filename="bast-termin-1-%s.pdf"', $terminOne->nomor_order),
-            'Cache-Control' => 'private, no-store, max-age=0',
-        ]);
+        return $this->pdfPreview->response($request, $terminOne);
     }
 
     public function sign(Request $request, string $token): RedirectResponse

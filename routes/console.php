@@ -1,6 +1,7 @@
 <?php
 
 use App\Services\Maintenance\MaintenanceSnapshotRepository;
+use App\Services\Pkm\BastApprovalPdfPreview;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -20,4 +21,9 @@ Schedule::command('maintenance:scan deep')
 Schedule::call(fn () => app(MaintenanceSnapshotRepository::class)->recordHeartbeat())
     ->name('maintenance:scheduler-heartbeat')
     ->everyFiveMinutes()
+    ->withoutOverlapping();
+
+Schedule::call(fn () => app(BastApprovalPdfPreview::class)->prune())
+    ->name('approval:prune-bast-pdf-previews')
+    ->daily()
     ->withoutOverlapping();

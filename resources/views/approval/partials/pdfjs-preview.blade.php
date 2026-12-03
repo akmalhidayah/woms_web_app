@@ -11,6 +11,7 @@
     data-initial-title="{{ $viewerTitle }}"
     data-initial-url="{{ $viewerUrl }}"
     data-pdf-js-base-url="{{ $pdfJsBaseUrl }}"
+    data-versioned-urls="{{ json_encode($versionedUrls ?? []) }}"
 >
     <div
         id="approvalPdfToolbar"
@@ -104,10 +105,10 @@
 
         <div
             id="approvalPdfLoadingState"
-            class="hidden h-[28rem] items-center justify-center px-6 text-center text-sm font-semibold text-slate-600 sm:h-[36rem] xl:h-[42rem]"
-            role="status"
+            class="hidden h-[28rem] flex-col items-center justify-center gap-2 px-6 text-center text-sm font-semibold text-slate-600 sm:h-[36rem] xl:h-[42rem]"
         >
-            Memuat dokumen...
+            <span id="approvalPdfLoadingMessage" role="status">Memuat dokumen...</span>
+            <progress id="approvalPdfProgress" class="hidden h-1.5 w-40 accent-red-800" max="100" value="0" aria-label="Progres unduhan PDF"></progress>
         </div>
 
         <div
@@ -174,6 +175,8 @@
             const zoomLabel = document.getElementById('approvalPdfZoomLabel');
             const emptyState = document.getElementById('approvalPdfEmptyState');
             const loadingState = document.getElementById('approvalPdfLoadingState');
+            const loadingMessage = document.getElementById('approvalPdfLoadingMessage');
+            const progressBar = document.getElementById('approvalPdfProgress');
             const errorState = document.getElementById('approvalPdfErrorState');
             const errorMessage = document.getElementById('approvalPdfErrorMessage');
             const retryButton = document.getElementById('approvalPdfRetry');
@@ -188,6 +191,7 @@
             const canvasContext = canvas.getContext('2d');
             const controlButtons = [prevButton, nextButton, zoomOutButton, zoomInButton, fitWidthButton];
             const pdfJsBaseUrl = root.dataset.pdfJsBaseUrl;
+            const versionedUrls = new Set(JSON.parse(root.dataset.versionedUrls || '[]'));
             const previewIdleTimeout = 30_000;
             const busyRetryDelay = 5_000;
             let libraryRequest = null;
@@ -196,6 +200,7 @@
             let activeRenderKey = 0;
             let pageRenderKey = 0;
             let loadingTimeout = null;
+            let revisionRequest = null;
             let loadingTask = null;
             let renderTask = null;
             let pdfDocument = null;
@@ -302,9 +307,18 @@
                 loadingTimeout = null;
             };
 
+            const startLoadingTimeout = () => {
+                if (retryButton) {
+                    clearLoadingTimeout();
+                    loadingTimeout = window.setTimeout(showPreviewFailure, previewIdleTimeout);
+                }
+            };
+
             const cancelActiveRender = () => {
                 activeRenderKey += 1;
                 clearLoadingTimeout();
+                revisionRequest?.abort();
+                revisionRequest = null;
 
                 if (renderTask) {
                     renderTask.cancel();
@@ -338,6 +352,9 @@
                 hideElement(canvasWrapper);
                 hideElement(fallbackFrame);
                 showElement(loadingState, 'flex');
+                hideElement(progressBar);
+                progressBar.value = 0;
+                loadingMessage.textContent = 'Memuat dokumen...';
                 setControlsDisabled(true);
 
                 if (retryButton) {
@@ -358,9 +375,13 @@
                 cancelActiveRender();
                 const serverBusy = [429, 503, 508].includes(error?.status);
                 if (errorMessage) {
-                    errorMessage.textContent = serverBusy
-                        ? 'Server sedang sibuk. Tunggu sebentar, lalu coba lagi.'
-                        : 'Preview PDF tidak dapat dimuat.';
+                    let message = 'Preview PDF tidak dapat dimuat.';
+                    if (serverBusy) {
+                        message = 'Server sedang sibuk. Tunggu sebentar, lalu coba lagi.';
+                    } else if (error?.status === 412) {
+                        message = 'Dokumen sudah berubah. Coba lagi untuk memuat versi terbaru.';
+                    }
+                    errorMessage.textContent = message;
                 }
                 showElement(toolbar, 'flex');
                 hideElement(emptyState);
@@ -443,6 +464,40 @@
 
             const fitToWidth = () => renderPage(true);
 
+            const loadRevision = async (documentUrl) => {
+                if (! versionedUrls.has(documentUrl)) {
+                    return null;
+                }
+
+                revisionRequest = new AbortController();
+                const response = await fetch(documentUrl, {
+                    method: 'HEAD',
+                    credentials: 'same-origin',
+                    cache: 'no-store',
+                    signal: revisionRequest.signal,
+                });
+
+                if (! response.ok) {
+                    throw Object.assign(new Error('PDF revision request failed'), { status: response.status });
+                }
+
+                return response.headers.get('ETag');
+            };
+
+            const showLoadingProgress = (loaded, total) => {
+                if (! Number.isFinite(total) || total <= 0) {
+                    loadingMessage.textContent = `Memuat dokumen... ${Math.floor(loaded / 1024)} KB`;
+                    return;
+                }
+
+                const percent = Math.min(100, Math.floor(loaded * 100 / total));
+                progressBar.value = percent;
+                showElement(progressBar, 'block');
+                loadingMessage.textContent = percent === 100
+                    ? 'Menyiapkan tampilan dokumen...'
+                    : `Memuat dokumen... ${percent}%`;
+            };
+
             const loadPdf = async (documentTitle, documentUrl) => {
                 if (retryButton?.disabled && documentUrl && documentUrl === activeDocumentUrl) {
                     return;
@@ -475,9 +530,13 @@
                 const renderKey = activeRenderKey;
                 showLoadingState();
                 fallbackFrame.src = 'about:blank';
+                startLoadingTimeout();
 
                 try {
-                    const pdfjsLib = await loadPdfLibrary();
+                    const [pdfjsLib, etag] = await Promise.all([
+                        loadPdfLibrary(),
+                        loadRevision(activeDocumentUrl),
+                    ]);
 
                     if (renderKey !== activeRenderKey) {
                         return;
@@ -488,29 +547,26 @@
                         return;
                     }
 
+                    revisionRequest = null;
                     pdfjsLib.GlobalWorkerOptions.workerSrc = `${pdfJsBaseUrl}/pdf.worker.min.js`;
                     const task = pdfjsLib.getDocument({
                         url: activeDocumentUrl,
                         withCredentials: true,
                         isEvalSupported: false,
+                        httpHeaders: etag ? { 'If-Match': etag } : undefined,
                     });
                     loadingTask = task;
 
-                    if (retryButton) {
-                        const restartTimeout = () => {
-                            window.clearTimeout(loadingTimeout);
-                            loadingTimeout = window.setTimeout(showPreviewFailure, previewIdleTimeout);
-                        };
-
-                        let downloadedBytes = 0;
-                        task.onProgress = ({ loaded }) => {
-                            if (renderKey === activeRenderKey && loadingTimeout !== null && loaded > downloadedBytes) {
-                                downloadedBytes = loaded;
-                                restartTimeout();
-                            }
-                        };
-                        restartTimeout();
-                    }
+                    let downloadedBytes = 0;
+                    task.onProgress = ({ loaded, total }) => {
+                        if (renderKey !== activeRenderKey || canvasWrapper.classList.contains('block') || loaded <= downloadedBytes) {
+                            return;
+                        }
+                        downloadedBytes = loaded;
+                        showLoadingProgress(loaded, total);
+                        startLoadingTimeout();
+                    };
+                    startLoadingTimeout();
 
                     const loadedDocument = await task.promise;
 

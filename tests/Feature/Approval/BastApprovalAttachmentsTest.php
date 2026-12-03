@@ -10,11 +10,53 @@ use App\Models\Order;
 use App\Models\OrderDocument;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class BastApprovalAttachmentsTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_bast_preview_reuses_a_private_pdf_and_pins_partial_reads_to_its_revision(): void
+    {
+        $disk = Storage::fake('local');
+        [$signer, $order, $hpp] = $this->approvalContext('ATTACH-RANGE');
+        $bast = $this->bast($order, $signer, 'termin_1', hppId: $hpp->id);
+        $token = $this->signature($bast, $signer, 'attach-range-token');
+        $url = route('approval.bast.pdf', $token);
+
+        $head = $this->actingAs($signer)->call('HEAD', $url)
+            ->assertOk()
+            ->assertHeader('Cache-Control', 'max-age=0, no-store, private');
+        $etag = $head->headers->get('ETag');
+        $this->assertNotEmpty($etag);
+        $size = $head->headers->get('Content-Length');
+        $this->assertGreaterThan(9, (int) $size);
+
+        $part = $this->get($url, ['Range' => 'bytes=0-8', 'If-Match' => $etag])
+            ->assertStatus(206)
+            ->assertHeader('Content-Range', 'bytes 0-8/'.$size)
+            ->assertHeader('ETag', $etag);
+        ob_start();
+        try {
+            $part->baseResponse->sendContent();
+            $this->assertStringStartsWith('%PDF-', ob_get_contents());
+        } finally {
+            ob_end_clean();
+        }
+        $this->assertCount(1, $disk->allFiles());
+
+        $bast->signatures()->update(['status' => LhppBastSignature::STATUS_SIGNED, 'signed_at' => now()]);
+        $this->get($url, ['Range' => 'bytes=9-18', 'If-Match' => $etag])->assertStatus(412);
+
+        $updated = $this->get($url)->assertOk();
+        $this->assertNotSame($etag, $updated->headers->get('ETag'));
+        $this->assertCount(2, $disk->allFiles());
+
+        $this->actingAs(User::factory()->create(['role' => User::ROLE_APPROVER]))
+            ->get($url, ['Range' => 'bytes=0-8', 'If-Match' => $updated->headers->get('ETag')])
+            ->assertForbidden();
+    }
 
     public function test_termin_one_approval_shows_bast_hpp_and_abnormalitas_tabs_without_extra_termin_one_tab(): void
     {

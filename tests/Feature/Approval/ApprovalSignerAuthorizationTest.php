@@ -19,6 +19,8 @@ use App\Notifications\ApprovalRequestedNotification;
 use App\Services\QualityControl\QualityControlSignatureService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Storage;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Tests\TestCase;
 
 class ApprovalSignerAuthorizationTest extends TestCase
@@ -67,6 +69,7 @@ class ApprovalSignerAuthorizationTest extends TestCase
 
     public function test_bast_token_pdf_returns_a_direct_pdf_preview(): void
     {
+        Storage::fake('local');
         $creator = User::factory()->create();
         $signer = User::factory()->create(['role' => User::ROLE_APPROVER]);
         $order = $this->createOrder($creator);
@@ -78,7 +81,8 @@ class ApprovalSignerAuthorizationTest extends TestCase
         $response->assertOk()
             ->assertHeader('Content-Type', 'application/pdf')
             ->assertHeader('Cache-Control', 'max-age=0, no-store, private');
-        $this->assertStringStartsWith('%PDF-', $response->getContent());
+        $this->assertInstanceOf(BinaryFileResponse::class, $response->baseResponse);
+        $this->assertStringStartsWith('%PDF-', file_get_contents($response->baseResponse->getFile()->getPathname()));
     }
 
     public function test_qc_signer_change_rotates_token_and_notifies_new_signer(): void

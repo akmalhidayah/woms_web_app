@@ -126,7 +126,7 @@ class GoogleSheetsReader
             // Service OAuth existing menangani expiry/refresh; token tidak masuk cache data.
             $token = $this->google->accessToken();
             $source = hash('sha256', $spreadsheetId."\0".$sheet."\0".$token);
-            $cache = Cache::store('file');
+            $cache = Cache::store();
             $cached = $cache->get($cacheKey);
             if (is_array($cached) && ($cached['source'] ?? null) === $source) {
                 return $cached['rows'];

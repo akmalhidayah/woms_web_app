@@ -35,8 +35,7 @@ class ConsumableTransactionWriterTest extends TestCase
             'services.google.stock_consumable_sheet' => 'STOCK CONS BMS',
             'services.google.history_consumable_sheet' => 'HISTORY CONS',
         ]);
-        $cache = Cache::store('array');
-        Cache::shouldReceive('store')->with('file')->andReturn($cache);
+        Cache::clear();
         Http::preventStrayRequests();
         Carbon::setTestNow('2026-09-25 10:15:30');
     }
@@ -44,9 +43,9 @@ class ConsumableTransactionWriterTest extends TestCase
     public function test_stock_in_updates_latest_stock_and_appends_history_in_one_atomic_batch(): void
     {
         $this->fakeTransactionSheets($this->stockRows(100, 30, 70));
-        Cache::store('file')->put('appsheet:history-consumable', ['cached' => true], 300);
-        Cache::store('file')->put('appsheet:stock-consumable', ['cached' => true], 300);
-        Cache::store('file')->put('appsheet:stock-material-bms', ['keep' => true], 300);
+        Cache::store()->put('appsheet:history-consumable', ['cached' => true], 300);
+        Cache::store()->put('appsheet:stock-consumable', ['cached' => true], 300);
+        Cache::store()->put('appsheet:stock-material-bms', ['keep' => true], 300);
 
         $result = $this->writer()->createConsumableTransaction(
             'BMS-C32',
@@ -78,9 +77,9 @@ class ConsumableTransactionWriterTest extends TestCase
             'INPUT BY' => 'Admin Laravel',
         ], $this->appendedHistory($payload));
         self::assertCount(1, Http::recorded(fn (Request $request): bool => str_contains($request->url(), ':batchUpdate')));
-        self::assertNull(Cache::store('file')->get('appsheet:history-consumable'));
-        self::assertNull(Cache::store('file')->get('appsheet:stock-consumable'));
-        self::assertSame(['keep' => true], Cache::store('file')->get('appsheet:stock-material-bms'));
+        self::assertNull(Cache::store()->get('appsheet:history-consumable'));
+        self::assertNull(Cache::store()->get('appsheet:stock-consumable'));
+        self::assertSame(['keep' => true], Cache::store()->get('appsheet:stock-material-bms'));
     }
 
     public function test_stock_out_uses_latest_google_stock_and_never_uses_browser_stock(): void
@@ -135,8 +134,8 @@ class ConsumableTransactionWriterTest extends TestCase
     public function test_insufficient_stock_rejects_without_history_or_stock_write_or_cache_invalidation(): void
     {
         $this->fakeTransactionSheets($this->stockRows(100, 97, 3));
-        Cache::store('file')->put('appsheet:history-consumable', ['cached' => true], 300);
-        Cache::store('file')->put('appsheet:stock-consumable', ['cached' => true], 300);
+        Cache::store()->put('appsheet:history-consumable', ['cached' => true], 300);
+        Cache::store()->put('appsheet:stock-consumable', ['cached' => true], 300);
 
         try {
             $this->writer()->createConsumableTransaction(
@@ -152,8 +151,8 @@ class ConsumableTransactionWriterTest extends TestCase
         }
 
         $this->assertNoBatchWrite();
-        self::assertSame(['cached' => true], Cache::store('file')->get('appsheet:history-consumable'));
-        self::assertSame(['cached' => true], Cache::store('file')->get('appsheet:stock-consumable'));
+        self::assertSame(['cached' => true], Cache::store()->get('appsheet:history-consumable'));
+        self::assertSame(['cached' => true], Cache::store()->get('appsheet:stock-consumable'));
     }
 
     public function test_unknown_uid_is_rejected_without_write(): void
@@ -309,8 +308,8 @@ class ConsumableTransactionWriterTest extends TestCase
     private function assertWriteFailureIsSafe(int $status, bool $requiresReconnect, string $transactionToken): void
     {
         $this->fakeTransactionSheets($this->stockRows(100, 30, 70), writeStatus: $status);
-        Cache::store('file')->put('appsheet:history-consumable', ['cached' => true], 300);
-        Cache::store('file')->put('appsheet:stock-consumable', ['cached' => true], 300);
+        Cache::store()->put('appsheet:history-consumable', ['cached' => true], 300);
+        Cache::store()->put('appsheet:stock-consumable', ['cached' => true], 300);
 
         try {
             $this->writer()->createConsumableTransaction(
@@ -322,8 +321,8 @@ class ConsumableTransactionWriterTest extends TestCase
             self::assertSame($requiresReconnect, $exception->requiresReconnect);
         }
 
-        self::assertSame(['cached' => true], Cache::store('file')->get('appsheet:history-consumable'));
-        self::assertSame(['cached' => true], Cache::store('file')->get('appsheet:stock-consumable'));
+        self::assertSame(['cached' => true], Cache::store()->get('appsheet:history-consumable'));
+        self::assertSame(['cached' => true], Cache::store()->get('appsheet:stock-consumable'));
     }
 
     public function test_legacy_readonly_oauth_scope_requires_reconnect_before_transaction(): void

@@ -143,13 +143,27 @@ class BastItemSnapshotService
 
     private function multiply(string $quantity, string $money): string
     {
-        $quantityParts = explode('.', $this->normalizeNumber($quantity), 2);
-        $scale = isset($quantityParts[1]) ? 10 ** strlen($quantityParts[1]) : 1;
-        $quantityMinor = (int) ($quantityParts[0].($quantityParts[1] ?? ''));
+        $normalizedQty = $this->normalizeNumber($quantity);
+        $moneyMinor = $this->toMinor($money);
 
-        $amountMinor = $quantityMinor * $this->toMinor($money);
+        if ($normalizedQty === '0' || $moneyMinor === 0) {
+            return '0.00';
+        }
 
-        return $this->fromMinor(intdiv($amountMinor + intdiv($scale, 2), $scale));
+        $qtyNegative = str_starts_with($normalizedQty, '-');
+        $unsignedQty = ltrim($normalizedQty, '-');
+        [$wholeStr, $fractionStr] = array_pad(explode('.', $unsignedQty, 2), 2, '');
+        $fractionStr = substr($fractionStr, 0, 6);
+        $scale = $fractionStr !== '' ? (10 ** strlen($fractionStr)) : 1;
+
+        $sign = ($qtyNegative !== ($moneyMinor < 0)) ? -1 : 1;
+        $absMoneyMinor = abs($moneyMinor);
+        $wholeTotal = ((int) ($wholeStr === '' ? '0' : $wholeStr)) * $absMoneyMinor;
+        $fractionTotal = $fractionStr !== ''
+            ? intdiv((((int) $fractionStr) * $absMoneyMinor) + intdiv($scale, 2), $scale)
+            : 0;
+
+        return $this->fromMinor($sign * ($wholeTotal + $fractionTotal));
     }
 
     private function add(string $left, string $right): string
@@ -168,7 +182,10 @@ class BastItemSnapshotService
         [$whole, $fraction] = array_pad(explode('.', $normalized, 2), 2, '');
         $negative = str_starts_with($whole, '-');
         $whole = ltrim($whole, '-');
-        $minor = ((int) ($whole === '' ? '0' : $whole) * 100) + (int) substr(str_pad($fraction, 2, '0'), 0, 2);
+        $padded = str_pad($fraction, 3, '0');
+        $minor = ((int) ($whole === '' ? '0' : $whole) * 100)
+            + (int) substr($padded, 0, 2)
+            + (((int) $padded[2]) >= 5 ? 1 : 0);
 
         return $negative ? -$minor : $minor;
     }
@@ -194,7 +211,9 @@ class BastItemSnapshotService
                 ? str_replace(',', '.', str_replace('.', '', $value))
                 : str_replace(',', '', $value);
         } elseif (str_contains($value, ',')) {
-            $value = str_replace(',', '.', $value);
+            $value = substr_count($value, ',') > 1
+                ? str_replace(',', '', $value)
+                : str_replace(',', '.', $value);
         } elseif (substr_count($value, '.') > 1) {
             $value = str_replace('.', '', $value);
         }

@@ -35,19 +35,30 @@ class BengkelPic extends Model
         'avatar_object_position',
     ];
 
+    private ?string $memoizedAvatarCacheKey = null;
+
+    private ?string $memoizedAvatarUrl = null;
+
     public function getAvatarUrlAttribute(): ?string
     {
         if (! $this->avatar_path) {
             return null;
         }
 
-        if (! Storage::disk('public')->exists($this->avatar_path)) {
-            return null;
+        $cacheKey = $this->avatar_path.'|'.($this->updated_at?->toIso8601String() ?? '');
+        if ($this->memoizedAvatarCacheKey === $cacheKey) {
+            return $this->memoizedAvatarUrl;
         }
 
-        return route('bengkel-pics.avatar', [
+        $this->memoizedAvatarCacheKey = $cacheKey;
+
+        if (! Storage::disk('public')->exists($this->avatar_path)) {
+            return $this->memoizedAvatarUrl = null;
+        }
+
+        return $this->memoizedAvatarUrl = route('bengkel-pics.avatar', [
             'bengkel_pic' => $this,
-            'v' => substr(md5($this->avatar_path.'|'.($this->updated_at?->toIso8601String() ?? '')), 0, 12),
+            'v' => substr(md5($cacheKey), 0, 12),
         ], false);
     }
 

@@ -212,10 +212,12 @@ class DocumentsController extends Controller
                     ->with([
                         'images',
                         'garansi',
-                        'signatures',
+                        'signatures.signer:id,name,inisial',
+                        'parentLhppBast.images',
                         'hpp.order',
                         'hpp.outlineAgreement.unitWork.department',
                         'hpp.creator',
+                        'hpp.signatures.signer:id,name,inisial',
                         'purchaseOrder',
                         'order.purchaseOrder',
                     ]),
@@ -229,20 +231,48 @@ class DocumentsController extends Controller
             $terminOne = $order->lhppBasts->firstWhere('termin_type', 'termin_1');
             $terminTwo = $order->lhppBasts->firstWhere('termin_type', 'termin_2');
 
-            $pdfOutputs = [];
+            $pdfCache = app(\App\Services\Pdf\GeneratedPdfCache::class);
+            $hasAnyPart = false;
+            $revisionParts = [1, $order->nomor_order, $order->nama_pekerjaan];
 
-            if ($hpp) {
-                $pdfOutputs[] = $this->hppPdfOutput($hpp);
+            $includeHpp = $hpp !== null;
+            if ($includeHpp) {
+                $this->assertSignedHppReadable($hpp);
+                $hasAnyPart = true;
+                $revisionParts[] = ['hpp', $pdfCache->hppRevision($hpp)];
             }
 
-            if ($terminOne?->approval_status === LhppBast::APPROVAL_APPROVED) {
-                $pdfOutputs[] = $this->bastPdfOutput($terminOne);
+            $includeTerminOne = $terminOne?->approval_status === LhppBast::APPROVAL_APPROVED;
+            $terminOneAttachmentPath = null;
+            if ($includeTerminOne) {
+                $hasAnyPart = true;
+                $terminOneSigned = $this->resolveSignedBastMergeSource($terminOne);
+                if ($terminOneSigned === null) {
+                    $terminOneAttachmentPath = $this->bastPdfAttachmentService->pdfPath($terminOne);
+                }
+                $revisionParts[] = [
+                    't1',
+                    $pdfCache->bastSingleRevision($terminOne),
+                    $pdfCache->fileRevision($terminOneAttachmentPath),
+                ];
             }
 
-            if ($terminTwo?->approval_status === LhppBast::APPROVAL_APPROVED) {
-                $pdfOutputs[] = $this->bastPdfOutput($terminTwo);
+            $includeTerminTwo = $terminTwo?->approval_status === LhppBast::APPROVAL_APPROVED;
+            $terminTwoAttachmentPath = null;
+            if ($includeTerminTwo) {
+                $hasAnyPart = true;
+                $terminTwoSigned = $this->resolveSignedBastMergeSource($terminTwo);
+                if ($terminTwoSigned === null) {
+                    $terminTwoAttachmentPath = $this->bastPdfAttachmentService->pdfPath($terminTwo);
+                }
+                $revisionParts[] = [
+                    't2',
+                    $pdfCache->bastSingleRevision($terminTwo),
+                    $pdfCache->fileRevision($terminTwoAttachmentPath),
+                ];
             }
 
+            $validAbnormalitasPath = null;
             if ($abnormalitas) {
                 $abnormalitasPath = $this->documentService->absolutePath($abnormalitas);
                 $abnormalitasMime = $this->documentService->mimeType($abnormalitas);
@@ -252,10 +282,13 @@ class DocumentsController extends Controller
                     && is_file($abnormalitasPath)
                     && $this->isPdfPath($abnormalitasPath, $abnormalitasMime)
                 ) {
-                    $pdfOutputs[] = file_get_contents($abnormalitasPath) ?: '';
+                    $hasAnyPart = true;
+                    $validAbnormalitasPath = $abnormalitasPath;
+                    $revisionParts[] = ['abnormalitas', $pdfCache->fileRevision($validAbnormalitasPath)];
                 }
             }
 
+            $validPoPath = null;
             if (
                 $purchaseOrder?->po_document_path
                 && Storage::disk('public')->exists($purchaseOrder->po_document_path)
@@ -264,20 +297,71 @@ class DocumentsController extends Controller
                 $poMime = Storage::disk('public')->mimeType($purchaseOrder->po_document_path);
 
                 if ($this->isPdfPath($poPath, $poMime)) {
-                    $pdfOutputs[] = Storage::disk('public')->get($purchaseOrder->po_document_path) ?: '';
+                    $hasAnyPart = true;
+                    $validPoPath = $poPath;
+                    $revisionParts[] = ['po', $pdfCache->fileRevision($validPoPath)];
                 }
             }
 
-            abort_if($pdfOutputs === [], Response::HTTP_NOT_FOUND, 'Belum ada dokumen PDF yang tersedia.');
+            abort_if(! $hasAnyPart, Response::HTTP_NOT_FOUND, 'Belum ada dokumen PDF yang tersedia.');
 
             $documentTitle = trim($order->nomor_order.' - '.$order->nama_pekerjaan);
-            $mergedPdf = $this->mergePdfOutputs($pdfOutputs, $documentTitle);
+            $filename = $order->nomor_order.'-'.$order->nama_pekerjaan.'.pdf';
+            $bundleRevision = hash('sha256', serialize($revisionParts));
+            $isFinal = ($hpp === null || $hpp->status === Hpp::STATUS_APPROVED)
+                && ($includeTerminOne || $includeTerminTwo);
 
-            abort_if($mergedPdf === '', Response::HTTP_INTERNAL_SERVER_ERROR, 'PDF gabungan tidak berhasil dibuat.');
+            return $pdfCache->inlineResponse(
+                request(),
+                'pkm-merged-documents',
+                $bundleRevision,
+                $filename,
+                function () use (
+                    $includeHpp,
+                    $hpp,
+                    $includeTerminOne,
+                    $terminOne,
+                    $terminOneAttachmentPath,
+                    $includeTerminTwo,
+                    $terminTwo,
+                    $terminTwoAttachmentPath,
+                    $validAbnormalitasPath,
+                    $validPoPath,
+                    $documentTitle,
+                ): string {
+                    $sources = [];
 
-            return response($mergedPdf, Response::HTTP_OK, $this->pdfInlineHeaders(
-                $order->nomor_order.'-'.$order->nama_pekerjaan.'.pdf'
-            ));
+                    if ($includeHpp && $hpp) {
+                        $sources[] = $this->hppMergeSource($hpp);
+                    }
+
+                    if ($includeTerminOne && $terminOne) {
+                        array_push($sources, ...$this->bastFlatMergeSources($terminOne, $terminOneAttachmentPath));
+                    }
+
+                    if ($includeTerminTwo && $terminTwo) {
+                        array_push($sources, ...$this->bastFlatMergeSources($terminTwo, $terminTwoAttachmentPath));
+                    }
+
+                    if ($validAbnormalitasPath !== null) {
+                        $sources[] = ['type' => 'file', 'path' => $validAbnormalitasPath];
+                    }
+
+                    if ($validPoPath !== null) {
+                        $sources[] = ['type' => 'file', 'path' => $validPoPath];
+                    }
+
+                    $mergedPdf = app(PdfMergeService::class)->mergeSources($sources, $documentTitle, [
+                        'controller' => static::class,
+                    ]);
+
+                    abort_if($mergedPdf === '', Response::HTTP_INTERNAL_SERVER_ERROR, 'PDF gabungan tidak berhasil dibuat.');
+
+                    return $mergedPdf;
+                },
+                isFinal: $isFinal,
+                headers: $this->pdfInlineHeaders($filename),
+            );
         } catch (Throwable $exception) {
             $statusCode = $exception instanceof HttpExceptionInterface
                 ? $exception->getStatusCode()
@@ -296,7 +380,32 @@ class DocumentsController extends Controller
         }
     }
 
-    private function hppPdfOutput(Hpp $hpp): string
+    private function assertSignedHppReadable(Hpp $hpp): void
+    {
+        $finalDocumentSignature = $hpp->finalSignedDocumentSignature();
+
+        if (! $finalDocumentSignature?->hasUploadedSignedDocument()) {
+            return;
+        }
+
+        abort_unless(
+            Storage::disk('public')->exists($finalDocumentSignature->signed_document_path),
+            Response::HTTP_NOT_FOUND,
+            'File HPP final tidak ditemukan.'
+        );
+
+        $path = Storage::disk('public')->path($finalDocumentSignature->signed_document_path);
+        $mime = $finalDocumentSignature->signed_document_mime_type
+            ?: Storage::disk('public')->mimeType($finalDocumentSignature->signed_document_path);
+        $source = app(PdfMergeService::class)->fileToMergeSource($path, $mime);
+
+        abort_if($source === null, Response::HTTP_UNPROCESSABLE_ENTITY, 'Dokumen HPP final harus berupa PDF.');
+    }
+
+    /**
+     * @return array{type: string, path?: string, content?: string}
+     */
+    private function hppMergeSource(Hpp $hpp): array
     {
         $finalDocumentSignature = $hpp->finalSignedDocumentSignature();
 
@@ -308,57 +417,83 @@ class DocumentsController extends Controller
             );
 
             $path = Storage::disk('public')->path($finalDocumentSignature->signed_document_path);
-            $mime = Storage::disk('public')->mimeType($finalDocumentSignature->signed_document_path);
+            $mime = $finalDocumentSignature->signed_document_mime_type
+                ?: Storage::disk('public')->mimeType($finalDocumentSignature->signed_document_path);
+            $source = app(PdfMergeService::class)->fileToMergeSource($path, $mime);
 
-            abort_unless($this->isPdfPath($path, $mime), Response::HTTP_UNPROCESSABLE_ENTITY, 'Dokumen HPP final harus berupa PDF.');
+            abort_if($source === null, Response::HTTP_UNPROCESSABLE_ENTITY, 'Dokumen HPP final harus berupa PDF.');
 
-            return Storage::disk('public')->get($finalDocumentSignature->signed_document_path) ?: '';
+            return $source;
         }
 
-        return Pdf::loadView('admin.hpp.hpppdf', [
-            'hpp' => $hpp,
-        ])->setPaper('a4', 'landscape')->output();
-    }
+        $pdfCache = app(\App\Services\Pdf\GeneratedPdfCache::class);
+        $content = $pdfCache->rememberBinary(
+            'hpp-single',
+            $pdfCache->hppRevision($hpp),
+            fn (): string => Pdf::loadView('admin.hpp.hpppdf', ['hpp' => $hpp])->setPaper('a4', 'landscape')->output(),
+            isFinal: $hpp->status === Hpp::STATUS_APPROVED,
+        );
 
-    private function bastPdfOutput(LhppBast $lhpp): string
-    {
-        $finalDocumentSignature = $lhpp->finalSignedDocumentSignature();
-
-        if ($finalDocumentSignature?->hasUploadedSignedDocument()) {
-            abort_unless(
-                Storage::disk('public')->exists($finalDocumentSignature->signed_document_path),
-                Response::HTTP_NOT_FOUND,
-                'File BAST final tidak ditemukan.'
-            );
-
-            $path = Storage::disk('public')->path($finalDocumentSignature->signed_document_path);
-            $mime = Storage::disk('public')->mimeType($finalDocumentSignature->signed_document_path);
-
-            abort_unless($this->isPdfPath($path, $mime), Response::HTTP_UNPROCESSABLE_ENTITY, 'Dokumen BAST final harus berupa PDF.');
-
-            return Storage::disk('public')->get($finalDocumentSignature->signed_document_path) ?: '';
-        }
-
-        $bastPdf = Pdf::loadView('pkm.lhpp.pdf', [
-            'lhpp' => $lhpp,
-            'materialItems' => collect($lhpp->material_items ?? []),
-            'serviceItems' => collect($lhpp->service_items ?? []),
-        ])->setPaper('a4', 'portrait')->output();
-        $attachmentPdf = $this->bastPdfAttachmentService->pdfOutput($lhpp);
-
-        return $attachmentPdf
-            ? $this->mergePdfOutputs([$bastPdf, $attachmentPdf])
-            : $bastPdf;
+        return ['type' => 'string', 'content' => $content];
     }
 
     /**
-     * @param  array<int, string>  $pdfOutputs
+     * @return array{type: string, path?: string, content?: string}|null
      */
-    private function mergePdfOutputs(array $pdfOutputs, string $title = ''): string
+    private function resolveSignedBastMergeSource(LhppBast $lhpp): ?array
     {
-        return app(PdfMergeService::class)->merge($pdfOutputs, $title, [
-            'controller' => static::class,
-        ]);
+        $finalDocumentSignature = $lhpp->finalSignedDocumentSignature();
+
+        if (! $finalDocumentSignature?->hasUploadedSignedDocument()) {
+            return null;
+        }
+
+        abort_unless(
+            Storage::disk('public')->exists($finalDocumentSignature->signed_document_path),
+            Response::HTTP_NOT_FOUND,
+            'File BAST final tidak ditemukan.'
+        );
+
+        $path = Storage::disk('public')->path($finalDocumentSignature->signed_document_path);
+        $mime = $finalDocumentSignature->signed_document_mime_type
+            ?: Storage::disk('public')->mimeType($finalDocumentSignature->signed_document_path);
+        $source = app(PdfMergeService::class)->fileToMergeSource($path, $mime);
+
+        abort_if($source === null, Response::HTTP_UNPROCESSABLE_ENTITY, 'Dokumen BAST final harus berupa PDF.');
+
+        return $source;
+    }
+
+    /**
+     * @return list<array{type: string, path?: string, content?: string}>
+     */
+    private function bastFlatMergeSources(LhppBast $lhpp, ?string $validatedAttachmentPath = null): array
+    {
+        $signedSource = $this->resolveSignedBastMergeSource($lhpp);
+        if ($signedSource !== null) {
+            return [$signedSource];
+        }
+
+        $pdfCache = app(\App\Services\Pdf\GeneratedPdfCache::class);
+        $bastPdf = $pdfCache->rememberBinary(
+            'bast-single',
+            $pdfCache->bastSingleRevision($lhpp),
+            fn (): string => Pdf::loadView('pkm.lhpp.pdf', [
+                'lhpp' => $lhpp,
+                'materialItems' => collect($lhpp->material_items ?? []),
+                'serviceItems' => collect($lhpp->service_items ?? []),
+            ])->setPaper('a4', 'portrait')->output(),
+            isFinal: $lhpp->approval_status === LhppBast::APPROVAL_APPROVED,
+        );
+
+        $sources = [['type' => 'string', 'content' => $bastPdf]];
+        $attachmentPath = $validatedAttachmentPath ?? $this->bastPdfAttachmentService->pdfPath($lhpp);
+
+        if ($attachmentPath !== null) {
+            $sources[] = ['type' => 'file', 'path' => $attachmentPath];
+        }
+
+        return $sources;
     }
 
     private function isPdfPath(string $path, ?string $mimeType): bool

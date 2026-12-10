@@ -188,7 +188,7 @@ class BudgetVerificationController extends Controller
             ]);
 
             $abnormalitas = $this->findDocument($hpp->order, OrderDocumentType::Abnormalitas->value);
-            $pdfOutputs = [$this->hppPdfOutput($hpp)];
+            $validAbnormalitasPath = null;
 
             if ($abnormalitas) {
                 $abnormalitasPath = $this->documentService->absolutePath($abnormalitas);
@@ -202,15 +202,49 @@ class BudgetVerificationController extends Controller
                         || strtolower(pathinfo($abnormalitasPath, PATHINFO_EXTENSION)) === 'pdf'
                     )
                 ) {
-                    $pdfOutputs[] = file_get_contents($abnormalitasPath) ?: '';
+                    $validAbnormalitasPath = $abnormalitasPath;
                 }
             }
 
-            $mergedPdf = $this->mergePdfOutputs($pdfOutputs);
+            $finalSignature = $hpp->finalSignedDocumentSignature();
+            if ($finalSignature?->hasUploadedSignedDocument()) {
+                abort_unless(
+                    Storage::disk('public')->exists($finalSignature->signed_document_path),
+                    Response::HTTP_NOT_FOUND,
+                    'File HPP final tidak ditemukan di storage.'
+                );
+            }
 
-            abort_if($mergedPdf === '', Response::HTTP_INTERNAL_SERVER_ERROR, 'PDF gabungan tidak berhasil dibuat.');
+            $pdfCache = app(\App\Services\Pdf\GeneratedPdfCache::class);
+            $filename = 'hpp-abnormalitas-'.$hpp->nomor_order.'.pdf';
+            $revision = hash('sha256', serialize([
+                1,
+                $pdfCache->hppRevision($hpp),
+                $pdfCache->fileRevision($validAbnormalitasPath),
+            ]));
 
-            return response($mergedPdf, Response::HTTP_OK, $this->pdfInlineHeaders('hpp-abnormalitas-'.$hpp->nomor_order.'.pdf'));
+            return $pdfCache->inlineResponse(
+                request(),
+                'budget-verification-merged',
+                $revision,
+                $filename,
+                function () use ($hpp, $validAbnormalitasPath): string {
+                    $sources = [$this->hppMergeSource($hpp)];
+                    if ($validAbnormalitasPath !== null) {
+                        $sources[] = ['type' => 'file', 'path' => $validAbnormalitasPath];
+                    }
+
+                    $mergedPdf = app(PdfMergeService::class)->mergeSources($sources, context: [
+                        'controller' => static::class,
+                    ]);
+
+                    abort_if($mergedPdf === '', Response::HTTP_INTERNAL_SERVER_ERROR, 'PDF gabungan tidak berhasil dibuat.');
+
+                    return $mergedPdf;
+                },
+                isFinal: $hpp->status === Hpp::STATUS_APPROVED,
+                headers: $this->pdfInlineHeaders($filename),
+            );
         } catch (Throwable $exception) {
             $statusCode = $this->statusCodeFromThrowable($exception);
 
@@ -307,18 +341,68 @@ class BudgetVerificationController extends Controller
         return $normalized !== '' ? $normalized : null;
     }
 
+    /**
+     * @return array{type: string, path?: string, content?: string}
+     */
+    private function hppMergeSource(Hpp $hpp): array
+    {
+        $finalDocumentSignature = $hpp->finalSignedDocumentSignature();
+
+        if ($finalDocumentSignature?->hasUploadedSignedDocument()) {
+            $disk = Storage::disk('public');
+
+            abort_unless(
+                $disk->exists($finalDocumentSignature->signed_document_path),
+                Response::HTTP_NOT_FOUND,
+                'File HPP final tidak ditemukan di storage.'
+            );
+
+            $source = app(PdfMergeService::class)->fileToMergeSource(
+                $disk->path($finalDocumentSignature->signed_document_path),
+                $finalDocumentSignature->signed_document_mime_type
+                    ?: $disk->mimeType($finalDocumentSignature->signed_document_path),
+            );
+
+            if ($source !== null) {
+                return $source;
+            }
+        }
+
+        $pdfCache = app(\App\Services\Pdf\GeneratedPdfCache::class);
+        $content = $pdfCache->rememberBinary(
+            'hpp-single',
+            $pdfCache->hppRevision($hpp),
+            fn (): string => Pdf::loadView('admin.hpp.hpppdf', [
+                'hpp' => $hpp,
+            ])->setPaper('a4', 'landscape')->output(),
+            isFinal: $hpp->status === Hpp::STATUS_APPROVED,
+        );
+
+        return ['type' => 'string', 'content' => $content];
+    }
+
     private function hppPdfOutput(Hpp $hpp): string
     {
         $finalDocumentSignature = $hpp->finalSignedDocumentSignature();
 
         if ($finalDocumentSignature?->hasUploadedSignedDocument()) {
+            $disk = Storage::disk('public');
+
             abort_unless(
-                Storage::disk('public')->exists($finalDocumentSignature->signed_document_path),
+                $disk->exists($finalDocumentSignature->signed_document_path),
                 Response::HTTP_NOT_FOUND,
                 'File HPP final tidak ditemukan di storage.'
             );
 
-            return Storage::disk('public')->get($finalDocumentSignature->signed_document_path) ?: '';
+            $pdfOutput = app(PdfMergeService::class)->fileToPdfOutput(
+                $disk->path($finalDocumentSignature->signed_document_path),
+                $finalDocumentSignature->signed_document_mime_type
+                    ?: $disk->mimeType($finalDocumentSignature->signed_document_path),
+            );
+
+            if ($pdfOutput !== null) {
+                return $pdfOutput;
+            }
         }
 
         return Pdf::loadView('admin.hpp.hpppdf', [

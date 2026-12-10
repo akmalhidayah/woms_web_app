@@ -7,6 +7,7 @@ use App\Services\AppSheet\GoogleOAuthService;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
 use Mockery;
 use Tests\TestCase;
 
@@ -21,8 +22,8 @@ class GoogleDriveMediaServiceTest extends TestCase
             'services.google.drive_data_images_folder_id' => 'data-folder-id',
             'services.google.drive_stock_consumable_images_folder_id' => 'stock-folder-id',
         ]);
-        $cache = Cache::store('array');
-        Cache::shouldReceive('store')->with('file')->andReturn($cache);
+        Storage::fake('local');
+        Cache::clear();
         Http::preventStrayRequests();
     }
 
@@ -137,12 +138,12 @@ class GoogleDriveMediaServiceTest extends TestCase
         Http::assertSentCount(2);
 
         $this->travel(5)->hours();
-        Cache::store('file')->forget('appsheet:drive:media:v1:'.$key);
+        Cache::store()->forget('appsheet:drive:media:v1:'.$key);
         self::assertSame('available-thumbnail', $service->media($key)?->contents);
         Http::assertSentCount(3);
 
         $this->travel(61)->minutes();
-        Cache::store('file')->forget('appsheet:drive:media:v1:'.$key);
+        Cache::store()->forget('appsheet:drive:media:v1:'.$key);
         self::assertSame('available-thumbnail', $service->media($key)?->contents);
         Http::assertSentCount(5);
     }

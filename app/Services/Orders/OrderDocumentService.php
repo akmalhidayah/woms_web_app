@@ -10,11 +10,15 @@ use App\Models\User;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use RuntimeException;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class OrderDocumentService
 {
+    private ?FilesystemAdapter $legacyAppDisk = null;
+
     /**
      * Store a new order document.
      */
@@ -28,6 +32,27 @@ class OrderDocumentService
         return $order->documents()->create([
             'jenis_dokumen' => $type,
             'nama_file_asli' => $file->getClientOriginalName(),
+            'path_file' => $path,
+            'uploaded_by' => $user?->id,
+            'uploaded_at' => now(),
+        ]);
+    }
+
+    /**
+     * Store an in-memory generated document directly to local storage without intermediate /tmp copies.
+     */
+    public function storeBinary(Order $order, string $contents, string $originalName, OrderDocumentType $type, ?User $user = null): OrderDocument
+    {
+        $extension = strtolower((string) pathinfo($originalName, PATHINFO_EXTENSION)) ?: 'pdf';
+        $path = "orders/{$order->id}/documents/{$type->value}/".Str::random(40).'.'.$extension;
+
+        if (! Storage::disk('local')->put($path, $contents)) {
+            throw new RuntimeException('Gagal menyimpan file dokumen order.');
+        }
+
+        return $order->documents()->create([
+            'jenis_dokumen' => $type,
+            'nama_file_asli' => $originalName,
             'path_file' => $path,
             'uploaded_by' => $user?->id,
             'uploaded_at' => now(),
@@ -115,7 +140,7 @@ class OrderDocumentService
         return [
             Storage::disk('local'),
             Storage::disk('public'),
-            Storage::build([
+            $this->legacyAppDisk ??= Storage::build([
                 'driver' => 'local',
                 'root' => storage_path('app'),
                 'throw' => false,

@@ -164,7 +164,7 @@
 <div>
     @if (($mode ?? 'admin') === 'display')
         @if (false)
-        <div wire:poll.keep-alive.5s="tickDisplay" class="flex h-screen w-screen flex-col overflow-hidden bg-slate-100 text-slate-950" style="color-scheme: light only;">
+        <div wire:poll.keep-alive.15s="tickDisplay" class="flex h-screen w-screen flex-col overflow-hidden bg-slate-100 text-slate-950" style="color-scheme: light only;">
             <div class="tv-board-header mb-2 border border-red-950 bg-red-900 text-white shadow-sm">
                 <div class="flex items-center gap-3">
                     <span class="tv-logo-box">
@@ -433,7 +433,7 @@
         </div>
         @endif
 
-        <div wire:poll.keep-alive.5s="tickDisplay" class="tv-display-shell flex h-screen w-screen flex-col overflow-hidden bg-slate-100 text-slate-950" style="color-scheme: light only;">
+        <div wire:poll.keep-alive.15s="tickDisplay" class="tv-display-shell flex h-screen w-screen flex-col overflow-hidden bg-slate-100 text-slate-950" style="color-scheme: light only;">
             <div class="tv-board-header mb-2 border border-red-950 bg-red-900 text-white shadow-sm">
                 <div class="flex items-center gap-3">
                     <span class="tv-logo-box"><img src="{{ asset('assets/branding/logos/logo-sig.png') }}" alt="SIG" class="h-8 w-auto object-contain"></span>
@@ -502,7 +502,7 @@
             </div>
         </div>
     @else
-        <div wire:poll.keep-alive.5s="refreshBoard" class="rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
+        <div wire:poll.keep-alive.15s="refreshBoard" class="rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
             <div class="mb-3 flex items-center justify-between gap-3">
                 <div>
                     <h2 class="text-[0.98rem] font-bold text-slate-900">Preview Display Bengkel</h2>

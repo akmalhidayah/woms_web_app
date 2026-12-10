@@ -21,27 +21,77 @@ final class EquipmentInspectionPdfService
 
     public function response(EquipmentInspection $inspection, ?int $version = null, bool $approvalPreview = false): Response
     {
+        $filename = 'inspeksi-'.$inspection->public_id.'.pdf';
+
         if ($inspection->status === EquipmentInspection::STATUS_APPROVED && ($version === null || $version === $inspection->document_version)) {
             abort_unless($inspection->final_pdf_path && $inspection->final_pdf_sha256, 409, 'Arsip PDF final belum tersedia. Admin dapat mencoba arsip ulang tanpa mengubah approval.');
-            $binary = $this->images->read($inspection->final_pdf_path, $inspection->final_pdf_sha256);
             if ($approvalPreview) {
-                $response = app(ApprovalPreviewFiles::class)->fileResponse(request(), Storage::disk(InspectionImageStorage::DISK)->path($inspection->final_pdf_path),
-                    'inspeksi-'.$inspection->public_id.'.pdf');
+                $verifiedPath = $this->images->verifiedPath($inspection->final_pdf_path, $inspection->final_pdf_sha256);
+                $response = app(ApprovalPreviewFiles::class)->fileResponse(request(), $verifiedPath, $filename);
                 $response->headers->set('X-Content-Type-Options', 'nosniff');
 
                 return $response;
             }
-        } elseif ($approvalPreview) {
-            $response = app(ApprovalPreviewFiles::class)->viewResponse(request(), 'inspector.inspections.pdf', $this->presenter->present($inspection, $version),
-                'inspeksi-'.$inspection->public_id.'.pdf', 'portrait', options: ['isRemoteEnabled' => false]);
+
+            $etag = '"'.$inspection->final_pdf_sha256.'"';
+            $notModified = response('', 200, [
+                'Content-Type' => 'application/pdf',
+                'Content-Disposition' => 'inline; filename="'.$filename.'"',
+                'Cache-Control' => 'private, no-cache, must-revalidate',
+                'ETag' => $etag,
+                'X-Content-Type-Options' => 'nosniff',
+            ]);
+            if ($notModified->isNotModified(request())) {
+                return $notModified;
+            }
+
+            $binary = $this->images->read($inspection->final_pdf_path, $inspection->final_pdf_sha256);
+
+            return response($binary, 200, [
+                'Content-Type' => 'application/pdf',
+                'Content-Disposition' => 'inline; filename="'.$filename.'"',
+                'Cache-Control' => 'private, no-cache, must-revalidate',
+                'ETag' => $etag,
+                'X-Content-Type-Options' => 'nosniff',
+            ]);
+        }
+
+        if ($approvalPreview) {
+            $revision = $this->presenter->validateAndRevision($inspection, $version);
+            $response = app(ApprovalPreviewFiles::class)->lazyViewResponse(
+                request(),
+                $revision,
+                'inspector.inspections.pdf',
+                fn (): array => $this->presenter->present($inspection, $version),
+                $filename,
+                'portrait',
+                options: ['isRemoteEnabled' => false],
+            );
             $response->headers->set('X-Content-Type-Options', 'nosniff');
 
             return $response;
-        } else {
-            $binary = $this->render($inspection, $version);
         }
 
-        return response($binary, 200, ['Content-Type' => 'application/pdf', 'Content-Disposition' => 'inline; filename="inspeksi-'.$inspection->public_id.'.pdf"',
+        if (! $inspection->isDraft()) {
+            $revision = $this->presenter->validateAndRevision($inspection, $version);
+
+            return app(\App\Services\Pdf\GeneratedPdfCache::class)->inlineResponse(
+                request(),
+                'equipment-inspection',
+                $revision,
+                $filename,
+                fn (): string => $this->render($inspection, $version),
+                isFinal: $version !== null && $version < $inspection->document_version,
+                headers: [
+                    'Cache-Control' => 'private, no-store',
+                    'X-Content-Type-Options' => 'nosniff',
+                ],
+            );
+        }
+
+        $binary = $this->render($inspection, $version);
+
+        return response($binary, 200, ['Content-Type' => 'application/pdf', 'Content-Disposition' => 'inline; filename="'.$filename.'"',
             'Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff']);
     }
 

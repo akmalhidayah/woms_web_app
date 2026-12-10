@@ -319,25 +319,49 @@ class WorkshopHandoverController extends Controller
             'userSignatureSource' => $this->privatePath($workshopHandover->user_signature_path),
             'workPackages' => $workshopHandover->order?->workPackages ?? collect(),
         ];
+        $pdfCache = app(\App\Services\Pdf\GeneratedPdfCache::class);
+        $revision = $pdfCache->workshopHandoverRevision(
+            $workshopHandover,
+            $data['photoSources'],
+            $data['adminSignatureSource'],
+            $data['userSignatureSource'],
+            $data['workPackages'],
+        );
+        $filename = $workshopHandover->document_no.'.pdf';
+
         if ($approvalPreview) {
-            return app(ApprovalPreviewFiles::class)->viewResponse(request(), 'admin.workshop-handover.pdf', $data,
-                $workshopHandover->document_no.'.pdf', 'portrait');
+            return app(ApprovalPreviewFiles::class)->lazyViewResponse(
+                request(),
+                $revision,
+                'admin.workshop-handover.pdf',
+                fn (): array => $data,
+                $filename,
+                'portrait',
+            );
         }
 
-        return response(Pdf::loadView('admin.workshop-handover.pdf', $data)->setPaper('a4', 'portrait')->output(), Response::HTTP_OK, [
-            'Content-Type' => 'application/pdf',
-            'Content-Disposition' => 'inline; filename="'.$workshopHandover->document_no.'.pdf"',
-            'Cache-Control' => 'private, no-store, max-age=0',
-        ]);
+        return $pdfCache->inlineResponse(
+            request(),
+            'workshop-handover',
+            $revision,
+            $filename,
+            fn (): string => Pdf::loadView('admin.workshop-handover.pdf', $data)->setPaper('a4', 'portrait')->output(),
+            isFinal: $workshopHandover->isCompleted(),
+            headers: [
+                'Content-Type' => 'application/pdf',
+                'Content-Disposition' => 'inline; filename="'.$filename.'"',
+                'Cache-Control' => 'private, no-store, max-age=0',
+            ],
+        );
     }
 
     private function storePhoto(UploadedFile $photo, int $orderId): string
     {
-        return $photo->storeAs(
+        return \App\Support\DocumentationImageStorage::store(
+            $photo,
             'workshop-handovers/'.$orderId.'/photos',
-            Str::uuid().'.'.strtolower($photo->extension()),
             'local',
-        );
+        )['path'];
     }
 
     private function storeSignatureData(string $data, int $orderId): string

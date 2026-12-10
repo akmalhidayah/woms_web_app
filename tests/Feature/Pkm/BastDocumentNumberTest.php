@@ -126,6 +126,90 @@ class BastDocumentNumberTest extends TestCase
         $this->assertSame($terminOne->termin_2_nilai, $terminTwo->termin_2_nilai);
     }
 
+    public function test_bast_termin_two_allows_selecting_active_tipe_pekerjaan_when_termin_one_section_was_deleted(): void
+    {
+        $pkm = User::factory()->create(['role' => User::ROLE_PKM]);
+        $outlineAgreement = $this->createApprovalStructureAndOutlineAgreement();
+
+        $oldManager = User::factory()->create([
+            'name' => 'Irham',
+            'role' => User::ROLE_APPROVER,
+        ]);
+        $newManager = User::factory()->create([
+            'name' => 'Manager Mesin Baru',
+            'role' => User::ROLE_APPROVER,
+        ]);
+
+        $vendor = VendorWorkType::query()->firstOrCreate(['name' => VendorWorkType::FIXED_VENDOR_NAME]);
+        $oldSection = VendorWorkTypeSection::query()->create([
+            'vendor_work_type_id' => $vendor->id,
+            'name' => 'Pengerjaan Mesin',
+            'normalized_name' => 'pengerjaan mesin',
+            'manager_id' => $oldManager->id,
+        ]);
+
+        $order = $this->createEligibleOrder('ORD-BAST-T2-TIPE-001', $outlineAgreement);
+
+        $this->actingAs($pkm)
+            ->post(route('pkm.lhpp.store'), $this->bastPayload($order, [
+                'tanggal_bast' => '2026-08-13',
+                'tipe_pekerjaan' => 'Pengerjaan Mesin',
+            ]))
+            ->assertRedirect(route('pkm.lhpp.index'));
+
+        $terminOne = LhppBast::query()
+            ->where('order_id', $order->id)
+            ->where('termin_type', 'termin_1')
+            ->firstOrFail();
+
+        $terminOne->forceFill([
+            'termin1_status' => 'sudah',
+        ])->save();
+
+        Garansi::query()
+            ->where('order_id', $order->id)
+            ->update(['lhpp_bast_id' => $terminOne->id]);
+
+        $oldSection->delete();
+
+        $newSection = VendorWorkTypeSection::query()->create([
+            'vendor_work_type_id' => $vendor->id,
+            'name' => 'Workshop Mesin',
+            'normalized_name' => 'workshop mesin',
+            'manager_id' => $newManager->id,
+        ]);
+
+        $this->actingAs($pkm)
+            ->get(route('pkm.lhpp.termin2.create', ['nomorOrder' => $order->nomor_order]))
+            ->assertOk()
+            ->assertSee('isTipePekerjaanLocked: false', false)
+            ->assertSee('Workshop Mesin');
+
+        $this->actingAs($pkm)
+            ->post(route('pkm.lhpp.store'), $this->bastPayload($order, [
+                'termin_type' => 'termin_2',
+                'tanggal_bast' => '2026-12-10',
+                'tipe_pekerjaan' => 'Workshop Mesin',
+                'item_source' => LhppBast::ITEM_SOURCE_HPP_SNAPSHOT,
+            ]))
+            ->assertRedirect(route('pkm.lhpp.index'));
+
+        $terminTwo = LhppBast::query()
+            ->with('signatures')
+            ->where('order_id', $order->id)
+            ->where('termin_type', 'termin_2')
+            ->firstOrFail();
+
+        $managerPkmSignature = $terminTwo->signatures->firstWhere('role_key', 'manager_pkm');
+
+        $this->assertSame('Workshop Mesin', $terminTwo->tipe_pekerjaan);
+        $this->assertSame($newSection->id, $terminTwo->vendor_work_type_section_id);
+        $this->assertNotNull($managerPkmSignature);
+        $this->assertSame($newManager->id, $managerPkmSignature->signer_user_id);
+        $this->assertSame('Manager Mesin Baru', $managerPkmSignature->signer_name_snapshot);
+        $this->assertSame('Pengerjaan Mesin', $terminOne->fresh()->tipe_pekerjaan);
+    }
+
     private function createEligibleOrder(string $nomorOrder, OutlineAgreement $outlineAgreement): Order
     {
         $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);

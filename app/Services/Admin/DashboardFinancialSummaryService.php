@@ -360,12 +360,19 @@ final class DashboardFinancialSummaryService
             return $this->hasCompletePackage($lpjPpl, 1) ? $actualAmount : 0;
         }
 
-        $invoiceAmount = $this->hasCompletePackage($lpjPpl, 1)
+        $terminOnePackageComplete = $this->hasCompletePackage($lpjPpl, 1);
+        $terminTwoPackageComplete = $bast->terminTwo?->approval_status === LhppBast::APPROVAL_APPROVED
+            && $this->hasCompletePackage($lpjPpl, 2);
+
+        if ($terminOnePackageComplete && $terminTwoPackageComplete) {
+            return $actualAmount;
+        }
+
+        $invoiceAmount = $terminOnePackageComplete
             ? max($this->moneyInt($bast->termin_1_nilai), 0)
             : 0;
 
-        if ($bast->terminTwo?->approval_status === LhppBast::APPROVAL_APPROVED
-            && $this->hasCompletePackage($lpjPpl, 2)) {
+        if ($terminTwoPackageComplete) {
             $invoiceAmount += max($this->moneyInt($bast->termin_2_nilai), 0);
         }
 
@@ -392,10 +399,16 @@ final class DashboardFinancialSummaryService
             return $terminOneLpjComplete ? $actualAmount : 0;
         }
 
+        $terminTwoLpjComplete = $bast->terminTwo?->approval_status === LhppBast::APPROVAL_APPROVED
+            && $this->hasCompleteLpj($lpjPpl, 2);
+
+        if ($terminOneLpjComplete && $terminTwoLpjComplete) {
+            return $actualAmount;
+        }
+
         $realized = $terminOneLpjComplete ? max($this->moneyInt($bast->termin_1_nilai), 0) : 0;
 
-        if ($bast->terminTwo?->approval_status === LhppBast::APPROVAL_APPROVED
-            && $this->hasCompleteLpj($lpjPpl, 2)) {
+        if ($terminTwoLpjComplete) {
             $realized += max($this->moneyInt($bast->termin_2_nilai), 0);
         }
 

@@ -690,7 +690,7 @@ Route::middleware(['auth'])->group(function () {
         ->name('approval-documents.index');
     Route::get('approval-documents/{type}/{id}/open', [ApprovalDocumentController::class, 'open'])
         ->middleware('role:approver')
-        ->where('type', 'hpp|bast|initial_work|quality_control|equipment_inspection')
+        ->where('type', 'hpp|bast|initial_work|quality_control|equipment_inspection|workshop_handover')
         ->whereNumber('id')
         ->name('approval-documents.open');
 

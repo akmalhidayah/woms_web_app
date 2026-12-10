@@ -70,11 +70,14 @@ class BastApprovalPdfPreview
             'materialItems' => collect($bast->material_items ?? []),
             'serviceItems' => collect($bast->service_items ?? []),
         ])->setPaper('a4', 'portrait')->output();
-        $attachment = $this->attachments->pdfOutput($bast);
+        $attachmentPath = $this->attachments->pdfPath($bast);
 
-        return $attachment === null
+        return $attachmentPath === null
             ? $pdf
-            : $this->merger->merge([$pdf, $attachment], context: ['lhpp_bast_id' => $bast->getKey()]);
+            : $this->merger->mergeSources([
+                ['type' => 'string', 'content' => $pdf],
+                ['type' => 'file', 'path' => $attachmentPath],
+            ], context: ['lhpp_bast_id' => $bast->getKey()]);
     }
 
     private function revision(LhppBast $bast): string

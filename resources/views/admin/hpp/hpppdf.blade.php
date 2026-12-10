@@ -355,11 +355,7 @@
         }
 
         try {
-            if (! Storage::disk('signatures')->exists($relativePath)) {
-                return null;
-            }
-
-            return Storage::disk('signatures')->path($relativePath);
+            return \App\Support\SignatureImageStorage::imageSource($relativePath);
         } catch (\Throwable $e) {
             return null;
         }
@@ -444,7 +440,7 @@
         ?: ($outlineAgreement?->jenis_kontrak ?: ($hpp->unit_kerja_pengendali ?: '-'));
     $unitPemintaLabel = $hpp->unit_kerja ?: '-';
     $unitPengendaliLabel = $hpp->unit_kerja_pengendali ?: '-';
-    $requestingUnit = $hpp->unit_kerja
+    $requestingUnit = (! $hpp->departemen_peminta && $hpp->unit_kerja)
         ? UnitWork::query()
             ->with('department:id,name')
             ->where('name', $hpp->unit_kerja)
@@ -482,9 +478,9 @@
     $signatureIdentity = fn ($signature): array => $signature
         ? ($signatureIdentities->get($signature->getKey()) ?? $signatureIdentityResolver->resolve($signature))
         : ['name' => 'N/A', 'position' => '', 'department' => null, 'unit' => null, 'section' => null];
-    $signatureInitialsByUserId = User::query()
-        ->whereIn('id', $hppSignaturesCollection->pluck('signer_user_id')->filter()->unique()->values())
-        ->pluck('inisial', 'id');
+    $signatureInitialsByUserId = $hppSignaturesCollection
+        ->filter(fn ($signature): bool => (bool) ($signature->signer_user_id && $signature->relationLoaded('signer') && $signature->signer))
+        ->mapWithKeys(fn ($signature): array => [$signature->signer_user_id => $signature->signer->inisial]);
     $isWorkshopCase = str_starts_with($approvalCase, 'FAB-WORKSHOP');
     $isSpecialArea = HppApprovalFlow::isSpecialArea((string) $hpp->area_pekerjaan);
     $controllerManagerRole = $isWorkshopCase ? 'workshop_manager_pengendali' : 'manager_pengendali';

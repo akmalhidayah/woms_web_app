@@ -64,15 +64,30 @@ class BengkelTask extends Model
         return OrderWorkshop::progressOptions()[$this->effectiveProgressStatus()] ?? 'Menunggu Jadwal';
     }
 
+    private ?string $memoizedAttachmentCacheKey = null;
+
+    private ?string $memoizedAttachmentUrl = null;
+
     public function getAttachmentUrlAttribute(): ?string
     {
-        if (! $this->attachment_path || ! Storage::disk('public')->exists($this->attachment_path)) {
+        if (! $this->attachment_path) {
             return null;
         }
 
-        return route('admin.bengkel-tasks.attachment', [
+        $cacheKey = $this->attachment_path.'|'.($this->updated_at?->toIso8601String() ?? '');
+        if ($this->memoizedAttachmentCacheKey === $cacheKey) {
+            return $this->memoizedAttachmentUrl;
+        }
+
+        $this->memoizedAttachmentCacheKey = $cacheKey;
+
+        if (! Storage::disk('public')->exists($this->attachment_path)) {
+            return $this->memoizedAttachmentUrl = null;
+        }
+
+        return $this->memoizedAttachmentUrl = route('admin.bengkel-tasks.attachment', [
             'bengkel_task' => $this,
-            'v' => substr(md5($this->attachment_path.'|'.($this->updated_at?->toIso8601String() ?? '')), 0, 12),
+            'v' => substr(md5($cacheKey), 0, 12),
         ], false);
     }
 

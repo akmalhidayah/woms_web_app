@@ -32,7 +32,7 @@ class GoogleOAuthController extends Controller
             $state = Str::random(64);
             $canReplaceConnection = $request->user()->isSuperAdmin();
             $authorizationUrl = $google->authorizationUrl($state, $canReplaceConnection);
-            $stored = Cache::store('file')->put($this->stateKey($state), [
+            $stored = Cache::store()->put($this->stateKey($state), [
                 'binding' => $this->sessionBinding($request),
                 'return_route' => $returnRoute,
                 'can_replace_connection' => $canReplaceConnection,
@@ -60,7 +60,7 @@ class GoogleOAuthController extends Controller
                 throw new GoogleOAuthException('Sesi koneksi Google tidak valid atau kedaluwarsa. Silakan hubungkan Google kembali.');
             }
 
-            $cache = Cache::store('file');
+            $cache = Cache::store();
             $stateKey = $this->stateKey($state);
             $pending = $cache->lock($stateKey.':lock', 10)->block(3, function () use ($cache, $stateKey, $request): array {
                 $pending = $cache->get($stateKey);

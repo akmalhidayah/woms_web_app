@@ -367,32 +367,50 @@
     $currentPurchaseOrderNumber = $lhpp->order?->purchaseOrder?->purchase_order_number
         ?: $lhpp->purchaseOrder?->purchase_order_number
         ?: $lhpp->purchase_order_number;
-    $resolveImageSource = static function ($relativePath) {
+    $dompdfRoot = rtrim(str_replace('\\', '/', base_path()), '/').'/';
+    $resolveCandidatePath = static function ($relativePath): ?string {
         if (! $relativePath) {
             return null;
         }
 
         $originalPath = (string) $relativePath;
-        $normalized = ltrim((string) $relativePath, '/');
+        $normalized = ltrim($originalPath, '/');
         $candidates = array_filter([
             is_file($originalPath) ? $originalPath : null,
+            \Illuminate\Support\Facades\Storage::disk('public')->path($normalized),
             storage_path('app/public/'.$normalized),
             public_path('storage/'.$normalized),
             public_path($normalized),
         ]);
 
-        foreach ($candidates as $candidate) {
+        foreach (array_unique($candidates) as $candidate) {
             if (is_file($candidate)) {
-                $mimeType = mime_content_type($candidate) ?: 'image/png';
-                $contents = @file_get_contents($candidate);
-
-                if ($contents !== false) {
-                    return 'data:'.$mimeType.';base64,'.base64_encode($contents);
-                }
+                return $candidate;
             }
         }
 
         return null;
+    };
+
+    $resolveImageSource = static function ($relativePath, bool $preferLocalPath = false) use ($resolveCandidatePath, $dompdfRoot) {
+        $candidate = $resolveCandidatePath($relativePath);
+
+        if ($candidate === null) {
+            return null;
+        }
+
+        $normalizedCandidate = str_replace('\\', '/', $candidate);
+
+        if ($preferLocalPath && str_starts_with($normalizedCandidate, $dompdfRoot)) {
+            return $normalizedCandidate;
+        }
+
+        $mimeType = mime_content_type($candidate) ?: 'image/png';
+        $contents = @file_get_contents($candidate);
+
+        return $contents !== false
+            ? 'data:'.$mimeType.';base64,'.base64_encode($contents)
+            : null;
     };
 
     $isWithoutWarranty = ! $isTerminTwo && (int) ($lhpp->garansi?->garansi_months ?? -1) === 0;
@@ -419,7 +437,7 @@
         ->map(function ($image) use ($resolveImageSource) {
             return [
                 'name' => $image->file_name ?: basename((string) $image->file_path),
-                'src' => $resolveImageSource($image->file_path),
+                'src' => $resolveImageSource($image->file_path, true),
             ];
         })
         ->unique(fn (array $image): string => (string) ($image['name'].'|'.$image['src']))

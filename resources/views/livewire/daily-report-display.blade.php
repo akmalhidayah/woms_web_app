@@ -8,7 +8,7 @@
     $tickerDuration = max(5, min(60, (int) ($tickerSpeedSeconds ?? 18)));
 @endphp
 
-<div wire:poll.keep-alive.5s="tickDisplay" class="daily-report-display-shell" style="color-scheme: light only;">
+<div wire:poll.keep-alive.15s="tickDisplay" class="daily-report-display-shell" style="color-scheme: light only;">
     <header class="tv-board-header daily-report-board-header">
         <div class="daily-report-brand-logos">
             <span class="tv-logo-box"><img src="{{ asset('assets/branding/logos/logo-sig.png') }}" alt="SIG"></span>

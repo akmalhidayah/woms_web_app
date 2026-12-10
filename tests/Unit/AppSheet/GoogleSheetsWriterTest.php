@@ -26,8 +26,7 @@ class GoogleSheetsWriterTest extends TestCase
             'services.google.stock_material_bms_sheet' => 'STOCK MATERIAL BMS',
             'services.google.stock_material_gudang_sheet' => 'STOK MATERIAL GUDANG',
         ]);
-        $cache = Cache::store('array');
-        Cache::shouldReceive('store')->with('file')->andReturn($cache);
+        Cache::clear();
         Http::preventStrayRequests();
     }
 
@@ -38,8 +37,8 @@ class GoogleSheetsWriterTest extends TestCase
         ], [
             ['KAPUR BESI', 848, 'BMS-C03', '2026-09-01 08:00:00', 896, 'BTG', 1744, 'Petugas Lama', 'A', 'B'],
         ]);
-        Cache::store('file')->put('appsheet:stock-consumable', ['cached' => true], 300);
-        Cache::store('file')->put('appsheet:history-consumable', ['keep' => true], 300);
+        Cache::store()->put('appsheet:stock-consumable', ['cached' => true], 300);
+        Cache::store()->put('appsheet:history-consumable', ['keep' => true], 300);
 
         $result = $this->writer()->updateStock(
             StockSheetMap::CONSUMABLE_BMS,
@@ -57,8 +56,8 @@ class GoogleSheetsWriterTest extends TestCase
         self::assertSame('Admin Laravel', $cells["'STOCK CONS BMS'!H2"]);
         self::assertArrayHasKey("'STOCK CONS BMS'!D2", $cells);
         self::assertArrayNotHasKey("'STOCK CONS BMS'!B2", $cells);
-        self::assertNull(Cache::store('file')->get('appsheet:stock-consumable'));
-        self::assertSame(['keep' => true], Cache::store('file')->get('appsheet:history-consumable'));
+        self::assertNull(Cache::store()->get('appsheet:stock-consumable'));
+        self::assertSame(['keep' => true], Cache::store()->get('appsheet:history-consumable'));
     }
 
     public function test_consumable_bms_decrease_updates_stock_out_without_changing_stock_in(): void
@@ -83,6 +82,38 @@ class GoogleSheetsWriterTest extends TestCase
         self::assertArrayNotHasKey("'STOCK CONS BMS'!C2", $cells);
     }
 
+    public function test_consumable_bms_preserves_spare_stock_formula_when_present(): void
+    {
+        Http::fake(function (Request $request) {
+            if ($request->method() === 'GET') {
+                $isFormula = str_contains($request->url(), 'valueRenderOption=FORMULA');
+
+                return Http::response([
+                    'range' => 'sheet',
+                    'values' => [
+                        ['UID', 'DESC.', 'STOCK IN', 'STOCK OUT', 'SPARE STOCK', 'STN', 'INPUT. BY', 'INPUT DATE'],
+                        ['BMS-C03', 'KAPUR BESI', 1744, 848, $isFormula ? '=C2-D2' : 896, 'BTG', 'Lama', '2026-09-01'],
+                    ],
+                ]);
+            }
+
+            return Http::response(['totalUpdatedCells' => count($request->data()['data'] ?? [])]);
+        });
+
+        $this->writer()->updateStock(
+            StockSheetMap::CONSUMABLE_BMS,
+            'BMS-C03',
+            ['spare_stock' => 900],
+            ['spare_stock' => 896],
+            'Admin Laravel',
+        );
+
+        $cells = $this->writtenCells();
+        self::assertSame(1748.0, $cells["'STOCK CONS BMS'!C2"]);
+        self::assertArrayNotHasKey("'STOCK CONS BMS'!E2", $cells);
+        self::assertSame('Admin Laravel', $cells["'STOCK CONS BMS'!G2"]);
+    }
+
     public function test_no_change_does_not_write_or_invalidate_cache(): void
     {
         $this->fakeSheet([
@@ -90,7 +121,7 @@ class GoogleSheetsWriterTest extends TestCase
         ], [
             ['BMS-C03', 'KAPUR BESI', 1744, 848, 896, 'BTG', 'Lama', '2026-09-01'],
         ]);
-        Cache::store('file')->put('appsheet:stock-consumable', ['cached' => true], 300);
+        Cache::store()->put('appsheet:stock-consumable', ['cached' => true], 300);
 
         $result = $this->writer()->updateStock(
             StockSheetMap::CONSUMABLE_BMS,
@@ -102,7 +133,7 @@ class GoogleSheetsWriterTest extends TestCase
 
         self::assertFalse($result['changed']);
         Http::assertSentCount(1);
-        self::assertSame(['cached' => true], Cache::store('file')->get('appsheet:stock-consumable'));
+        self::assertSame(['cached' => true], Cache::store()->get('appsheet:stock-consumable'));
     }
 
     public function test_stale_original_value_is_rejected_without_overwriting_latest_stock(): void
@@ -240,7 +271,7 @@ class GoogleSheetsWriterTest extends TestCase
     public function test_write_api_error_is_safe_and_does_not_invalidate_cache(): void
     {
         Log::spy();
-        Cache::store('file')->put('appsheet:stock-material-bms', ['cached' => true], 300);
+        Cache::store()->put('appsheet:stock-material-bms', ['cached' => true], 300);
         Http::fake(function (Request $request) {
             if ($request->method() === 'GET') {
                 return Http::response(['range' => 'sheet', 'values' => [
@@ -267,7 +298,7 @@ class GoogleSheetsWriterTest extends TestCase
             self::assertStringNotContainsString('test-access-token', $exception->getMessage());
         }
 
-        self::assertSame(['cached' => true], Cache::store('file')->get('appsheet:stock-material-bms'));
+        self::assertSame(['cached' => true], Cache::store()->get('appsheet:stock-material-bms'));
         Log::shouldNotHaveReceived('warning');
     }
 

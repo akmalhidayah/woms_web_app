@@ -10,6 +10,7 @@ use App\Services\Inspector\PublicEquipmentHistoryService;
 use App\Support\Inspector\EquipmentInspectionFormImageStorage;
 use App\Support\Inspector\EquipmentInspectionPicImageStorage;
 use App\Support\Inspector\EquipmentInspectionUnitImageStorage;
+use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 class PublicEquipmentInspectionController extends Controller
@@ -30,6 +31,7 @@ class PublicEquipmentInspectionController extends Controller
     }
 
     public function image(
+        Request $request,
         string $publicCode,
         EquipmentInspectionUnitImageStorage $unitImages,
         EquipmentInspectionFormImageStorage $formImages,
@@ -37,35 +39,56 @@ class PublicEquipmentInspectionController extends Controller
         $unit = $this->publishedUnit($publicCode);
         $unit->loadMissing('form');
         if ($unit->form?->image_path && $unit->form?->image_sha256) {
-            $binary = $formImages->read($unit->form->image_path, $unit->form->image_sha256);
+            $sha256 = $unit->form->image_sha256;
             $mime = $unit->form->image_mime_type ?: 'image/jpeg';
+            $readBinary = fn (): string => $formImages->read($unit->form->image_path, $sha256);
         } elseif ($unit->image_path && $unit->image_sha256) {
-            $binary = $unitImages->read($unit->image_path, $unit->image_sha256);
+            $sha256 = $unit->image_sha256;
             $mime = $unit->image_mime_type ?: 'image/jpeg';
+            $readBinary = fn (): string => $unitImages->read($unit->image_path, $sha256);
         } else {
             abort(404);
         }
 
-        return response($binary, 200, [
-            'Content-Type' => $mime,
-            'Cache-Control' => 'no-store',
-            'X-Content-Type-Options' => 'nosniff',
-            'X-Robots-Tag' => 'noindex, nofollow',
-        ]);
+        return $this->hashedImageResponse($request, $sha256, $mime, $readBinary);
     }
 
-    public function picPhoto(string $publicCode, EquipmentInspectionPicImageStorage $images): Response
+    public function picPhoto(Request $request, string $publicCode, EquipmentInspectionPicImageStorage $images): Response
     {
         $unit = $this->publishedUnit($publicCode);
         $unit->loadMissing('form');
         abort_if(blank($unit->form?->pic_photo_path) || blank($unit->form?->pic_photo_sha256), 404);
 
-        return response($images->read($unit->form->pic_photo_path, $unit->form->pic_photo_sha256), 200, [
-            'Content-Type' => $unit->form->pic_photo_mime_type ?: 'image/jpeg',
-            'Cache-Control' => 'no-store',
+        $sha256 = $unit->form->pic_photo_sha256;
+        $mime = $unit->form->pic_photo_mime_type ?: 'image/jpeg';
+
+        return $this->hashedImageResponse(
+            $request,
+            $sha256,
+            $mime,
+            fn (): string => $images->read($unit->form->pic_photo_path, $sha256),
+        );
+    }
+
+    /**
+     * @param  callable(): string  $readBinary
+     */
+    private function hashedImageResponse(Request $request, string $sha256, string $mime, callable $readBinary): Response
+    {
+        $headers = [
+            'Content-Type' => $mime,
+            'Cache-Control' => 'private, no-cache, must-revalidate',
+            'ETag' => '"'.$sha256.'"',
             'X-Content-Type-Options' => 'nosniff',
             'X-Robots-Tag' => 'noindex, nofollow',
-        ]);
+        ];
+
+        $probe = response('', 200, $headers);
+        if ($probe->isNotModified($request)) {
+            return $probe;
+        }
+
+        return response($readBinary(), 200, $headers);
     }
 
     public function pdf(

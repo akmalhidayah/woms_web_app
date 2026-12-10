@@ -684,6 +684,72 @@ class BastFormRegressionTest extends TestCase
         $this->assertSame('under_250', $this->resolveThreshold('termin_2', $totals, false));
     }
 
+    public function test_store_cannot_overwrite_locked_bast_termin_two_without_attachment(): void
+    {
+        $pkm = User::factory()->create(['role' => User::ROLE_PKM]);
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $order = $this->makeBastEligibleOrder($admin, 'BAST-T2-LOCKED-GUARD', Hpp::STATUS_APPROVED);
+        $approvedHpp = $order->latestApprovedHpp()->firstOrFail();
+        $contractItem = $this->makeContractItem('100000000.00');
+
+        $terminOne = LhppBast::query()->create([
+            'order_id' => $order->id,
+            'hpp_id' => $approvedHpp->id,
+            'termin_type' => 'termin_1',
+            'nomor_order' => $order->nomor_order,
+            'deskripsi_pekerjaan' => $order->nama_pekerjaan,
+            'tipe_pekerjaan' => 'pekerjaan_fabrikasi',
+            'unit_kerja' => $order->unit_kerja,
+            'seksi' => $order->seksi,
+            'tanggal_bast' => '2026-07-04',
+            'approval_threshold' => 'under_250',
+            'approval_flow' => ['Manager PKM', 'Manager Peminta', 'Manager Pengendali', 'SM Pengendali', 'GM Pengendali'],
+            'approval_status' => LhppBast::APPROVAL_APPROVED,
+            'termin1_status' => 'sudah',
+            'quality_control_status' => 'approved',
+            'total_aktual_biaya' => '100000000.00',
+            'termin_1_nilai' => '95000000.00',
+            'termin_2_nilai' => '5000000.00',
+            'created_by' => $pkm->id,
+        ]);
+
+        Garansi::query()->where('order_id', $order->id)->update([
+            'lhpp_bast_id' => $terminOne->id,
+            'garansi_months' => 6,
+        ]);
+
+        $terminTwo = LhppBast::query()->create([
+            'order_id' => $order->id,
+            'parent_lhpp_bast_id' => $terminOne->id,
+            'hpp_id' => $approvedHpp->id,
+            'termin_type' => 'termin_2',
+            'nomor_order' => $order->nomor_order,
+            'deskripsi_pekerjaan' => $order->nama_pekerjaan,
+            'tipe_pekerjaan' => 'pekerjaan_fabrikasi',
+            'unit_kerja' => $order->unit_kerja,
+            'seksi' => $order->seksi,
+            'tanggal_bast' => '2026-07-10',
+            'approval_threshold' => 'under_250',
+            'approval_flow' => ['Manager PKM', 'Manager Pengendali', 'SM Pengendali', 'GM Pengendali'],
+            'approval_status' => LhppBast::APPROVAL_APPROVED,
+            'quality_control_status' => 'approved',
+            'total_aktual_biaya' => '100000000.00',
+            'termin_1_nilai' => '95000000.00',
+            'termin_2_nilai' => '5000000.00',
+            'created_by' => $pkm->id,
+        ]);
+
+        $this->actingAs($pkm)
+            ->post(route('pkm.lhpp.store'), $this->bastPayload($order, $contractItem, [
+                'termin_type' => 'termin_2',
+                'tanggal_bast' => '2026-08-01',
+            ]))
+            ->assertForbidden();
+
+        $this->assertSame(LhppBast::APPROVAL_APPROVED, $terminTwo->fresh()->approval_status);
+        $this->assertSame('2026-07-10', $terminTwo->fresh()->tanggal_bast?->format('Y-m-d'));
+    }
+
     private function resolveThreshold(string $terminType, array $totals, bool $withoutWarranty): string
     {
         $method = new ReflectionMethod(LhppController::class, 'resolveThresholdFromTotals');

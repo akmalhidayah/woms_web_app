@@ -11,7 +11,6 @@ use App\Services\Orders\GambarTeknikPdfBuilder;
 use App\Services\Orders\OrderDocumentService;
 use App\Support\RecentApprovalSignatureResolver;
 use Illuminate\Http\RedirectResponse;
-use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
@@ -57,10 +56,9 @@ class OrderDocumentController extends Controller
             'gambar_teknik_file' => OrderDocumentType::GambarTeknik,
         ];
 
-        // Tahap 1: siapkan semua file (termasuk penggabungan) sebelum menghapus dokumen lama,
+        // Tahap 1: siapkan semua file (termasuk penggabungan di memori) sebelum menghapus dokumen lama,
         // supaya kegagalan gabung tidak menghilangkan dokumen yang sudah ada.
         $prepared = [];
-        $temporaryPaths = [];
 
         try {
             foreach ($uploads as $field => $type) {
@@ -71,7 +69,7 @@ class OrderDocumentController extends Controller
                 $files = array_values(array_filter(Arr::wrap($request->file($field))));
 
                 if (count($files) === 1) {
-                    $prepared[$field] = $files[0];
+                    $prepared[$field] = ['kind' => 'uploaded', 'file' => $files[0]];
 
                     continue;
                 }
@@ -80,48 +78,48 @@ class OrderDocumentController extends Controller
                     $files,
                     'Gambar Teknik '.$order->nomor_order,
                 );
-                $temporaryPath = tempnam(sys_get_temp_dir(), 'woms-gambar-teknik-');
 
-                if ($temporaryPath === false || file_put_contents($temporaryPath, $mergedContent) === false) {
+                if ($mergedContent === '') {
                     throw new RuntimeException('Gagal menyimpan file gabungan Gambar Teknik.');
                 }
 
-                $temporaryPaths[] = $temporaryPath;
-                $prepared[$field] = new UploadedFile(
-                    $temporaryPath,
-                    'gambar-teknik-'.Str::slug((string) $order->nomor_order).'.pdf',
-                    'application/pdf',
-                    null,
-                    true,
-                );
+                $prepared[$field] = [
+                    'kind' => 'binary',
+                    'contents' => $mergedContent,
+                    'name' => 'gambar-teknik-'.Str::slug((string) $order->nomor_order).'.pdf',
+                ];
             }
         } catch (RuntimeException $exception) {
-            $this->removeTemporaryFiles($temporaryPaths);
-
             return back()->withErrors(['gambar_teknik_file' => $exception->getMessage()]);
         }
 
-        try {
-            foreach ($prepared as $field => $file) {
-                $type = $uploads[$field];
+        foreach ($prepared as $field => $entry) {
+            $type = $uploads[$field];
 
-                $existing = $order->documents()
-                    ->where('jenis_dokumen', $type->value)
-                    ->get();
+            $existing = $order->documents()
+                ->where('jenis_dokumen', $type->value)
+                ->get();
 
-                foreach ($existing as $document) {
-                    $this->documentService->delete($document);
-                }
+            foreach ($existing as $document) {
+                $this->documentService->delete($document);
+            }
 
+            if ($entry['kind'] === 'binary') {
+                $this->documentService->storeBinary(
+                    order: $order,
+                    contents: $entry['contents'],
+                    originalName: $entry['name'],
+                    type: $type,
+                    user: $request->user(),
+                );
+            } else {
                 $this->documentService->store(
                     order: $order,
-                    file: $file,
+                    file: $entry['file'],
                     type: $type,
                     user: $request->user(),
                 );
             }
-        } finally {
-            $this->removeTemporaryFiles($temporaryPaths);
         }
 
         return redirect()
@@ -161,18 +159,6 @@ class OrderDocumentController extends Controller
         return redirect()
             ->to($this->documentPageUrl($order))
             ->with('status', 'Dokumen order berhasil dihapus.');
-    }
-
-    /**
-     * @param  list<string>  $paths
-     */
-    private function removeTemporaryFiles(array $paths): void
-    {
-        foreach ($paths as $path) {
-            if (is_file($path)) {
-                @unlink($path);
-            }
-        }
     }
 
     private function returnUrl(Order $order): string

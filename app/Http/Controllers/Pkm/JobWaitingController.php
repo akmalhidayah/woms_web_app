@@ -316,7 +316,7 @@ class JobWaitingController extends Controller
             ]);
 
             $abnormalitas = $this->findDocument($hpp->order, OrderDocumentType::Abnormalitas);
-            $pdfOutputs = [$this->hppPdfOutput($hpp)];
+            $validAbnormalitasPath = null;
 
             if ($abnormalitas) {
                 $abnormalitasPath = $this->documentService->absolutePath($abnormalitas);
@@ -327,26 +327,65 @@ class JobWaitingController extends Controller
                     && is_file($abnormalitasPath)
                     && $this->isPdfPath($abnormalitasPath, $abnormalitasMime)
                 ) {
-                    $pdfOutputs[] = file_get_contents($abnormalitasPath) ?: '';
+                    $validAbnormalitasPath = $abnormalitasPath;
                 }
             }
 
             $poPath = $hpp->purchaseOrder?->po_document_path;
+            $validPoPath = null;
 
             if ($poPath && Storage::disk('public')->exists($poPath)) {
                 $absolutePoPath = Storage::disk('public')->path($poPath);
                 $poMime = (string) Storage::disk('public')->mimeType($poPath);
 
                 if ($this->isPdfPath($absolutePoPath, $poMime)) {
-                    $pdfOutputs[] = Storage::disk('public')->get($poPath) ?: '';
+                    $validPoPath = $absolutePoPath;
                 }
             }
 
-            $mergedPdf = $this->mergePdfOutputs($pdfOutputs);
+            $finalSignature = $hpp->finalSignedDocumentSignature();
+            if ($finalSignature?->hasUploadedSignedDocument()) {
+                abort_unless(
+                    Storage::disk('public')->exists($finalSignature->signed_document_path),
+                    Response::HTTP_NOT_FOUND,
+                    'File HPP final tidak ditemukan di storage.'
+                );
+            }
 
-            abort_if($mergedPdf === '', Response::HTTP_INTERNAL_SERVER_ERROR, 'PDF gabungan tidak berhasil dibuat.');
+            $pdfCache = app(\App\Services\Pdf\GeneratedPdfCache::class);
+            $filename = 'dokumen-pekerjaan-'.$hpp->nomor_order.'.pdf';
+            $revision = hash('sha256', serialize([
+                1,
+                $pdfCache->hppRevision($hpp),
+                $pdfCache->fileRevision($validAbnormalitasPath),
+                $pdfCache->fileRevision($validPoPath),
+            ]));
 
-            return response($mergedPdf, Response::HTTP_OK, $this->pdfInlineHeaders('dokumen-pekerjaan-'.$hpp->nomor_order.'.pdf'));
+            return $pdfCache->inlineResponse(
+                request(),
+                'pkm-jobwaiting-merged',
+                $revision,
+                $filename,
+                function () use ($hpp, $validAbnormalitasPath, $validPoPath): string {
+                    $sources = [$this->hppMergeSource($hpp)];
+                    if ($validAbnormalitasPath !== null) {
+                        $sources[] = ['type' => 'file', 'path' => $validAbnormalitasPath];
+                    }
+                    if ($validPoPath !== null) {
+                        $sources[] = ['type' => 'file', 'path' => $validPoPath];
+                    }
+
+                    $mergedPdf = app(PdfMergeService::class)->mergeSources($sources, context: [
+                        'controller' => static::class,
+                    ]);
+
+                    abort_if($mergedPdf === '', Response::HTTP_INTERNAL_SERVER_ERROR, 'PDF gabungan tidak berhasil dibuat.');
+
+                    return $mergedPdf;
+                },
+                isFinal: $hpp->status === Hpp::STATUS_APPROVED,
+                headers: $this->pdfInlineHeaders($filename),
+            );
         } catch (Throwable $exception) {
             $statusCode = $this->statusCodeFromThrowable($exception);
 
@@ -514,18 +553,68 @@ class JobWaitingController extends Controller
         return Response::HTTP_INTERNAL_SERVER_ERROR;
     }
 
+    /**
+     * @return array{type: string, path?: string, content?: string}
+     */
+    private function hppMergeSource(Hpp $hpp): array
+    {
+        $finalDocumentSignature = $hpp->finalSignedDocumentSignature();
+
+        if ($finalDocumentSignature?->hasUploadedSignedDocument()) {
+            $disk = Storage::disk('public');
+
+            abort_unless(
+                $disk->exists($finalDocumentSignature->signed_document_path),
+                Response::HTTP_NOT_FOUND,
+                'File HPP final tidak ditemukan di storage.'
+            );
+
+            $source = app(PdfMergeService::class)->fileToMergeSource(
+                $disk->path($finalDocumentSignature->signed_document_path),
+                $finalDocumentSignature->signed_document_mime_type
+                    ?: $disk->mimeType($finalDocumentSignature->signed_document_path),
+            );
+
+            if ($source !== null) {
+                return $source;
+            }
+        }
+
+        $pdfCache = app(\App\Services\Pdf\GeneratedPdfCache::class);
+        $content = $pdfCache->rememberBinary(
+            'hpp-single',
+            $pdfCache->hppRevision($hpp),
+            fn (): string => Pdf::loadView('admin.hpp.hpppdf', [
+                'hpp' => $hpp,
+            ])->setPaper('a4', 'landscape')->output(),
+            isFinal: $hpp->status === Hpp::STATUS_APPROVED,
+        );
+
+        return ['type' => 'string', 'content' => $content];
+    }
+
     private function hppPdfOutput(Hpp $hpp): string
     {
         $finalDocumentSignature = $hpp->finalSignedDocumentSignature();
 
         if ($finalDocumentSignature?->hasUploadedSignedDocument()) {
+            $disk = Storage::disk('public');
+
             abort_unless(
-                Storage::disk('public')->exists($finalDocumentSignature->signed_document_path),
+                $disk->exists($finalDocumentSignature->signed_document_path),
                 Response::HTTP_NOT_FOUND,
                 'File HPP final tidak ditemukan di storage.'
             );
 
-            return Storage::disk('public')->get($finalDocumentSignature->signed_document_path) ?: '';
+            $pdfOutput = app(PdfMergeService::class)->fileToPdfOutput(
+                $disk->path($finalDocumentSignature->signed_document_path),
+                $finalDocumentSignature->signed_document_mime_type
+                    ?: $disk->mimeType($finalDocumentSignature->signed_document_path),
+            );
+
+            if ($pdfOutput !== null) {
+                return $pdfOutput;
+            }
         }
 
         return Pdf::loadView('admin.hpp.hpppdf', [

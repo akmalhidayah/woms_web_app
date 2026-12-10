@@ -756,17 +756,44 @@
         const jenisOptions = uniqueValues(contractCatalog.map((item) => item.jenis_item));
 
         function normalizeDecimalString(value) {
-            const normalized = String(value ?? '').replace(/[^0-9.\-]/g, '').trim();
+            const raw = String(value ?? '').trim();
 
-            if (!normalized || normalized === '-' || normalized === '.') {
+            if (!raw) {
                 return '0';
             }
 
-            const isNegative = normalized.startsWith('-');
-            const unsigned = isNegative ? normalized.slice(1) : normalized;
+            const cleaned = raw.replace(/[^0-9,.\-]/g, '');
+
+            if (!cleaned || cleaned === '-' || cleaned === '.' || cleaned === ',') {
+                return '0';
+            }
+
+            const isNegative = cleaned.startsWith('-');
+            let unsigned = cleaned.replace(/-/g, '');
+
+            if (!unsigned || unsigned === '.' || unsigned === ',') {
+                return '0';
+            }
+
+            if (unsigned.includes(',') && unsigned.includes('.')) {
+                unsigned = unsigned.lastIndexOf(',') > unsigned.lastIndexOf('.')
+                    ? unsigned.replace(/\./g, '').replace(',', '.')
+                    : unsigned.replace(/,/g, '');
+            } else if (unsigned.includes(',')) {
+                unsigned = (unsigned.match(/,/g) || []).length > 1
+                    ? unsigned.replace(/,/g, '')
+                    : unsigned.replace(',', '.');
+            } else if ((unsigned.match(/\./g) || []).length > 1) {
+                unsigned = unsigned.replace(/\./g, '');
+            }
+
             const [rawInteger = '0', rawDecimal = ''] = unsigned.split('.', 2);
             const integer = rawInteger.replace(/^0+(?=\d)/, '') || '0';
-            const decimal = rawDecimal.replace(/0+$/, '');
+            const decimal = rawDecimal.slice(0, 6).replace(/0+$/, '');
+
+            if (integer === '0' && !decimal) {
+                return '0';
+            }
 
             return `${isNegative ? '-' : ''}${integer}${decimal ? `.${decimal}` : ''}`;
         }
@@ -969,7 +996,7 @@
             }
         }
 
-        function populateItemSelect(selectEl, options, placeholder, selectedValue = '') {
+        function populateItemSelect(selectEl, options, placeholder, selectedValue = '', fallbackMeta = null) {
             const normalizedSelected = normalizeKey(selectedValue);
             destroySearchableSelect(selectEl);
             const fragment = document.createDocumentFragment();
@@ -1002,6 +1029,10 @@
                 const fallbackOption = document.createElement('option');
                 fallbackOption.value = normalizedSelected;
                 fallbackOption.textContent = selectedValue;
+                if (fallbackMeta) {
+                    fallbackOption.dataset.satuan = fallbackMeta.satuan ?? '';
+                    fallbackOption.dataset.hargaSatuan = normalizeCurrencyDecimal(fallbackMeta.hargaSatuan ?? '0');
+                }
                 fallbackOption.selected = true;
                 fragment.appendChild(fallbackOption);
             }
@@ -1267,6 +1298,9 @@
                     options,
                     options.length > 0 ? 'Pilih nama item' : 'Tidak ada item tersedia',
                     selectedValue,
+                    ! reset && data && normalizeKey(data?.nama_item ?? '') === normalizeKey(selectedValue)
+                        ? { satuan: data?.satuan ?? '', hargaSatuan: data?.harga_satuan ?? '0' }
+                        : null,
                 );
                 clearSearchableSelect(namaItemEl);
 

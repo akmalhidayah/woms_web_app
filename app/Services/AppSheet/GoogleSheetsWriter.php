@@ -72,7 +72,7 @@ class GoogleSheetsWriter
             }
 
             $token = $this->google->accessToken();
-            $cache = Cache::store('file');
+            $cache = Cache::store();
             $fingerprint = hash('sha256', json_encode([
                 $identifier, $inputType, $parsedQuantity, $usagePurpose, $requestType, $actor,
             ], JSON_THROW_ON_ERROR));
@@ -169,7 +169,7 @@ class GoogleSheetsWriter
             }
 
             $token = $this->google->accessToken();
-            $cache = Cache::store('file');
+            $cache = Cache::store();
             $lockKey = 'appsheet:stock-write:'.$stockKind;
 
             return $cache->lock($lockKey, 30)->block(5, function () use (
@@ -312,6 +312,19 @@ class GoogleSheetsWriter
 
         $updates[$definition['audit_by_header']] = trim($actor);
         $updates[$definition['audit_date_header']] = now()->format('Y-m-d H:i:s');
+
+        if ($definition['adjustment']) {
+            $formulaValues = $this->fetchValues($spreadsheetId, $sheet, $token, 'FORMULA');
+            $formulaRow = is_array($formulaValues[$rowNumber - 1] ?? null) ? $formulaValues[$rowNumber - 1] : [];
+
+            foreach (array_keys($updates) as $header) {
+                $formula = $formulaRow[$positions[$header]] ?? null;
+                if (is_string($formula) && str_starts_with(trim($formula), '=')) {
+                    unset($updates[$header]);
+                }
+            }
+        }
+
         $this->writeCells($spreadsheetId, $sheet, $rowNumber, $positions, $updates, $token);
 
         return ['changed' => true, 'item_name' => $itemName, 'changes' => $changes];

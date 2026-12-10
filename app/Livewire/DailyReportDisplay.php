@@ -25,7 +25,7 @@ class DailyReportDisplay extends Component
 
     private const SNAPSHOT_TTL_SECONDS = 60;
 
-    private const POLL_SECONDS = 5;
+    private const POLL_SECONDS = 15;
 
     private const SLIDE_SECONDS = 30;
 
@@ -107,7 +107,7 @@ class DailyReportDisplay extends Component
     private function loadSnapshot(): void
     {
         try {
-            $cache = Cache::store('file');
+            $cache = Cache::store();
             $snapshot = $cache->remember(
                 self::SNAPSHOT_CACHE_KEY,
                 self::SNAPSHOT_TTL_SECONDS,

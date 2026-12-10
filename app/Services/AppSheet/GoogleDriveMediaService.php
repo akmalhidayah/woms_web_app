@@ -7,8 +7,10 @@ use App\Support\AppSheet\GoogleDriveMedia;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
 use SensitiveParameter;
 use Throwable;
 
@@ -60,7 +62,14 @@ class GoogleDriveMediaService
         ],
     ];
 
+    private const MEDIA_STORAGE_DIR = 'appsheet/drive-media';
+
     private ?bool $hasDriveScope = null;
+
+    /**
+     * @var array<string, bool>
+     */
+    private array $knownReferences = [];
 
     public function __construct(private readonly GoogleOAuthService $google) {}
 
@@ -109,11 +118,53 @@ class GoogleDriveMediaService
 
         $reference['variant'] = $variant;
         $key = hash_hmac('sha256', $collection."\0".$reference['filename']."\0".$variant, (string) config('app.key'));
-        if (! Cache::store('file')->put($this->referenceCacheKey($key), $reference, self::REFERENCE_TTL_SECONDS)) {
-            return null;
+        if (! isset($this->knownReferences[$key])) {
+            $cache = Cache::store();
+            $referenceKey = $this->referenceCacheKey($key);
+            if (! $cache->has($referenceKey) && ! $cache->put($referenceKey, $reference, self::REFERENCE_TTL_SECONDS)) {
+                return null;
+            }
+            $this->knownReferences[$key] = true;
         }
 
         return route($routeName, ['key' => $key]);
+    }
+
+    /**
+     * Return cached media metadata (etag, mime_type, size) without reading binary image bytes from disk.
+     *
+     * @return array{etag: string, mime_type: string, size: int}|null
+     */
+    public function cachedMetadata(
+        string $key,
+        ?string $requiredCollection = null,
+        ?string $requiredVariant = null,
+    ): ?array {
+        if ($this->validatedReferenceForKey($key, $requiredCollection, $requiredVariant) === null) {
+            return null;
+        }
+
+        $meta = Cache::store()->get('appsheet:drive:media:v1:'.$key);
+        if (! is_array($meta)
+            || ! is_string($meta['etag'] ?? null)
+            || $meta['etag'] === ''
+            || ! is_string($meta['mime_type'] ?? null)
+            || ! in_array($meta['mime_type'], self::IMAGE_MIME_TYPES, true)
+            || ! is_int($meta['size'] ?? null)
+            || $meta['size'] < 1
+            || $meta['size'] > self::MAX_IMAGE_BYTES) {
+            return null;
+        }
+
+        if (! Storage::disk('local')->exists($this->mediaBinaryPath($key))) {
+            return null;
+        }
+
+        return [
+            'etag' => $meta['etag'],
+            'mime_type' => $meta['mime_type'],
+            'size' => $meta['size'],
+        ];
     }
 
     public function media(
@@ -122,11 +173,41 @@ class GoogleDriveMediaService
         ?string $requiredVariant = null,
     ): ?GoogleDriveMedia
     {
+        $resolved = $this->validatedReferenceForKey($key, $requiredCollection, $requiredVariant);
+        if ($resolved === null) {
+            return null;
+        }
+
+        [$validated, $variant, $folderId] = $resolved;
+
+        try {
+            return $this->cachedMedia($key, function () use ($folderId, $validated, $variant): ?GoogleDriveMedia {
+                return $this->retrieveMedia($folderId, $validated['filename'], $variant);
+            });
+        } catch (GoogleOAuthException) {
+            return null;
+        } catch (Throwable $exception) {
+            Log::warning('AppSheet Google Drive media proxy failed.', [
+                'exception_type' => $exception::class,
+            ]);
+
+            return null;
+        }
+    }
+
+    /**
+     * @return array{0: array{collection: string, filename: string}, 1: string, 2: string}|null
+     */
+    private function validatedReferenceForKey(
+        string $key,
+        ?string $requiredCollection = null,
+        ?string $requiredVariant = null,
+    ): ?array {
         if (! preg_match('/\A[a-f0-9]{64}\z/', $key)) {
             return null;
         }
 
-        $reference = Cache::store('file')->get($this->referenceCacheKey($key));
+        $reference = Cache::store()->get($this->referenceCacheKey($key));
         if (! is_array($reference)
             || ! is_string($reference['collection'] ?? null)
             || ! is_string($reference['filename'] ?? null)) {
@@ -168,64 +249,101 @@ class GoogleDriveMediaService
             return null;
         }
 
-        try {
-            return $this->cachedMedia($key, function () use ($folderId, $validated, $variant): ?GoogleDriveMedia {
-                return $this->retrieveMedia($folderId, $validated['filename'], $variant);
-            });
-        } catch (GoogleOAuthException) {
-            return null;
-        } catch (Throwable $exception) {
-            Log::warning('AppSheet Google Drive media proxy failed.', [
-                'exception_type' => $exception::class,
-            ]);
-
-            return null;
-        }
+        return [$validated, $variant, $folderId];
     }
 
     private function cachedMedia(string $key, callable $resolver): ?GoogleDriveMedia
     {
-        $cache = Cache::store('file');
+        $cache = Cache::store();
         $cacheKey = 'appsheet:drive:media:v1:'.$key;
-        $cached = $this->mediaFromCache($cache->get($cacheKey));
+        $cached = $this->mediaFromCache($key, $cache->get($cacheKey));
         if ($cached !== null) {
             return $cached;
         }
 
         try {
-            return $cache->lock($cacheKey.':lock', 60)->block(5, function () use ($cache, $cacheKey, $resolver): ?GoogleDriveMedia {
-                $cached = $this->mediaFromCache($cache->get($cacheKey));
+            return $cache->lock($cacheKey.':lock', 60)->block(5, function () use ($cache, $cacheKey, $key, $resolver): ?GoogleDriveMedia {
+                $cached = $this->mediaFromCache($key, $cache->get($cacheKey));
                 if ($cached !== null) {
                     return $cached;
                 }
 
                 $media = $resolver();
                 if ($media !== null) {
-                    $cache->put($cacheKey, [
-                        'contents' => $media->contents,
-                        'mime_type' => $media->mimeType,
-                    ], self::MEDIA_TTL_SECONDS);
+                    $this->storeMediaInCache($cache, $cacheKey, $key, $media);
                 }
 
                 return $media;
             });
         } catch (LockTimeoutException) {
-            return $this->mediaFromCache($cache->get($cacheKey)) ?? $resolver();
+            return $this->mediaFromCache($key, $cache->get($cacheKey)) ?? $resolver();
         }
     }
 
-    private function mediaFromCache(mixed $cached): ?GoogleDriveMedia
+    private function storeMediaInCache(mixed $cache, string $cacheKey, string $key, GoogleDriveMedia $media): void
+    {
+        $binaryPath = $this->mediaBinaryPath($key);
+        if (! Storage::disk('local')->put($binaryPath, $media->contents, 'private')) {
+            return;
+        }
+
+        $cache->put($cacheKey, [
+            'mime_type' => $media->mimeType,
+            'etag' => hash('sha256', $media->contents),
+            'size' => strlen($media->contents),
+        ], self::MEDIA_TTL_SECONDS);
+    }
+
+    private function mediaFromCache(string $key, mixed $cached): ?GoogleDriveMedia
     {
         if (! is_array($cached)
-            || ! is_string($cached['contents'] ?? null)
-            || $cached['contents'] === ''
-            || strlen($cached['contents']) > self::MAX_IMAGE_BYTES
             || ! is_string($cached['mime_type'] ?? null)
             || ! in_array($cached['mime_type'], self::IMAGE_MIME_TYPES, true)) {
             return null;
         }
 
-        return new GoogleDriveMedia($cached['contents'], $cached['mime_type']);
+        // Backward-compatible fallback if an in-memory legacy cache entry still carries inline contents.
+        if (is_string($cached['contents'] ?? null) && $cached['contents'] !== '') {
+            if (strlen($cached['contents']) > self::MAX_IMAGE_BYTES) {
+                return null;
+            }
+
+            return new GoogleDriveMedia($cached['contents'], $cached['mime_type']);
+        }
+
+        $disk = Storage::disk('local');
+        $binaryPath = $this->mediaBinaryPath($key);
+        if (! $disk->exists($binaryPath)) {
+            return null;
+        }
+
+        $contents = $disk->get($binaryPath);
+        if (! is_string($contents) || $contents === '' || strlen($contents) > self::MAX_IMAGE_BYTES) {
+            return null;
+        }
+
+        return new GoogleDriveMedia($contents, $cached['mime_type']);
+    }
+
+    public function prune(): void
+    {
+        $directory = Storage::disk('local')->path(self::MEDIA_STORAGE_DIR);
+        if (! is_dir($directory)) {
+            return;
+        }
+
+        $cutoff = now()->subSeconds(self::MEDIA_TTL_SECONDS * 2)->getTimestamp();
+        foreach (glob($directory.'/*.bin') ?: [] as $path) {
+            $mtime = @filemtime($path);
+            if (is_int($mtime) && $mtime < $cutoff) {
+                File::delete($path);
+            }
+        }
+    }
+
+    private function mediaBinaryPath(string $key): string
+    {
+        return self::MEDIA_STORAGE_DIR.'/'.$key.'.bin';
     }
 
     private function retrieveMedia(string $folderId, string $filename, string $variant): ?GoogleDriveMedia
@@ -282,7 +400,7 @@ class GoogleDriveMediaService
      */
     private function resolveFile(string $folderId, string $filename, #[SensitiveParameter] string $token): ?array
     {
-        $cache = Cache::store('file');
+        $cache = Cache::store();
         $cacheKey = 'appsheet:drive:file:v2:'.hash('sha256', $folderId."\0".$filename);
         $cached = $cache->get($cacheKey);
         if (is_array($cached) && array_key_exists('found', $cached)) {

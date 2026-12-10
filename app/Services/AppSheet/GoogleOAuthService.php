@@ -29,6 +29,13 @@ class GoogleOAuthService
 
     private const TOKEN_PATH = 'appsheet/google/oauth-tokens.enc';
 
+    /**
+     * @var array<string, mixed>|null
+     */
+    private ?array $cachedTokens = null;
+
+    private bool $tokensLoaded = false;
+
     public function authorizationUrl(string $state, bool $canReplaceConnection = false): string
     {
         $this->withTokenLock(fn () => $this->ensureCanReplaceConnection($canReplaceConnection));
@@ -70,17 +77,23 @@ class GoogleOAuthService
 
     public function isConnected(): bool
     {
-        return $this->withTokenLock(function (): bool {
+        try {
             $tokens = $this->readTokens();
 
             return $tokens !== null
                 && ($tokens['expires_at'] > now()->timestamp || filled($tokens['refresh_token']));
-        });
+        } catch (GoogleOAuthException $exception) {
+            throw $exception;
+        } catch (Throwable $exception) {
+            Log::warning('AppSheet Google OAuth operation failed.', ['exception_type' => $exception::class]);
+
+            throw new GoogleOAuthException('Koneksi Google tidak dapat diproses. Silakan coba kembali atau hubungi pengelola aplikasi.');
+        }
     }
 
     public function hasDriveReadScope(): bool
     {
-        return $this->withTokenLock(function (): bool {
+        try {
             $tokens = $this->readTokens();
             $scope = is_string($tokens['scope'] ?? null) ? trim($tokens['scope']) : '';
 
@@ -89,12 +102,18 @@ class GoogleOAuthService
                 preg_split('/\s+/', $scope, -1, PREG_SPLIT_NO_EMPTY) ?: [],
                 true,
             );
-        });
+        } catch (GoogleOAuthException $exception) {
+            throw $exception;
+        } catch (Throwable $exception) {
+            Log::warning('AppSheet Google OAuth operation failed.', ['exception_type' => $exception::class]);
+
+            throw new GoogleOAuthException('Koneksi Google tidak dapat diproses. Silakan coba kembali atau hubungi pengelola aplikasi.');
+        }
     }
 
     public function hasSheetsWriteScope(): bool
     {
-        return $this->withTokenLock(function (): bool {
+        try {
             $tokens = $this->readTokens();
             $scope = is_string($tokens['scope'] ?? null) ? trim($tokens['scope']) : '';
 
@@ -103,7 +122,13 @@ class GoogleOAuthService
                 preg_split('/\s+/', $scope, -1, PREG_SPLIT_NO_EMPTY) ?: [],
                 true,
             );
-        });
+        } catch (GoogleOAuthException $exception) {
+            throw $exception;
+        } catch (Throwable $exception) {
+            Log::warning('AppSheet Google OAuth operation failed.', ['exception_type' => $exception::class]);
+
+            throw new GoogleOAuthException('Koneksi Google tidak dapat diproses. Silakan coba kembali atau hubungi pengelola aplikasi.');
+        }
     }
 
     /**
@@ -111,8 +136,13 @@ class GoogleOAuthService
      */
     public function accessToken(): string
     {
+        $cached = $this->tokensLoaded ? $this->cachedTokens : null;
+        if (is_array($cached) && $cached['expires_at'] > now()->timestamp + 60) {
+            return $cached['access_token'];
+        }
+
         return $this->withTokenLock(function (): string {
-            $tokens = $this->readTokens();
+            $tokens = $this->readTokens(true);
 
             if ($tokens === null) {
                 throw new GoogleOAuthException('Google belum terhubung. Silakan hubungkan Google terlebih dahulu.');
@@ -265,12 +295,18 @@ class GoogleOAuthService
     /**
      * @return array<string, mixed>|null
      */
-    private function readTokens(): ?array
+    private function readTokens(bool $forceFresh = false): ?array
     {
+        if (! $forceFresh && $this->tokensLoaded) {
+            return $this->cachedTokens;
+        }
+
         $disk = Storage::disk('local');
 
         if (! $disk->exists(self::TOKEN_PATH)) {
-            return null;
+            $this->tokensLoaded = true;
+
+            return $this->cachedTokens = null;
         }
 
         $encrypted = $disk->get(self::TOKEN_PATH);
@@ -288,12 +324,15 @@ class GoogleOAuthService
         }
 
         if (($tokens['client_id_hash'] ?? null) !== hash('sha256', $this->credentials()['client_id'])) {
-            return null;
+            $this->tokensLoaded = true;
+
+            return $this->cachedTokens = null;
         }
 
         $tokens['refresh_token'] ??= null;
+        $this->tokensLoaded = true;
 
-        return $tokens;
+        return $this->cachedTokens = $tokens;
     }
 
     /**
@@ -310,6 +349,8 @@ class GoogleOAuthService
                 || ! $disk->move($temporaryPath, self::TOKEN_PATH)) {
                 throw new GoogleOAuthException('Koneksi Google gagal disimpan di server. Silakan coba kembali.');
             }
+            $this->tokensLoaded = true;
+            $this->cachedTokens = $tokens;
         } finally {
             if ($disk->exists($temporaryPath) && ! $disk->delete($temporaryPath)) {
                 throw new GoogleOAuthException('Pembersihan file sementara koneksi Google gagal. Hubungi pengelola aplikasi.');
@@ -320,7 +361,7 @@ class GoogleOAuthService
     private function withTokenLock(Closure $callback): mixed
     {
         try {
-            return Cache::store('file')->lock('appsheet:google:tokens', 60)->block(5, $callback);
+            return Cache::store()->lock('appsheet:google:tokens', 60)->block(5, $callback);
         } catch (GoogleOAuthException $exception) {
             throw $exception;
         } catch (LockTimeoutException) {

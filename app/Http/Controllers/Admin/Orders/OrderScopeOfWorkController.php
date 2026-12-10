@@ -81,17 +81,25 @@ class OrderScopeOfWorkController extends Controller
             'latestHpp.outlineAgreement.unitWork',
         ]);
         $presenter = app(ScopeOfWorkPdfPresenter::class);
+        $signaturePath = SignatureImageStorage::imageSource($scopeOfWork->tanda_tangan);
+        $creatorName = $presenter->creatorName($scopeOfWork);
+        $creatorUnitLabel = $presenter->creatorUnitLabel($order);
+        $pdfCache = app(\App\Services\Pdf\GeneratedPdfCache::class);
 
-        $pdf = Pdf::loadView('admin.orders.scope-of-work-pdf', [
-            'order' => $order,
-            'scopeOfWork' => $scopeOfWork,
-            'scopeItems' => $scopeOfWork->scope_items ?? [],
-            'signaturePath' => SignatureImageStorage::imageSource($scopeOfWork->tanda_tangan),
-            'creatorName' => $presenter->creatorName($scopeOfWork),
-            'creatorUnitLabel' => $presenter->creatorUnitLabel($order),
-        ])->setPaper('a4', 'portrait');
-
-        return $pdf->stream('scope-of-work-'.$order->nomor_order.'.pdf');
+        return $pdfCache->inlineResponse(
+            request(),
+            'scope-of-work',
+            $pdfCache->scopeOfWorkRevision($order, $scopeOfWork, $signaturePath, $creatorName, $creatorUnitLabel),
+            'scope-of-work-'.$order->nomor_order.'.pdf',
+            fn (): string => Pdf::loadView('admin.orders.scope-of-work-pdf', [
+                'order' => $order,
+                'scopeOfWork' => $scopeOfWork,
+                'scopeItems' => $scopeOfWork->scope_items ?? [],
+                'signaturePath' => $signaturePath,
+                'creatorName' => $creatorName,
+                'creatorUnitLabel' => $creatorUnitLabel,
+            ])->setPaper('a4', 'portrait')->output(),
+        );
     }
 
     private function documentPageUrl(Order $order): string

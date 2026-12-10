@@ -42,6 +42,29 @@ class ApprovalPreviewFiles
         });
     }
 
+    public function lazyViewResponse(
+        Request $request,
+        string $revision,
+        string $view,
+        callable $dataResolver,
+        string $filename,
+        string $orientation,
+        ?callable $finish = null,
+        array $options = [],
+    ): Response {
+        $compositeRevision = hash('sha256', serialize([$view, $filename, $orientation, $revision, $options]));
+
+        return $this->cached($request, $compositeRevision, $filename, function () use ($view, $dataResolver, $orientation, $finish, $options): string {
+            $pdf = Pdf::loadView($view, $dataResolver())->setPaper('a4', $orientation);
+            foreach ($options as $key => $value) {
+                $pdf->setOption($key, $value);
+            }
+            $output = $pdf->output();
+
+            return $finish ? $finish($output) : $output;
+        });
+    }
+
     public function cached(Request $request, string $revision, string $filename, callable $render, bool $bast = false): Response
     {
         $path = Storage::disk('local')->path(self::DIRECTORY.($bast ? '/bast/' : '/').now()->format('Ymd').'-'.$revision.'.pdf');
@@ -52,7 +75,7 @@ class ApprovalPreviewFiles
 
         try {
             File::ensureDirectoryExists(dirname($path), 0700, true);
-            $lock = Cache::store('file')->lock('approval-pdf:'.basename($path), 120);
+            $lock = Cache::lock('approval-pdf:'.basename($path), 120);
             $lock->block(3);
         } catch (LockTimeoutException) {
             abort(503, 'Dokumen sedang disiapkan.', ['Retry-After' => '5']);

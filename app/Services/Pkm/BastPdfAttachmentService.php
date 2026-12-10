@@ -36,7 +36,7 @@ class BastPdfAttachmentService
         }
     }
 
-    public function pdfOutput(?LhppBast $lhpp): ?string
+    public function pdfPath(?LhppBast $lhpp): ?string
     {
         if (! $lhpp || blank($lhpp->attachment_pdf_path)) {
             return null;
@@ -54,7 +54,22 @@ class BastPdfAttachmentService
             throw new HttpException(422, 'Lampiran BAST harus berupa PDF.');
         }
 
-        $contents = $disk->get($path);
+        $absolutePath = $disk->path($path);
+        if (! is_file($absolutePath) || (int) @filesize($absolutePath) === 0) {
+            throw new HttpException(404, 'Lampiran PDF BAST tidak dapat dibaca.');
+        }
+
+        return $absolutePath;
+    }
+
+    public function pdfOutput(?LhppBast $lhpp): ?string
+    {
+        $absolutePath = $this->pdfPath($lhpp);
+        if ($absolutePath === null) {
+            return null;
+        }
+
+        $contents = @file_get_contents($absolutePath);
         if (! is_string($contents) || $contents === '') {
             throw new HttpException(404, 'Lampiran PDF BAST tidak dapat dibaca.');
         }

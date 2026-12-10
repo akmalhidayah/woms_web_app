@@ -295,27 +295,50 @@ class OrderWorkshopQualityControlController extends Controller
                 ->filter(fn (QualityControlReportFile $file) => $file->isPdf() && $disk->exists($file->file_path))
                 ->pluck('file_path')->values()->all()
             : [];
-        $finish = function (string $output) use ($paths, $disk, $filename, $qualityControlReport): string {
-            $attachments = collect($paths)->map(fn ($path) => $disk->get($path))->filter()->values()->all();
+        $absoluteAttachmentPaths = array_map(fn ($path) => $disk->path($path), $paths);
+        $finish = function (string $output) use ($absoluteAttachmentPaths, $filename, $qualityControlReport): string {
+            $attachmentSources = array_values(array_filter(array_map(
+                static fn (string $fullPath): ?array => is_file($fullPath) ? ['type' => 'file', 'path' => $fullPath] : null,
+                $absoluteAttachmentPaths,
+            )));
 
-            return $attachments === [] ? $output : app(PdfMergeService::class)->merge(
-                [$output, ...$attachments], title: $filename,
-                context: ['controller' => static::class, 'quality_control_report_id' => $qualityControlReport->id],
-            );
+            return $attachmentSources === []
+                ? $output
+                : app(PdfMergeService::class)->mergeSources(
+                    [['type' => 'string', 'content' => $output], ...$attachmentSources],
+                    title: $filename,
+                    context: ['controller' => static::class, 'quality_control_report_id' => $qualityControlReport->id],
+                );
         };
 
+        $pdfCache = app(\App\Services\Pdf\GeneratedPdfCache::class);
+        $revision = $pdfCache->qualityControlRevision($order, $qualityControlReport, (array) $data['workPackages'], $absoluteAttachmentPaths);
+
         if ($approvalPreview) {
-            return app(ApprovalPreviewFiles::class)->viewResponse(request(), $view, $data, $filename, $paper,
-                array_map(fn ($path) => $disk->path($path), $paths), $finish);
+            return app(ApprovalPreviewFiles::class)->lazyViewResponse(
+                request(),
+                $revision,
+                $view,
+                fn (): array => $data,
+                $filename,
+                $paper,
+                $finish,
+            );
         }
 
-        $pdfOutput = $finish(Pdf::loadView($view, $data)->setPaper('a4', $paper)->output());
-
-        return response($pdfOutput, Response::HTTP_OK, [
-            'Content-Type' => 'application/pdf',
-            'Content-Disposition' => sprintf('inline; filename="%s"', $filename),
-            'Cache-Control' => 'private, no-store, max-age=0',
-        ]);
+        return $pdfCache->inlineResponse(
+            request(),
+            'quality-control',
+            $revision,
+            $filename,
+            fn (): string => $finish(Pdf::loadView($view, $data)->setPaper('a4', $paper)->output()),
+            isFinal: $qualityControlReport->approvalCompleted(),
+            headers: [
+                'Content-Type' => 'application/pdf',
+                'Content-Disposition' => sprintf('inline; filename="%s"', $filename),
+                'Cache-Control' => 'private, no-store, max-age=0',
+            ],
+        );
     }
 
     public function resendApproval(Request $request, Order $order, QualityControlReport $qualityControlReport): RedirectResponse
@@ -702,15 +725,19 @@ class OrderWorkshopQualityControlController extends Controller
             $nextSortOrder = (int) $report->files()->where('category', $category)->max('sort_order') + 1;
 
             foreach ($files as $file) {
-                $path = $file->store('quality-control/'.$report->id.'/'.$category, 'public');
-                $storedPaths[] = $path;
+                $stored = \App\Support\DocumentationImageStorage::store(
+                    $file,
+                    'quality-control/'.$report->id.'/'.$category,
+                    'public',
+                );
+                $storedPaths[] = $stored['path'];
 
                 $report->files()->create([
                     'category' => $category,
-                    'file_path' => $path,
+                    'file_path' => $stored['path'],
                     'original_name' => $file->getClientOriginalName(),
-                    'mime_type' => $file->getMimeType() ?: $file->getClientMimeType(),
-                    'size' => $file->getSize(),
+                    'mime_type' => $stored['mime_type'],
+                    'size' => $stored['size'],
                     'sort_order' => $nextSortOrder++,
                 ]);
             }

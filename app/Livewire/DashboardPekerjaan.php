@@ -16,6 +16,10 @@ class DashboardPekerjaan extends Component
 {
     public const DISPLAY_PER_PAGE = 6;
 
+    public const POLL_SECONDS = 15;
+
+    public const SLIDE_SECONDS = 30;
+
     public string $mode = 'admin';
 
     public bool $orchestrated = false;
@@ -76,7 +80,7 @@ class DashboardPekerjaan extends Component
 
         $this->displayPollCounter++;
 
-        if ($this->displayPollCounter >= 6) {
+        if ($this->displayPollCounter >= (int) (self::SLIDE_SECONDS / self::POLL_SECONDS)) {
             $this->displayPollCounter = 0;
             $this->nextSlide();
         }
@@ -84,9 +88,6 @@ class DashboardPekerjaan extends Component
 
     public function loadTasks(): void
     {
-        if (Cache::add('bengkel_tasks:auto_sync_display', true, now()->addSeconds(20))) {
-        }
-
         $this->loadDisplaySettings();
         $this->loadOrderSummary();
 
@@ -337,48 +338,7 @@ class DashboardPekerjaan extends Component
 
     private function loadOrderSummary(): void
     {
-        $orders = Order::query()
-            ->with([
-                'orderWorkshop:id,order_id,preparation_status,progress_status',
-                'purchaseOrder:id,order_id,progress_pekerjaan',
-                'initialWork:id,order_id,progress_pekerjaan',
-            ])
-            ->whereIn('catatan_status', [
-                OrderUserNoteStatus::ApprovedWorkshop->value,
-                OrderUserNoteStatus::ApprovedWorkshopJasa->value,
-                OrderUserNoteStatus::ApprovedJasa->value,
-            ])
-            ->get(['id', 'prioritas', 'catatan_status']);
-
-        $workshopOrders = $orders->filter(
-            fn (Order $order): bool => in_array($order->catatan_status, [
-                OrderUserNoteStatus::ApprovedWorkshop,
-                OrderUserNoteStatus::ApprovedWorkshopJasa,
-            ], true)
-        );
-
-        $serviceOrders = $orders->filter(
-            fn (Order $order): bool => $order->catatan_status === OrderUserNoteStatus::ApprovedJasa
-        );
-
-        $completedWorkshop = $workshopOrders->filter(
-            fn (Order $order): bool => $order->orderWorkshop?->progress_status === OrderWorkshop::PROGRESS_DONE
-        )->count();
-
-        $completedService = $serviceOrders->filter(function (Order $order): bool {
-            $progress = Order::priorityPrimaryFor($order->prioritas) === 'emergency'
-                ? $order->initialWork?->progress_pekerjaan
-                : $order->purchaseOrder?->progress_pekerjaan;
-
-            return (int) $progress >= 100;
-        })->count();
-
-        $this->orderSummary = [
-            'total_workshop' => $workshopOrders->count(),
-            'total_service' => $serviceOrders->count(),
-            'processed_workshop' => max(0, $workshopOrders->count() - $completedWorkshop),
-            'processed_service' => max(0, $serviceOrders->count() - $completedService),
-        ];
+        $this->orderSummary = app(\App\Services\BengkelTasks\WorkshopOrderSummaryService::class)->resolve();
     }
 
     public function loadDisplaySettings(): void

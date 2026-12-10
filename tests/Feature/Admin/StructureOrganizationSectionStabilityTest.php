@@ -104,6 +104,45 @@ class StructureOrganizationSectionStabilityTest extends TestCase
         ]);
     }
 
+    public function test_creating_or_updating_unit_without_general_manager_preserves_department_general_manager(): void
+    {
+        $admin = $this->createSuperAdmin();
+        $gm = User::factory()->create(['role' => User::ROLE_APPROVER]);
+        $department = Department::query()->create([
+            'name' => 'Departemen Operasi',
+            'general_manager_id' => $gm->id,
+        ]);
+
+        $this->actingAs($admin)
+            ->post(route('admin.structure.store'), [
+                'department_id' => $department->id,
+                'general_manager_id' => '',
+                'unit_name' => 'Unit Baru Tanpa GM',
+                'sections' => [
+                    ['name' => 'Seksi Operasi 1'],
+                ],
+            ])
+            ->assertRedirect(route('admin.structure.index'))
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame($gm->id, $department->fresh()->general_manager_id);
+
+        $unit = UnitWork::query()->where('name', 'Unit Baru Tanpa GM')->firstOrFail();
+
+        $this->actingAs($admin)
+            ->put(route('admin.structure.update', $unit), [
+                'department_id' => $department->id,
+                'unit_name' => 'Unit Baru Diperbarui',
+                'sections' => [
+                    ['name' => 'Seksi Operasi 1'],
+                ],
+            ])
+            ->assertRedirect(route('admin.structure.index'))
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame($gm->id, $department->fresh()->general_manager_id);
+    }
+
     private function createSuperAdmin(): User
     {
         return User::factory()->create([

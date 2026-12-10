@@ -26,8 +26,7 @@ class GoogleSheetsReaderTest extends TestCase
             'services.google.stock_material_gudang_sheet' => 'STOK MATERIAL GUDANG',
             'services.google.data_sheet' => 'Data',
         ]);
-        $cache = Cache::store('array');
-        Cache::shouldReceive('store')->with('file')->andReturn($cache);
+        Cache::clear();
         Http::preventStrayRequests();
     }
 
@@ -67,9 +66,9 @@ class GoogleSheetsReaderTest extends TestCase
         $reader->historyConsumable();
         $reader->stockConsumable();
         Http::assertSentCount(2);
-        self::assertNotNull(Cache::store('file')->get('appsheet:history-consumable'));
-        self::assertNotNull(Cache::store('file')->get('appsheet:stock-consumable'));
-        self::assertStringNotContainsString('test-access-token', json_encode(Cache::store('file')->get('appsheet:history-consumable')));
+        self::assertNotNull(Cache::store()->get('appsheet:history-consumable'));
+        self::assertNotNull(Cache::store()->get('appsheet:stock-consumable'));
+        self::assertStringNotContainsString('test-access-token', json_encode(Cache::store()->get('appsheet:history-consumable')));
 
         $this->travel(31)->seconds();
         $reader->historyConsumable();
@@ -138,8 +137,8 @@ class GoogleSheetsReaderTest extends TestCase
             self::assertSame($headers, array_keys($rows[0]));
             self::assertSame(2.345, $rows[0][$method === 'stockConsumableGudang' ? 'QTY KONSINYASI' : 'QTY']);
             self::assertArrayNotHasKey('Duplikat', $rows[0]);
-            self::assertNotNull(Cache::store('file')->get($cacheKey));
-            self::assertStringNotContainsString('test-access-token', json_encode(Cache::store('file')->get($cacheKey)));
+            self::assertNotNull(Cache::store()->get($cacheKey));
+            self::assertStringNotContainsString('test-access-token', json_encode(Cache::store()->get($cacheKey)));
         }
         Http::assertSentCount(3);
         Http::assertSent(fn ($request) => str_contains($request->url(), 'valueRenderOption=UNFORMATTED_VALUE'));

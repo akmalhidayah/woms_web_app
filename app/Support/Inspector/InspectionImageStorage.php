@@ -77,6 +77,27 @@ final class InspectionImageStorage
             'equipment-inspections/'.$publicId.'/signatures/'.Str::uuid().'.png', 'image/png');
     }
 
+    public function verifiedPath(string $path, ?string $expectedHash = null): string
+    {
+        if (! str_starts_with($path, 'equipment-inspections/') || str_contains($path, '..')) {
+            throw new RuntimeException('Lokasi media inspeksi tidak valid.');
+        }
+
+        $fullPath = Storage::disk(self::DISK)->path($path);
+        if (! is_file($fullPath) || (int) @filesize($fullPath) === 0) {
+            throw new RuntimeException('Media inspeksi tidak tersedia atau integritasnya berubah.');
+        }
+
+        if ($expectedHash !== null && $expectedHash !== '') {
+            $actualHash = @hash_file('sha256', $fullPath);
+            if (! is_string($actualHash) || ! hash_equals($expectedHash, $actualHash)) {
+                throw new RuntimeException('Media inspeksi tidak tersedia atau integritasnya berubah.');
+            }
+        }
+
+        return $fullPath;
+    }
+
     public function read(string $path, ?string $expectedHash = null): string
     {
         if (! str_starts_with($path, 'equipment-inspections/') || str_contains($path, '..')) {

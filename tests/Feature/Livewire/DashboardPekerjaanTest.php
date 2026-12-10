@@ -171,7 +171,7 @@ class DashboardPekerjaanTest extends TestCase
     public function test_display_mode_uses_keep_alive_polling(): void
     {
         Livewire::test(DashboardPekerjaan::class, ['mode' => 'display'])
-            ->assertSeeHtml('wire:poll.keep-alive.5s="tickDisplay"');
+            ->assertSeeHtml('wire:poll.keep-alive.15s="tickDisplay"');
     }
 
     public function test_display_resolves_pic_avatar_by_name_when_profile_id_is_stale(): void

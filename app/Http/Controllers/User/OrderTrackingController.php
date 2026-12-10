@@ -167,17 +167,25 @@ class OrderTrackingController extends Controller
             'latestHpp.outlineAgreement.unitWork',
         ]);
         $presenter = app(ScopeOfWorkPdfPresenter::class);
+        $signaturePath = SignatureImageStorage::imageSource($scopeOfWork->tanda_tangan);
+        $creatorName = $presenter->creatorName($scopeOfWork);
+        $creatorUnitLabel = $presenter->creatorUnitLabel($order);
+        $pdfCache = app(\App\Services\Pdf\GeneratedPdfCache::class);
 
-        $pdf = Pdf::loadView('admin.orders.scope-of-work-pdf', [
-            'order' => $order,
-            'scopeOfWork' => $scopeOfWork,
-            'scopeItems' => $scopeOfWork->scope_items ?? [],
-            'signaturePath' => SignatureImageStorage::imageSource($scopeOfWork->tanda_tangan),
-            'creatorName' => $presenter->creatorName($scopeOfWork),
-            'creatorUnitLabel' => $presenter->creatorUnitLabel($order),
-        ])->setPaper('a4', 'portrait');
-
-        return $pdf->stream('scope-of-work-'.$order->nomor_order.'.pdf');
+        return $pdfCache->inlineResponse(
+            request(),
+            'scope-of-work',
+            $pdfCache->scopeOfWorkRevision($order, $scopeOfWork, $signaturePath, $creatorName, $creatorUnitLabel),
+            'scope-of-work-'.$order->nomor_order.'.pdf',
+            fn (): string => Pdf::loadView('admin.orders.scope-of-work-pdf', [
+                'order' => $order,
+                'scopeOfWork' => $scopeOfWork,
+                'scopeItems' => $scopeOfWork->scope_items ?? [],
+                'signaturePath' => $signaturePath,
+                'creatorName' => $creatorName,
+                'creatorUnitLabel' => $creatorUnitLabel,
+            ])->setPaper('a4', 'portrait')->output(),
+        );
     }
 
     public function initialWorkPdf(Order $order): Response
@@ -186,13 +194,22 @@ class OrderTrackingController extends Controller
         $initialWork = $order->initialWork;
 
         abort_if(! $initialWork, 404);
+        $initialWork->loadMissing(['signatures', 'unitWork']);
+        $pdfCache = app(\App\Services\Pdf\GeneratedPdfCache::class);
+        $allSigned = $initialWork->signatures->isNotEmpty()
+            && $initialWork->signatures->every(fn ($signature): bool => $signature->isSigned());
 
-        $pdf = Pdf::loadView('admin.orders.initial-work-pdf', [
-            'order' => $order,
-            'initialWork' => $initialWork,
-        ])->setPaper('a4', 'portrait');
-
-        return $pdf->stream('initial-work-'.$order->nomor_order.'.pdf');
+        return $pdfCache->inlineResponse(
+            request(),
+            'initial-work',
+            $pdfCache->initialWorkRevision($order, $initialWork),
+            'initial-work-'.$order->nomor_order.'.pdf',
+            fn (): string => Pdf::loadView('admin.orders.initial-work-pdf', [
+                'order' => $order,
+                'initialWork' => $initialWork,
+            ])->setPaper('a4', 'portrait')->output(),
+            isFinal: $allSigned,
+        );
     }
 
     public function hppPdf(Order $order): Response
@@ -202,7 +219,12 @@ class OrderTrackingController extends Controller
 
         abort_if(! $hpp, 404);
 
-        $hpp->loadMissing(['order', 'outlineAgreement', 'creator', 'signatures.signer:id,name,inisial,nomor_hp']);
+        $hpp->loadMissing([
+            'order',
+            'outlineAgreement.unitWork.department',
+            'creator',
+            'signatures.signer:id,name,inisial,nomor_hp',
+        ]);
 
         $finalSignedDocument = $hpp->finalSignedDocumentSignature();
 
@@ -220,17 +242,23 @@ class OrderTrackingController extends Controller
             );
         }
 
-        $pdf = Pdf::loadView('admin.hpp.hpppdf', [
-            'hpp' => $hpp,
-        ])->setPaper('a4', 'landscape');
+        $pdfCache = app(\App\Services\Pdf\GeneratedPdfCache::class);
+        $filename = 'hpp-'.$hpp->nomor_order.'.pdf';
 
-        $response = $pdf->stream('hpp-'.$hpp->nomor_order.'.pdf');
-
-        foreach ($this->pdfNoCacheHeaders() as $key => $value) {
-            $response->headers->set($key, $value);
-        }
-
-        return $response;
+        return $pdfCache->inlineResponse(
+            request(),
+            'hpp-single',
+            $pdfCache->hppRevision($hpp),
+            $filename,
+            fn (): string => Pdf::loadView('admin.hpp.hpppdf', [
+                'hpp' => $hpp,
+            ])->setPaper('a4', 'landscape')->output(),
+            isFinal: $hpp->status === \App\Models\Hpp::STATUS_APPROVED,
+            headers: $this->pdfNoCacheHeaders([
+                'Content-Type' => 'application/pdf',
+                'Content-Disposition' => 'inline; filename="'.$this->safeFilename($filename).'"',
+            ]),
+        );
     }
 
     public function purchaseOrderDocument(Order $order): Response
@@ -263,13 +291,21 @@ class OrderTrackingController extends Controller
 
         $paper = $type === QualityControlReport::TYPE_REFURBISH ? 'landscape' : 'portrait';
         $filename = 'qc-'.$type.'-'.$order->nomor_order.'.pdf';
+        $pdfCache = app(\App\Services\Pdf\GeneratedPdfCache::class);
 
-        return Pdf::loadView("admin.orders.workshop.quality-control.pdf.{$type}", [
-            'order' => $order,
-            'report' => $report,
-            'payload' => $report->payload ?: [],
-            'filesByCategory' => $report->files->groupBy('category'),
-        ])->setPaper('a4', $paper)->stream($filename);
+        return $pdfCache->inlineResponse(
+            request(),
+            'quality-control-tracking',
+            $pdfCache->qualityControlRevision($order, $report, []),
+            $filename,
+            fn (): string => Pdf::loadView("admin.orders.workshop.quality-control.pdf.{$type}", [
+                'order' => $order,
+                'report' => $report,
+                'payload' => $report->payload ?: [],
+                'filesByCategory' => $report->files->groupBy('category'),
+            ])->setPaper('a4', $paper)->output(),
+            isFinal: $report->approvalCompleted(),
+        );
     }
 
     public function workshopHandoverPdf(Order $order): Response
@@ -297,10 +333,10 @@ class OrderTrackingController extends Controller
             ->with([
                 'images',
                 'garansi',
-                'signatures',
+                'signatures.signer:id,name,inisial',
                 'parentLhppBast.images',
                 'parentLhppBast.garansi',
-                'parentLhppBast.signatures',
+                'parentLhppBast.signatures.signer:id,name,inisial',
                 'parentLhppBast.purchaseOrder:id,order_id,purchase_order_number',
                 'parentLhppBast.order.purchaseOrder:id,order_id,purchase_order_number',
                 'purchaseOrder:id,order_id,purchase_order_number',
@@ -308,6 +344,7 @@ class OrderTrackingController extends Controller
                 'hpp.order',
                 'hpp.outlineAgreement.unitWork.department',
                 'hpp.creator',
+                'hpp.signatures.signer:id,name,inisial',
             ])
             ->firstOrFail();
 
@@ -330,14 +367,17 @@ class OrderTrackingController extends Controller
             );
         }
 
-        $bastPdf = Pdf::loadView('pkm.lhpp.pdf', [
-            'lhpp' => $lhpp,
-            'materialItems' => collect($lhpp->material_items ?? []),
-            'serviceItems' => collect($lhpp->service_items ?? []),
-        ])->setPaper('a4', 'portrait')->output();
-        $attachmentPdf = $this->bastPdfAttachmentService->pdfOutput($lhpp);
-
+        $attachmentPath = $this->bastPdfAttachmentService->pdfPath($lhpp);
         $attachedHpp = $lhpp->hpp ?: $order->latestHpp;
+        if ($attachedHpp) {
+            $attachedHpp->loadMissing([
+                'order',
+                'outlineAgreement.unitWork.department',
+                'creator',
+                'signatures.signer:id,name,inisial',
+            ]);
+        }
+
         $generatedFilename = BastDisplayLabel::generatedBastPdfFilename(
             $order->nomor_order,
             $terminType,
@@ -345,51 +385,82 @@ class OrderTrackingController extends Controller
                 ? $lhpp->parentLhppBast?->garansi?->garansi_months
                 : $lhpp->garansi?->garansi_months,
         );
-        $terminOnePdf = null;
-        $terminOneAttachmentPdf = null;
+        $terminOne = $terminType === 'termin_2' ? $lhpp->parentLhppBast : null;
+        $terminOneAttachmentPath = $terminOne
+            ? $this->bastPdfAttachmentService->pdfPath($terminOne)
+            : null;
 
-        if ($terminType === 'termin_2' && $lhpp->parentLhppBast) {
-            $terminOnePdf = Pdf::loadView('pkm.lhpp.pdf', [
-                'lhpp' => $lhpp->parentLhppBast,
-                'materialItems' => collect($lhpp->parentLhppBast->material_items ?? []),
-                'serviceItems' => collect($lhpp->parentLhppBast->service_items ?? []),
-            ])->setPaper('a4', 'portrait')->output();
-            $terminOneAttachmentPdf = $this->bastPdfAttachmentService->pdfOutput($lhpp->parentLhppBast);
-        }
-
-        if (! $attachedHpp) {
-            $pdfOutputs = array_filter([
-                $bastPdf,
-                $attachmentPdf,
-                $terminOnePdf,
-                $terminOneAttachmentPdf,
-            ]);
-            $pdfOutput = count($pdfOutputs) > 1
-                ? $this->mergePdfOutputs($pdfOutputs)
-                : $bastPdf;
-
-            return response($pdfOutput, Response::HTTP_OK, [
-                'Content-Type' => 'application/pdf',
-                'Content-Disposition' => sprintf('inline; filename="%s"', $generatedFilename),
-            ]);
-        }
-
-        $hppPdf = Pdf::loadView('admin.hpp.hpppdf', [
-            'hpp' => $attachedHpp,
-        ])->setPaper('a4', 'landscape')->output();
-
-        $mergedPdf = $this->mergePdfOutputs(array_filter([
-            $bastPdf,
-            $attachmentPdf,
-            $terminOnePdf,
-            $terminOneAttachmentPdf,
-            $hppPdf,
+        $pdfCache = app(\App\Services\Pdf\GeneratedPdfCache::class);
+        $bundleRevision = hash('sha256', serialize([
+            'tracking-v1',
+            $pdfCache->bastSingleRevision($lhpp),
+            $pdfCache->fileRevision($attachmentPath),
+            $terminOne ? $pdfCache->bastSingleRevision($terminOne) : null,
+            $pdfCache->fileRevision($terminOneAttachmentPath),
+            $attachedHpp ? $pdfCache->hppRevision($attachedHpp) : null,
         ]));
+        $isFinal = $lhpp->approval_status === \App\Models\LhppBast::APPROVAL_APPROVED
+            && ($terminOne === null || $terminOne->approval_status === \App\Models\LhppBast::APPROVAL_APPROVED)
+            && ($attachedHpp === null || $attachedHpp->status === \App\Models\Hpp::STATUS_APPROVED);
 
-        return response($mergedPdf, Response::HTTP_OK, [
-            'Content-Type' => 'application/pdf',
-            'Content-Disposition' => sprintf('inline; filename="%s"', $generatedFilename),
-        ]);
+        return $pdfCache->inlineResponse(
+            request(),
+            'bast-tracking-bundle',
+            $bundleRevision,
+            $generatedFilename,
+            function () use ($pdfCache, $lhpp, $attachmentPath, $terminOne, $terminOneAttachmentPath, $attachedHpp): string {
+                $bastPdf = $pdfCache->rememberBinary(
+                    'bast-single',
+                    $pdfCache->bastSingleRevision($lhpp),
+                    fn (): string => Pdf::loadView('pkm.lhpp.pdf', [
+                        'lhpp' => $lhpp,
+                        'materialItems' => collect($lhpp->material_items ?? []),
+                        'serviceItems' => collect($lhpp->service_items ?? []),
+                    ])->setPaper('a4', 'portrait')->output(),
+                    isFinal: $lhpp->approval_status === \App\Models\LhppBast::APPROVAL_APPROVED,
+                );
+
+                $sources = [['type' => 'string', 'content' => $bastPdf]];
+                if ($attachmentPath !== null) {
+                    $sources[] = ['type' => 'file', 'path' => $attachmentPath];
+                }
+
+                if ($terminOne) {
+                    $terminOnePdf = $pdfCache->rememberBinary(
+                        'bast-single',
+                        $pdfCache->bastSingleRevision($terminOne),
+                        fn (): string => Pdf::loadView('pkm.lhpp.pdf', [
+                            'lhpp' => $terminOne,
+                            'materialItems' => collect($terminOne->material_items ?? []),
+                            'serviceItems' => collect($terminOne->service_items ?? []),
+                        ])->setPaper('a4', 'portrait')->output(),
+                        isFinal: $terminOne->approval_status === \App\Models\LhppBast::APPROVAL_APPROVED,
+                    );
+                    $sources[] = ['type' => 'string', 'content' => $terminOnePdf];
+
+                    if ($terminOneAttachmentPath !== null) {
+                        $sources[] = ['type' => 'file', 'path' => $terminOneAttachmentPath];
+                    }
+                }
+
+                if ($attachedHpp) {
+                    $hppPdf = $pdfCache->rememberBinary(
+                        'hpp-single',
+                        $pdfCache->hppRevision($attachedHpp),
+                        fn (): string => Pdf::loadView('admin.hpp.hpppdf', [
+                            'hpp' => $attachedHpp,
+                        ])->setPaper('a4', 'landscape')->output(),
+                        isFinal: $attachedHpp->status === \App\Models\Hpp::STATUS_APPROVED,
+                    );
+                    $sources[] = ['type' => 'string', 'content' => $hppPdf];
+                }
+
+                return count($sources) > 1
+                    ? app(PdfMergeService::class)->mergeSources($sources, context: ['controller' => static::class])
+                    : $bastPdf;
+            },
+            isFinal: $isFinal,
+        );
     }
 
     public function previewLpjPpl(Order $order, string $kind, int $termin): Response

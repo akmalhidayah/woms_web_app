@@ -484,6 +484,53 @@ class CreateHppTest extends TestCase
         $this->assertNull($draftHpp->refresh()->document_no);
     }
 
+    public function test_admin_hpp_parses_decimal_comma_and_rejects_negative_qty_or_price(): void
+    {
+        $admin = User::factory()->create([
+            'role' => User::ROLE_ADMIN,
+            'admin_role' => User::ADMIN_ROLE_SUPER_ADMIN,
+        ]);
+
+        $outlineAgreement = $this->createApprovalStructureAndOutlineAgreement($admin);
+        $order = $this->makeEligibleOrder($admin, [
+            'nomor_order' => 'ORD-HPP-DECIMAL-COMMA',
+            'nama_pekerjaan' => 'HPP desimal koma',
+            'unit_kerja' => 'Unit Produksi Raw Mill',
+            'seksi' => 'Maintenance',
+            'deskripsi' => 'Uji parsing desimal koma.',
+            'prioritas' => Order::PRIORITY_MEDIUM,
+            'tanggal_order' => '2026-07-01',
+            'target_selesai' => '2026-07-10',
+        ]);
+
+        $this->actingAs($admin)
+            ->from(route('admin.hpp.create'))
+            ->post(route('admin.hpp.store'), $this->hppPayload($order, $outlineAgreement, [
+                'nama_item' => [0 => ['Item utama', 'Potongan negatif']],
+                'jumlah_item' => [0 => ['1 lot', '1 lot']],
+                'qty' => [0 => ['1', '1']],
+                'satuan' => [0 => ['Lot', 'Lot']],
+                'harga_satuan' => [0 => ['300000000', '-100000000']],
+                'keterangan' => [0 => ['Utama', 'Negatif']],
+            ]))
+            ->assertSessionHasErrors('items');
+
+        $this->assertDatabaseMissing('hpps', ['order_id' => $order->id]);
+
+        $this->actingAs($admin)
+            ->post(route('admin.hpp.store'), $this->hppPayload($order, $outlineAgreement, [
+                'action' => 'draft',
+                'qty' => [0 => ['1,5']],
+                'harga_satuan' => [0 => ['2.000.000']],
+            ]))
+            ->assertRedirect(route('admin.hpp.index'));
+
+        $hpp = Hpp::query()->where('order_id', $order->id)->firstOrFail();
+
+        $this->assertSame('1.5', $hpp->item_groups[0]['items'][0]['qty']);
+        $this->assertSame(3000000.0, (float) $hpp->total_keseluruhan);
+    }
+
     /**
      * @param  array<string, mixed>  $attributes
      */

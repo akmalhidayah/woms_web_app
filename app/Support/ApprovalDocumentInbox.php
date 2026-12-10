@@ -9,6 +9,7 @@ use App\Models\LhppBast;
 use App\Models\LhppBastSignature;
 use App\Models\QualityControlSignature;
 use App\Models\User;
+use App\Models\WorkshopHandover;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
@@ -24,6 +25,7 @@ class ApprovalDocumentInbox
         'initial_work' => 'Initial Work',
         'quality_control' => 'Quality Control',
         'equipment_inspection' => 'Inspeksi Peralatan',
+        'workshop_handover' => 'Serah Terima Bengkel',
     ];
 
     public static function hasPendingFor(?User $user): bool
@@ -36,7 +38,8 @@ class ApprovalDocumentInbox
             || self::pendingBastQuery($user)->exists()
             || self::pendingInitialWorkQuery($user)->exists()
             || self::pendingQualityControlQuery($user)->exists()
-            || self::pendingEquipmentInspectionQuery($user)->exists();
+            || self::pendingEquipmentInspectionQuery($user)->exists()
+            || self::pendingWorkshopHandoverQuery($user)->exists();
     }
 
     public static function pendingCountFor(?User $user): int
@@ -99,6 +102,10 @@ class ApprovalDocumentInbox
             $documents = $documents->merge(self::pendingQualityControl($user));
         }
 
+        if ($type === null || $type === 'workshop_handover') {
+            $documents = $documents->merge(self::pendingWorkshopHandover($user));
+        }
+
         return $documents
             ->sortByDesc(fn (array $item): int => $item['submitted_at']?->getTimestamp() ?? 0)
             ->values();
@@ -132,6 +139,7 @@ class ApprovalDocumentInbox
             'initial_work' => self::pendingInitialWorkQuery($user)->whereKey($id)->first(),
             'quality_control' => self::pendingQualityControlQuery($user)->whereKey($id)->first(),
             'equipment_inspection' => self::pendingEquipmentInspectionQuery($user)->whereKey($id)->first(),
+            'workshop_handover' => self::pendingWorkshopHandoverQuery($user)->whereKey($id)->first(),
         };
     }
 
@@ -139,7 +147,7 @@ class ApprovalDocumentInbox
     {
         return match ($type) {
             'hpp', 'bast' => (string) $signature->token,
-            'initial_work', 'quality_control', 'equipment_inspection' => (string) $signature->token_encrypted,
+            'initial_work', 'quality_control', 'equipment_inspection', 'workshop_handover' => (string) $signature->token_encrypted,
         };
     }
 
@@ -151,6 +159,7 @@ class ApprovalDocumentInbox
             'initial_work' => 'approval.initial-work.show',
             'quality_control' => 'approval.quality-control.show',
             'equipment_inspection' => 'approval.equipment-inspection.show',
+            'workshop_handover' => 'approval.workshop-handover.show',
         };
     }
 
@@ -287,6 +296,40 @@ class ApprovalDocumentInbox
             ->where(function (Builder $query): void {
                 $query->whereNull('token_expires_at')->orWhere('token_expires_at', '>', now());
             });
+    }
+
+    /**
+     * @return Collection<int, array<string, mixed>>
+     */
+    private static function pendingWorkshopHandover(User $user): Collection
+    {
+        return self::pendingWorkshopHandoverQuery($user)
+            ->with(['order'])
+            ->orderByDesc('id')
+            ->get()
+            ->map(fn (WorkshopHandover $handover): array => [
+                'type' => 'workshop_handover',
+                'type_label' => self::TYPE_LABELS['workshop_handover'],
+                'id' => $handover->id,
+                'number' => $handover->document_no ?: ($handover->order_no_snapshot ?: '-'),
+                'title' => $handover->job_name_snapshot ?: ($handover->order?->nama_pekerjaan ?: '-'),
+                'step' => $handover->recipient_position_snapshot ?: 'Penerima Serah Terima',
+                'submitted_at' => $handover->handed_over_at ?: $handover->created_at,
+                'status' => 'Menunggu Tanda Tangan',
+            ]);
+    }
+
+    /**
+     * @return Builder<WorkshopHandover>
+     */
+    private static function pendingWorkshopHandoverQuery(User $user): Builder
+    {
+        return WorkshopHandover::query()
+            ->where('recipient_user_id', $user->id)
+            ->where('status', WorkshopHandover::STATUS_WAITING_USER_SIGNATURE)
+            ->whereNotNull('token_encrypted')
+            ->whereNotNull('token_expires_at')
+            ->where('token_expires_at', '>', now());
     }
 
     private static function bastNumber(?LhppBast $lhpp): string

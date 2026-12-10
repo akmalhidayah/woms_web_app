@@ -162,12 +162,26 @@ class QualityControlReport extends Model
         return (int) round(($signed / $total) * 100);
     }
 
+    private ?string $memoizedMakerSignatureKey = null;
+
+    private bool $memoizedMakerSignatureValid = false;
+
     public function hasValidMakerSignature(): bool
     {
         $signature = $this->payload['signature'] ?? [];
         $signatureData = is_array($signature) ? trim((string) ($signature['signature_data'] ?? '')) : '';
 
-        return $signatureData !== '' && SignatureImageStorage::imageSource($signatureData) !== null;
+        if ($signatureData === '') {
+            return false;
+        }
+
+        if ($this->memoizedMakerSignatureKey === $signatureData) {
+            return $this->memoizedMakerSignatureValid;
+        }
+
+        $this->memoizedMakerSignatureKey = $signatureData;
+
+        return $this->memoizedMakerSignatureValid = SignatureImageStorage::imageSource($signatureData) !== null;
     }
 
     public function makerSignature(): array

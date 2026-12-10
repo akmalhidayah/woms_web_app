@@ -7,6 +7,7 @@
             'initial_work' => 'bg-emerald-50 text-emerald-700 ring-emerald-100',
             'quality_control' => 'bg-violet-50 text-violet-700 ring-violet-100',
             'equipment_inspection' => 'bg-cyan-50 text-cyan-800 ring-cyan-200',
+            'workshop_handover' => 'bg-rose-50 text-rose-700 ring-rose-100',
         ];
     @endphp
 

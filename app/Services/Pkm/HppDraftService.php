@@ -8,6 +8,7 @@ use App\Models\OutlineAgreement;
 use App\Models\UnitWork;
 use App\Support\HppApprovalFlow;
 use App\Support\HppSpecialAreaPolicy;
+use Illuminate\Validation\ValidationException;
 
 class HppDraftService
 {
@@ -88,6 +89,13 @@ class HppDraftService
             foreach (($payload['nama_item'][$groupIndex] ?? []) as $itemIndex => $name) {
                 $qty = $this->normalizeNumericString($payload['qty'][$groupIndex][$itemIndex] ?? 0);
                 $unitPrice = $this->normalizeNumericString($payload['harga_satuan'][$groupIndex][$itemIndex] ?? 0);
+
+                if (str_starts_with($qty, '-') || str_starts_with($unitPrice, '-')) {
+                    throw ValidationException::withMessages([
+                        'items' => 'Qty dan harga satuan item HPP tidak boleh bernilai negatif.',
+                    ]);
+                }
+
                 $itemTotal = $this->normalizeCurrencyDecimal($this->multiplyCurrencyDecimal($qty, $unitPrice));
                 $isBlank = trim((string) $name) === ''
                     && (float) $qty === 0.0
@@ -160,30 +168,108 @@ class HppDraftService
 
     private function normalizeNumericString(mixed $value): string
     {
-        $value = preg_replace('/[^0-9.\-]/', '', trim((string) $value)) ?? '';
+        $raw = trim((string) $value);
 
-        if ($value === '' || $value === '-' || $value === '.') {
+        if ($raw === '') {
             return '0';
         }
 
-        $normalized = rtrim(rtrim(number_format((float) $value, 6, '.', ''), '0'), '.');
+        $cleaned = preg_replace('/[^0-9,.\-]/', '', $raw) ?? '';
 
-        return $normalized === '-0' || $normalized === '' ? '0' : $normalized;
+        if ($cleaned === '' || $cleaned === '-' || $cleaned === '.' || $cleaned === ',') {
+            return '0';
+        }
+
+        $isNegative = str_starts_with($cleaned, '-');
+        $unsigned = str_replace('-', '', $cleaned);
+
+        if ($unsigned === '' || $unsigned === '.' || $unsigned === ',') {
+            return '0';
+        }
+
+        if (str_contains($unsigned, ',') && str_contains($unsigned, '.')) {
+            $unsigned = strrpos($unsigned, ',') > strrpos($unsigned, '.')
+                ? str_replace(',', '.', str_replace('.', '', $unsigned))
+                : str_replace(',', '', $unsigned);
+        } elseif (str_contains($unsigned, ',')) {
+            $unsigned = substr_count($unsigned, ',') > 1
+                ? str_replace(',', '', $unsigned)
+                : str_replace(',', '.', $unsigned);
+        } elseif (substr_count($unsigned, '.') > 1) {
+            $unsigned = str_replace('.', '', $unsigned);
+        }
+
+        if (! preg_match('/^\d*(?:\.\d*)?$/', $unsigned)) {
+            return '0';
+        }
+
+        [$integer, $decimal] = array_pad(explode('.', $unsigned, 2), 2, '');
+        $integer = ltrim($integer, '0');
+        $integer = $integer === '' ? '0' : $integer;
+        $decimal = rtrim(substr($decimal, 0, 6), '0');
+
+        if ($integer === '0' && $decimal === '') {
+            return '0';
+        }
+
+        return ($isNegative ? '-' : '').$integer.($decimal !== '' ? '.'.$decimal : '');
     }
 
     private function normalizeCurrencyDecimal(mixed $value): string
     {
-        return number_format((float) $this->normalizeNumericString($value), 2, '.', '');
+        return $this->fromMinorUnits($this->toMinorUnits($value));
     }
 
     private function multiplyCurrencyDecimal(string $left, string $right): string
     {
-        return number_format((float) $left * (float) $right, 2, '.', '');
+        $normalizedQty = $this->normalizeNumericString($left);
+        $moneyMinor = $this->toMinorUnits($right);
+
+        if ($normalizedQty === '0' || $moneyMinor === 0) {
+            return '0.00';
+        }
+
+        $qtyNegative = str_starts_with($normalizedQty, '-');
+        $unsignedQty = ltrim($normalizedQty, '-');
+        [$wholeStr, $fractionStr] = array_pad(explode('.', $unsignedQty, 2), 2, '');
+        $fractionStr = substr($fractionStr, 0, 6);
+        $scale = $fractionStr !== '' ? (10 ** strlen($fractionStr)) : 1;
+
+        $sign = ($qtyNegative !== ($moneyMinor < 0)) ? -1 : 1;
+        $absMoneyMinor = abs($moneyMinor);
+        $wholeTotal = ((int) ($wholeStr === '' ? '0' : $wholeStr)) * $absMoneyMinor;
+        $fractionTotal = $fractionStr !== ''
+            ? intdiv((((int) $fractionStr) * $absMoneyMinor) + intdiv($scale, 2), $scale)
+            : 0;
+
+        return $this->fromMinorUnits($sign * ($wholeTotal + $fractionTotal));
     }
 
     private function addCurrencyDecimals(string $left, string $right): string
     {
-        return number_format((float) $left + (float) $right, 2, '.', '');
+        return $this->fromMinorUnits($this->toMinorUnits($left) + $this->toMinorUnits($right));
+    }
+
+    private function toMinorUnits(mixed $value): int
+    {
+        $normalized = $this->normalizeNumericString($value);
+        $negative = str_starts_with($normalized, '-');
+        $unsigned = ltrim($normalized, '-');
+        [$whole, $fraction] = array_pad(explode('.', $unsigned, 2), 2, '');
+        $padded = str_pad($fraction, 3, '0');
+        $cents = ((int) ($whole === '' ? '0' : $whole) * 100)
+            + (int) substr($padded, 0, 2)
+            + (((int) $padded[2]) >= 5 ? 1 : 0);
+
+        return $negative ? -$cents : $cents;
+    }
+
+    private function fromMinorUnits(int $minor): string
+    {
+        $negative = $minor < 0 ? '-' : '';
+        $abs = abs($minor);
+
+        return sprintf('%s%d.%02d', $negative, intdiv($abs, 100), $abs % 100);
     }
 
     private function formatOutlineAgreementPeriod(OutlineAgreement $oa): ?string

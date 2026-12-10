@@ -16,12 +16,11 @@
             $bastDate = old('tanggal_bast', $bastDate ?? now()->format('Y-m-d'));
             $tanggalMulaiPekerjaan = old('tanggal_mulai_pekerjaan', $tanggalMulaiPekerjaan ?? '');
             $tanggalSelesaiPekerjaan = old('tanggal_selesai_pekerjaan', $tanggalSelesaiPekerjaan ?? '');
-           $oldTipePekerjaan = old('tipe_pekerjaan');
-
-$selectedTipePekerjaan = filled($oldTipePekerjaan)
-    ? (string) $oldTipePekerjaan
-    : (string) ($selectedTipePekerjaan ?? '');
-            $isTipePekerjaanLocked = $terminType === 'termin_2' && $selectedTipePekerjaan !== '';
+            $oldTipePekerjaan = old('tipe_pekerjaan');
+            $selectedTipePekerjaan = filled($oldTipePekerjaan)
+                ? (string) $oldTipePekerjaan
+                : (string) ($selectedTipePekerjaan ?? '');
+            $isTipePekerjaanLocked = (bool) ($isTipePekerjaanLocked ?? false);
             $tipePekerjaanOptions = collect($tipePekerjaanOptions ?? [])
                 ->map(fn ($label, $value) => ['value' => $value, 'label' => $label])
                 ->values();
@@ -830,17 +829,21 @@ $selectedTipePekerjaan = filled($oldTipePekerjaan)
                         return baseFlow;
                     },
                     approvalSignerName(step, index) {
+                        const role = String(step ?? '').trim();
                         const byIndex = this.approvalSignerPreview?.by_index ?? {};
                         const indexValue = byIndex?.[index] ?? byIndex?.[String(index)];
+                        const managerPkmMap = this.approvalSignerPreview?.manager_pkm ?? {};
+
+                        if (role === 'Manager PKM' && !this.formLocked) {
+                            return managerPkmMap?.[this.resolvedTipePekerjaan()] || indexValue || '-';
+                        }
 
                         if (indexValue) {
                             return indexValue;
                         }
 
-                        const role = String(step ?? '').trim();
                         const orderKey = String(this.selectedOrder ?? '');
                         const orderMap = this.approvalSignerPreview?.orders?.[orderKey] ?? {};
-                        const managerPkmMap = this.approvalSignerPreview?.manager_pkm ?? {};
                         const staticMap = this.approvalSignerPreview?.static ?? {};
 
                         if (role === 'Manager PKM') {

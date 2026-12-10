@@ -1,7 +1,9 @@
 <?php
 
+use App\Services\AppSheet\GoogleDriveMediaService;
 use App\Services\Maintenance\MaintenanceSnapshotRepository;
 use App\Services\Approvals\ApprovalPreviewFiles;
+use App\Services\Pdf\GeneratedPdfCache;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -25,5 +27,15 @@ Schedule::call(fn () => app(MaintenanceSnapshotRepository::class)->recordHeartbe
 
 Schedule::call(fn () => app(ApprovalPreviewFiles::class)->prune())
     ->name('approval:prune-pdf-previews')
+    ->daily()
+    ->withoutOverlapping();
+
+Schedule::call(fn () => app(GeneratedPdfCache::class)->prune())
+    ->name('pdf:prune-generated-cache')
+    ->daily()
+    ->withoutOverlapping();
+
+Schedule::call(fn () => app(GoogleDriveMediaService::class)->prune())
+    ->name('appsheet:prune-drive-media-cache')
     ->daily()
     ->withoutOverlapping();

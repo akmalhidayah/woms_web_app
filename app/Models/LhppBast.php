@@ -107,11 +107,19 @@ class LhppBast extends Model
     }
 
     /**
+     * @var array<int, bool>
+     */
+    private static array $vendorWorkTypeTableCache = [];
+
+    /**
      * @return array<string, string>
      */
     public static function tipePekerjaanOptions(): array
     {
-        if (! Schema::hasTable('vendor_work_type_sections')) {
+        $connectionId = spl_object_id(\Illuminate\Support\Facades\DB::connection());
+        $hasTable = self::$vendorWorkTypeTableCache[$connectionId] ??= Schema::hasTable('vendor_work_type_sections');
+
+        if (! $hasTable) {
             return self::legacyTipePekerjaanOptions();
         }
 
@@ -141,9 +149,9 @@ class LhppBast extends Model
             return '-';
         }
 
-        $options = self::tipePekerjaanOptions() + self::legacyTipePekerjaanOptions();
+        $legacy = self::legacyTipePekerjaanOptions();
 
-        return $options[$value] ?? $value;
+        return $legacy[$value] ?? (string) $value;
     }
 
     /**
@@ -253,7 +261,7 @@ class LhppBast extends Model
 
     public function isApprovalLocked(): bool
     {
-        return $this->approval_status === self::APPROVAL_REJECTED
+        return in_array($this->approval_status, [self::APPROVAL_APPROVED, self::APPROVAL_REJECTED], true)
             || $this->hasApprovalStarted();
     }
 

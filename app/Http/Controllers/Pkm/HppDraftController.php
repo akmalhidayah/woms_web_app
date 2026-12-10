@@ -169,15 +169,24 @@ class HppDraftController extends Controller
             ]);
         }
 
-        $response = Pdf::loadView('admin.hpp.hpppdf', ['hpp' => $hpp])
-            ->setPaper('a4', 'landscape')
-            ->stream('hpp-'.$hpp->nomor_order.'.pdf');
+        $pdfCache = app(\App\Services\Pdf\GeneratedPdfCache::class);
+        $filename = 'hpp-'.$hpp->nomor_order.'.pdf';
 
-        foreach ($this->noCacheHeaders() as $key => $value) {
-            $response->headers->set($key, $value);
-        }
-
-        return $response;
+        return $pdfCache->inlineResponse(
+            request(),
+            'hpp-single',
+            $pdfCache->hppRevision($hpp),
+            $filename,
+            fn (): string => Pdf::loadView('admin.hpp.hpppdf', ['hpp' => $hpp])
+                ->setPaper('a4', 'landscape')
+                ->output(),
+            isFinal: $hpp->status === Hpp::STATUS_APPROVED,
+            headers: [
+                'Content-Type' => 'application/pdf',
+                'Content-Disposition' => 'inline; filename="'.$filename.'"',
+                ...$this->noCacheHeaders(),
+            ],
+        );
     }
 
     public function resendActiveApproval(Hpp $hpp): RedirectResponse

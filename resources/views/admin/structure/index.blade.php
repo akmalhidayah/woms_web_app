@@ -463,10 +463,10 @@
                                 <div>
                                     <label class="mb-1.5 block text-sm font-semibold text-slate-800">Departemen <span class="text-rose-500">*</span></label>
                                     <template x-if="!form.use_new_department">
-                                        <select name="department_id" x-model="form.department_id" class="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm text-slate-700 focus:border-blue-500 focus:outline-none">
+                                        <select name="department_id" x-model="form.department_id" @change="syncDepartmentGm($event)" class="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm text-slate-700 focus:border-blue-500 focus:outline-none">
                                             <option value="">Pilih Departemen</option>
                                             @foreach ($departments as $department)
-                                                <option value="{{ $department->id }}">{{ $department->name }}</option>
+                                                <option value="{{ $department->id }}" data-gm-id="{{ $department->general_manager_id ?? '' }}">{{ $department->name }}</option>
                                             @endforeach
                                         </select>
                                     </template>
@@ -729,6 +729,11 @@
                 this.sectionDraft = '';
                 this.mode = 'create';
                 this.formAction = '{{ route('admin.structure.store') }}';
+            },
+            syncDepartmentGm(event) {
+                const selected = event?.target?.selectedOptions?.[0];
+                const gmId = selected?.dataset?.gmId ?? '';
+                this.form.general_manager_id = gmId ? String(gmId) : '';
             },
             async openCreate() {
                 if (!await this.ensureUserOptions()) return;

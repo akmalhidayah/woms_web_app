@@ -199,6 +199,33 @@ class HppDraftTest extends TestCase
         }
     }
 
+    public function test_decimal_comma_is_parsed_as_decimal_and_negative_items_are_rejected(): void
+    {
+        [$pkm, $oa, $order] = $this->fixture('decimal-comma');
+
+        $payload = $this->payload($order, $oa);
+        $payload['qty'] = [0 => ['1,5']];
+        $payload['harga_satuan'] = [0 => ['1.000.000,50']];
+
+        $this->actingAs($pkm)
+            ->post(route('pkm.hpp.store'), $payload)
+            ->assertRedirect(route('pkm.hpp.index'));
+
+        $hpp = Hpp::query()->where('order_id', $order->id)->firstOrFail();
+
+        $this->assertSame('1.5', $hpp->item_groups[0]['items'][0]['qty']);
+        $this->assertSame(1500000.75, (float) $hpp->total_keseluruhan);
+
+        [$secondPkm, $secondOa, $secondOrder] = $this->fixture('negative-qty');
+        $negativePayload = $this->payload($secondOrder, $secondOa);
+        $negativePayload['qty'] = [0 => ['-1']];
+
+        $this->actingAs($secondPkm)
+            ->from(route('pkm.hpp.create'))
+            ->post(route('pkm.hpp.store'), $negativePayload)
+            ->assertSessionHasErrors('items');
+    }
+
     /** @return array{User,OutlineAgreement,Order} */
     private function fixture(string $suffix = ''): array
     {

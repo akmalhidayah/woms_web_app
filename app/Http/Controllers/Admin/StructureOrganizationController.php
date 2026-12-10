@@ -210,9 +210,11 @@ class StructureOrganizationController extends Controller
         DB::transaction(function () use ($validated) {
             $department = $this->resolveDepartmentForStructure($validated);
 
-            $department->update([
-                'general_manager_id' => $validated['general_manager_id'] ?? null,
-            ]);
+            if (filled($validated['general_manager_id'] ?? null)) {
+                $department->update([
+                    'general_manager_id' => $validated['general_manager_id'],
+                ]);
+            }
 
             $unit = UnitWork::create([
                 'department_id' => $department->id,
@@ -274,13 +276,22 @@ class StructureOrganizationController extends Controller
         $validated = $validator->validated();
 
         try {
-            DB::transaction(function () use ($validated, $unitWork): void {
+            DB::transaction(function () use ($request, $validated, $unitWork): void {
                 $lockedUnit = UnitWork::query()->whereKey($unitWork->id)->lockForUpdate()->firstOrFail();
                 $department = $this->resolveDepartmentForStructure($validated);
 
-                $department->update([
-                    'general_manager_id' => $validated['general_manager_id'] ?? null,
-                ]);
+                if (filled($validated['general_manager_id'] ?? null)) {
+                    $department->update([
+                        'general_manager_id' => $validated['general_manager_id'],
+                    ]);
+                } elseif (
+                    $request->exists('general_manager_id')
+                    && (int) $lockedUnit->department_id === (int) $department->id
+                ) {
+                    $department->update([
+                        'general_manager_id' => null,
+                    ]);
+                }
 
                 $lockedUnit->update([
                     'department_id' => $department->id,

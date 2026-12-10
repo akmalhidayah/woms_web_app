@@ -172,11 +172,31 @@ class InitialWorkController extends Controller
             'initialWork' => $initialWork,
         ];
         $filename = 'initial-work-'.$order->nomor_order.'.pdf';
+        $pdfCache = app(\App\Services\Pdf\GeneratedPdfCache::class);
+        $revision = $pdfCache->initialWorkRevision($order, $initialWork);
+
         if ($approvalPreview) {
-            return app(ApprovalPreviewFiles::class)->viewResponse(request(), 'admin.orders.initial-work-pdf', $data, $filename, 'portrait');
+            return app(ApprovalPreviewFiles::class)->lazyViewResponse(
+                request(),
+                $revision,
+                'admin.orders.initial-work-pdf',
+                fn (): array => $data,
+                $filename,
+                'portrait',
+            );
         }
 
-        return Pdf::loadView('admin.orders.initial-work-pdf', $data)->setPaper('a4', 'portrait')->stream($filename);
+        $allSigned = $initialWork->signatures->isNotEmpty()
+            && $initialWork->signatures->every(fn (InitialWorkSignature $signature): bool => $signature->isSigned());
+
+        return $pdfCache->inlineResponse(
+            request(),
+            'initial-work',
+            $revision,
+            $filename,
+            fn (): string => Pdf::loadView('admin.orders.initial-work-pdf', $data)->setPaper('a4', 'portrait')->output(),
+            isFinal: $allSigned,
+        );
     }
 
     public function resendApproval(Request $request, Order $order, InitialWork $initialWork): RedirectResponse

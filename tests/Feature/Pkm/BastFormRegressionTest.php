@@ -304,6 +304,7 @@ class BastFormRegressionTest extends TestCase
         $this->assertStringContainsString('getNameOptions(row.jenis_item, row.kategori_item, row.name)', $source);
         $this->assertStringContainsString("dropdownParent: 'body'", $source);
         $this->assertStringContainsString('hasUncategorizedItems', $source);
+        $this->assertSame(3, substr_count($source, ':selected="order.nomor_order === selectedOrder"'));
     }
 
     public function test_calculation_without_warranty_uses_full_value_for_termin_one(): void

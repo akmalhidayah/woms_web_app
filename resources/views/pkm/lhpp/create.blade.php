@@ -145,7 +145,7 @@
 
                                 <label class="text-[10px] font-semibold uppercase tracking-[0.06em] text-slate-700">Nomor Order</label>
                                 <div class="relative">
-                                    <select name="nomor_order" x-model="selectedOrder" x-init="$nextTick(() => { $el.value = selectedOrder; })" @change="handleOrderChange()" class="h-9 w-full appearance-none rounded-lg border border-blue-300 bg-blue-50 px-3 pr-9 text-[12px] font-bold text-blue-800 focus:border-blue-500 focus:outline-none">
+                                    <select name="nomor_order" x-model="selectedOrder" x-effect="const current = selectedOrder; const total = orderOptions.length; $nextTick(() => { if (total >= 0) $el.value = current || ''; })" @change="handleOrderChange()" class="h-9 w-full appearance-none rounded-lg border border-blue-300 bg-blue-50 px-3 pr-9 text-[12px] font-bold text-blue-800 focus:border-blue-500 focus:outline-none">
                                         <option value="">Pilih Nomor Order</option>
                                         <template x-for="order in orderOptions" :key="order.nomor_order">
                                             <option :value="order.nomor_order" :selected="order.nomor_order === selectedOrder" x-text="order.nomor_order"></option>
@@ -156,10 +156,10 @@
 
                                 <label class="text-[10px] font-semibold uppercase tracking-[0.06em] text-slate-700">Nomor Notifikasi</label>
                                 <div class="relative">
-                                    <select x-model="selectedOrder" @change="handleOrderChange()" class="h-9 w-full appearance-none rounded-lg border border-amber-300 bg-amber-50 px-3 pr-9 text-[12px] font-bold text-amber-800 focus:border-amber-500 focus:outline-none">
+                                    <select x-model="selectedOrder" x-effect="const current = selectedOrder; const total = orderOptions.length; $nextTick(() => { if (total >= 0) $el.value = current || ''; })" @change="handleOrderChange()" class="h-9 w-full appearance-none rounded-lg border border-amber-300 bg-amber-50 px-3 pr-9 text-[12px] font-bold text-amber-800 focus:border-amber-500 focus:outline-none">
                                         <option value="">Pilih Nomor Notifikasi</option>
                                         <template x-for="order in orderOptions" :key="`notification-${order.nomor_order}`">
-                                            <option :value="order.nomor_order" x-text="order.notifikasi || `Tanpa notifikasi (${order.nomor_order})`"></option>
+                                            <option :value="order.nomor_order" :selected="order.nomor_order === selectedOrder" x-text="order.notifikasi || `Tanpa notifikasi (${order.nomor_order})`"></option>
                                         </template>
                                     </select>
                                     <i data-lucide="chevron-down" class="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-amber-500"></i>
@@ -167,10 +167,10 @@
 
                                 <label class="text-[10px] font-semibold uppercase tracking-[0.06em] text-slate-700">Deskripsi Pekerjaan</label>
                                 <div class="relative">
-                                    <select x-model="selectedOrder" @change="handleOrderChange()" class="h-9 w-full appearance-none rounded-lg border border-emerald-300 bg-emerald-50 px-3 pr-9 text-[12px] font-semibold text-emerald-800 focus:border-emerald-500 focus:outline-none">
+                                    <select x-model="selectedOrder" x-effect="const current = selectedOrder; const total = orderOptions.length; $nextTick(() => { if (total >= 0) $el.value = current || ''; })" @change="handleOrderChange()" class="h-9 w-full appearance-none rounded-lg border border-emerald-300 bg-emerald-50 px-3 pr-9 text-[12px] font-semibold text-emerald-800 focus:border-emerald-500 focus:outline-none">
                                         <option value="">Pilih Deskripsi Pekerjaan</option>
                                         <template x-for="order in orderOptions" :key="`description-${order.nomor_order}`">
-                                            <option :value="order.nomor_order" x-text="order.deskripsi_pekerjaan || `Tanpa deskripsi (${order.nomor_order})`"></option>
+                                            <option :value="order.nomor_order" :selected="order.nomor_order === selectedOrder" x-text="order.deskripsi_pekerjaan || `Tanpa deskripsi (${order.nomor_order})`"></option>
                                         </template>
                                     </select>
                                     <i data-lucide="chevron-down" class="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-emerald-500"></i>
@@ -369,7 +369,7 @@
                                             <td class="border border-slate-300 px-2 py-2">
                                                 <div class="grid gap-2 md:grid-cols-3">
                                                     <div class="relative">
-                                                        <select x-model="row.jenis_item" x-effect="$nextTick(() => { $el.value = row.jenis_item || '' })" :disabled="rowsLocked()" @change="handleJenisChange(row); recalculate()" class="w-full appearance-none rounded-lg border border-slate-300 bg-white px-3 py-2 pr-8 text-[12px] text-slate-700 focus:border-[#ca642f] focus:outline-none disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500">
+                                                        <select x-model="row.jenis_item" x-effect="const val = row.jenis_item || ''; $nextTick(() => { $el.value = val; })" :disabled="rowsLocked()" @change="handleJenisChange(row); recalculate()" class="w-full appearance-none rounded-lg border border-slate-300 bg-white px-3 py-2 pr-8 text-[12px] text-slate-700 focus:border-[#ca642f] focus:outline-none disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500">
                                                             <option value="">Pilih Jenis Item</option>
                                                             <template x-for="jenisOption in getJenisOptions(row.jenis_item, 'material')" :key="`material-jenis-${jenisOption}`">
                                                                 <option :value="jenisOption" x-text="jenisOption"></option>
@@ -380,7 +380,7 @@
                                                     <input type="hidden" :name="`material_rows[${index}][jenis_item]`" x-model="row.jenis_item">
 
                                                     <div class="relative">
-                                                            <select x-model="row.kategori_item" x-effect="$nextTick(() => { $el.value = row.kategori_item || '' })" :disabled="rowsLocked()" @change="handleKategoriChange(row); recalculate()" class="w-full appearance-none rounded-lg border border-slate-300 bg-white px-3 py-2 pr-8 text-[12px] text-slate-700 focus:border-[#ca642f] focus:outline-none disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500">
+                                                            <select x-model="row.kategori_item" x-effect="const val = row.kategori_item || ''; const jenis = row.jenis_item; $nextTick(() => { if (jenis !== undefined) $el.value = val; })" :disabled="rowsLocked()" @change="handleKategoriChange(row); recalculate()" class="w-full appearance-none rounded-lg border border-slate-300 bg-white px-3 py-2 pr-8 text-[12px] text-slate-700 focus:border-[#ca642f] focus:outline-none disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500">
                                                                 <option value="">Pilih Kategori Item</option>
                                                                 <template x-for="kategoriOption in getKategoriOptions(row.jenis_item, row.kategori_item)" :key="`material-kategori-${row.jenis_item}-${kategoriOption.value}`">
                                                                     <option :value="kategoriOption.value" x-text="kategoriOption.label"></option>
@@ -467,7 +467,7 @@
                                             <td class="border border-slate-300 px-2 py-2">
                                                 <div class="grid gap-2 md:grid-cols-3">
                                                     <div class="relative">
-                                                        <select x-model="row.jenis_item" x-effect="$nextTick(() => { $el.value = row.jenis_item || '' })" :disabled="rowsLocked()" @change="handleJenisChange(row); recalculate()" class="w-full appearance-none rounded-lg border border-slate-300 bg-white px-3 py-2 pr-8 text-[12px] text-slate-700 focus:border-[#ca642f] focus:outline-none disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500">
+                                                        <select x-model="row.jenis_item" x-effect="const val = row.jenis_item || ''; $nextTick(() => { $el.value = val; })" :disabled="rowsLocked()" @change="handleJenisChange(row); recalculate()" class="w-full appearance-none rounded-lg border border-slate-300 bg-white px-3 py-2 pr-8 text-[12px] text-slate-700 focus:border-[#ca642f] focus:outline-none disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500">
                                                             <option value="">Pilih Jenis Item</option>
                                                             <template x-for="jenisOption in getJenisOptions(row.jenis_item, 'service')" :key="`service-jenis-${jenisOption}`">
                                                                 <option :value="jenisOption" x-text="jenisOption"></option>
@@ -478,7 +478,7 @@
                                                     <input type="hidden" :name="`service_rows[${index}][jenis_item]`" x-model="row.jenis_item">
 
                                                     <div class="relative">
-                                                            <select x-model="row.kategori_item" x-effect="$nextTick(() => { $el.value = row.kategori_item || '' })" :disabled="rowsLocked()" @change="handleKategoriChange(row); recalculate()" class="w-full appearance-none rounded-lg border border-slate-300 bg-white px-3 py-2 pr-8 text-[12px] text-slate-700 focus:border-[#ca642f] focus:outline-none disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500">
+                                                            <select x-model="row.kategori_item" x-effect="const val = row.kategori_item || ''; const jenis = row.jenis_item; $nextTick(() => { if (jenis !== undefined) $el.value = val; })" :disabled="rowsLocked()" @change="handleKategoriChange(row); recalculate()" class="w-full appearance-none rounded-lg border border-slate-300 bg-white px-3 py-2 pr-8 text-[12px] text-slate-700 focus:border-[#ca642f] focus:outline-none disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500">
                                                                 <option value="">Pilih Kategori Item</option>
                                                                 <template x-for="kategoriOption in getKategoriOptions(row.jenis_item, row.kategori_item)" :key="`service-kategori-${row.jenis_item}-${kategoriOption.value}`">
                                                                     <option :value="kategoriOption.value" x-text="kategoriOption.label"></option>

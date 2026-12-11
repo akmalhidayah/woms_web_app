@@ -158,6 +158,46 @@ class AdminNotificationAccessTest extends TestCase
         $this->assertStringNotContainsString('REVOKED-INFO', $response->json('html'));
     }
 
+    public function test_manual_actual_bast_notifies_admin_and_renders_compact_label_on_qc_table(): void
+    {
+        $admin = $this->admin(User::ADMIN_ROLE_SUPER_ADMIN);
+        $order = $this->order($admin, 'MANUAL-BAST-OVER');
+        $bast = LhppBast::query()->create([
+            'order_id' => $order->id,
+            'termin_type' => 'termin_1',
+            'item_source' => LhppBast::ITEM_SOURCE_MANUAL,
+            'nomor_order' => $order->nomor_order,
+            'deskripsi_pekerjaan' => $order->nama_pekerjaan,
+            'tanggal_bast' => '2026-12-11',
+            'nilai_hpp' => '13500000.00',
+            'total_aktual_biaya' => '15000000.00',
+            'quality_control_status' => 'pending',
+            'approval_status' => LhppBast::APPROVAL_IN_REVIEW,
+            'created_by' => $admin->id,
+        ]);
+
+        $notifications = app(AdminNotificationCenter::class)->informationNotifications($admin, 10);
+        $manualNotification = $notifications->first(
+            fn (array $item): bool => str_starts_with((string) ($item['key'] ?? ''), 'bast-manual-actual:'.$bast->id.':')
+        );
+
+        $this->assertNotNull($manualNotification);
+        $this->assertSame('rose', $manualNotification['tone']);
+        $this->assertStringContainsString('melebihi HPP', $manualNotification['message']);
+
+        $action = app(AdminActionCenter::class)->actions($admin, 20)->firstWhere('key', 'check-bast:'.$bast->id);
+        $this->assertNotNull($action);
+        $this->assertSame('rose', $action['tone']);
+        $this->assertSame('BAST · Input Manual', $action['type']);
+
+        $this->actingAs($admin)
+            ->get(route('admin.lhpp.index', ['tab' => BastIndexTabs::TAB_ACTION]))
+            ->assertOk()
+            ->assertSee('Input Manual · > HPP')
+            ->assertSee('+Rp1.500.000 dr HPP')
+            ->assertSee('js-admin-bast-qc-select', false);
+    }
+
     private function admin(string $adminRole): User
     {
         return User::factory()->create([

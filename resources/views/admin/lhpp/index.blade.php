@@ -97,6 +97,32 @@
                                     ? $lhpp->created_at->format('d-m-Y')
                                     : '-';
                                 $totalBiaya = (float) ($lhpp->total_aktual_biaya ?? 0);
+                                $rawNilaiHpp = $lhpp->nilai_hpp ?? $lhpp->hpp?->total_keseluruhan;
+                                $hasHppComparison = $rawNilaiHpp !== null;
+                                $nilaiHppBiaya = $hasHppComparison ? (float) $rawNilaiHpp : 0.0;
+                                $actualDiffCents = $hasHppComparison
+                                    ? ((int) round($totalBiaya * 100) - (int) round($nilaiHppBiaya * 100))
+                                    : 0;
+                                $actualDiffRounded = $hasHppComparison
+                                    ? (int) round($totalBiaya - $nilaiHppBiaya)
+                                    : 0;
+                                $isManualItemSource = $lhpp->usesManualItems();
+                                $isActualOverHpp = $isManualItemSource && $hasHppComparison && $actualDiffCents > 0;
+                                $manualDiffShortLabel = ! $hasHppComparison
+                                    ? ''
+                                    : ($actualDiffCents > 0
+                                        ? '+Rp'.number_format(abs($actualDiffRounded), 0, ',', '.')
+                                        : ($actualDiffCents < 0
+                                            ? '-Rp'.number_format(abs($actualDiffRounded), 0, ',', '.')
+                                            : 'Sama dgn HPP'));
+                                $manualBastTooltip = $hasHppComparison
+                                    ? sprintf(
+                                        'Input Aktual Manual — Aktual: Rp%s | HPP: Rp%s%s',
+                                        number_format(round($totalBiaya), 0, ',', '.'),
+                                        number_format(round($nilaiHppBiaya), 0, ',', '.'),
+                                        $manualDiffShortLabel !== '' ? ' ('.$manualDiffShortLabel.')' : ''
+                                    )
+                                    : sprintf('Input Aktual Manual — Aktual: Rp%s', number_format(round($totalBiaya), 0, ',', '.'));
                                 $garansiMonths = $lhpp->garansi?->garansi_months;
                                 $isWithoutWarranty = (int) ($garansiMonths ?? -1) === 0;
                                 $qualityControlStatus = $lhpp->quality_control_status ?: 'pending';
@@ -228,8 +254,20 @@
                                     </div>
                                 </td>
                                 <td class="px-4 py-3 align-top">
-                                    <div class="space-y-2">
+                                    <div class="space-y-1.5">
                                         <div class="text-[12px] font-bold text-slate-900">Rp{{ number_format($totalBiaya, 0, ',', '.') }}</div>
+                                        @if ($isManualItemSource)
+                                            <div class="space-y-0.5" title="{{ $manualBastTooltip }}">
+                                                <span class="inline-flex items-center rounded-full px-1.5 py-0.5 text-[8px] font-bold leading-none ring-1 {{ $isActualOverHpp ? 'bg-rose-50 text-rose-700 ring-rose-200' : 'bg-amber-50 text-amber-700 ring-amber-200' }}">
+                                                    {{ $isActualOverHpp ? 'Input Manual · > HPP' : 'Input Manual' }}
+                                                </span>
+                                                @if ($hasHppComparison && $actualDiffRounded !== 0)
+                                                    <div class="text-[8px] font-medium leading-tight {{ $isActualOverHpp ? 'text-rose-600' : 'text-slate-500' }}">
+                                                        {{ $manualDiffShortLabel }} dr HPP
+                                                    </div>
+                                                @endif
+                                            </div>
+                                        @endif
                                         @if ($garansiMonths === null)
                                             <span class="inline-flex rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-700 ring-1 ring-amber-200">
                                                 Belum diatur
@@ -262,7 +300,17 @@
                                                 <input type="hidden" name="tab" value="{{ $activeTab }}">
                                                 <input type="hidden" name="search" value="{{ $search }}">
                                                 <input type="hidden" name="page" value="{{ $lhpps->currentPage() }}">
-                                                <select name="quality_control_status" onchange="this.form.submit()" class="h-8 w-full rounded-lg border px-2 text-[10px] font-semibold focus:outline-none {{ $qualityControlSelectClass }}">
+                                                <select
+                                                    name="quality_control_status"
+                                                    data-initial-status="{{ $qualityControlStatus }}"
+                                                    data-is-manual="{{ $isManualItemSource ? '1' : '0' }}"
+                                                    data-over-hpp="{{ $isActualOverHpp ? '1' : '0' }}"
+                                                    data-order-number="{{ $nomorOrder }}"
+                                                    data-actual-label="Rp{{ number_format(round($totalBiaya), 0, ',', '.') }}"
+                                                    data-hpp-label="{{ $hasHppComparison ? 'Rp'.number_format(round($nilaiHppBiaya), 0, ',', '.') : '' }}"
+                                                    data-diff-label="{{ $manualDiffShortLabel }}"
+                                                    class="js-admin-bast-qc-select h-8 w-full rounded-lg border px-2 text-[10px] font-semibold focus:outline-none {{ $qualityControlSelectClass }}"
+                                                >
                                                     <option value="pending" @selected($qualityControlStatus === 'pending')>Pilih</option>
                                                     <option value="approved" @selected($qualityControlStatus === 'approved')>Setujui</option>
                                                     <option value="rejected" @selected($qualityControlStatus === 'rejected')>Tolak</option>
@@ -638,6 +686,57 @@
                     });
 
                     if (result.isConfirmed) form.submit();
+                });
+            });
+
+            document.querySelectorAll('.js-admin-bast-qc-select').forEach((select) => {
+                select.addEventListener('change', async () => {
+                    const nextStatus = select.value;
+                    const previousStatus = select.dataset.initialStatus || 'pending';
+                    const isManual = select.dataset.isManual === '1';
+
+                    if (nextStatus !== 'approved' || !isManual) {
+                        select.form?.submit();
+                        return;
+                    }
+
+                    const orderNumber = select.dataset.orderNumber || '-';
+                    const actualLabel = select.dataset.actualLabel || 'Rp0';
+                    const hppLabel = select.dataset.hppLabel || '';
+                    const diffLabel = select.dataset.diffLabel || '';
+                    const isOverHpp = select.dataset.overHpp === '1';
+                    const comparisonNote = hppLabel
+                        ? (isOverHpp
+                            ? `Aktual ${actualLabel} melebihi HPP ${hppLabel} (${diffLabel}).`
+                            : `Aktual ${actualLabel} vs HPP ${hppLabel}${diffLabel ? ` (${diffLabel})` : ''}.`)
+                        : `Aktual ${actualLabel}.`;
+                    const message = `BAST order ${orderNumber} dibuat menggunakan Input Aktual Secara Manual. ${comparisonNote} Pastikan rincian item dan volume sudah sesuai sebelum memulai approval.`;
+
+                    if (!window.Swal) {
+                        if (window.confirm(`${message}\n\nSetujui Quality Control?`)) {
+                            select.form?.submit();
+                        } else {
+                            select.value = previousStatus;
+                        }
+                        return;
+                    }
+
+                    const result = await window.Swal.fire({
+                        icon: isOverHpp ? 'warning' : 'question',
+                        title: isOverHpp ? 'Input Manual Melebihi HPP' : 'Setujui QC Input Manual?',
+                        text: message,
+                        showCancelButton: true,
+                        confirmButtonText: 'Ya, setujui QC',
+                        cancelButtonText: 'Batal',
+                        confirmButtonColor: isOverHpp ? '#e11d48' : '#059669',
+                        reverseButtons: true,
+                    });
+
+                    if (result.isConfirmed) {
+                        select.form?.submit();
+                    } else {
+                        select.value = previousStatus;
+                    }
                 });
             });
 

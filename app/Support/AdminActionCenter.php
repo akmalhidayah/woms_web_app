@@ -542,22 +542,54 @@ class AdminActionCenter
     private function checkBastActions(int $limit): Collection
     {
         return $this->checkBastQuery()
+            ->with('hpp:id,total_keseluruhan')
             ->oldest('created_at')
             ->limit($limit)
-            ->get(['id', 'nomor_order', 'deskripsi_pekerjaan', 'created_at'])
-            ->map(fn (LhppBast $lhpp): array => $this->action(
-                key: 'check-bast:'.$lhpp->id,
-                menuKey: AdminMenuRegistry::MENU_LHPP_BAST,
-                type: 'BAST',
-                title: 'Cek BAST',
-                message: 'BAST order '.($lhpp->nomor_order ?: '-').' menunggu pemeriksaan Quality Control.',
-                meta: $lhpp->deskripsi_pekerjaan,
-                icon: 'clipboard-check',
-                tone: 'amber',
-                url: route('admin.lhpp.index', ['search' => $lhpp->nomor_order]),
-                actionLabel: 'Cek BAST',
-                startedAt: $lhpp->created_at,
-            ));
+            ->get(['id', 'hpp_id', 'nomor_order', 'deskripsi_pekerjaan', 'item_source', 'nilai_hpp', 'total_aktual_biaya', 'created_at'])
+            ->map(function (LhppBast $lhpp): array {
+                $orderNumber = $lhpp->nomor_order ?: '-';
+                $isManual = $lhpp->usesManualItems();
+                $actual = (float) ($lhpp->total_aktual_biaya ?? 0);
+                $rawHpp = $lhpp->nilai_hpp ?? $lhpp->hpp?->total_keseluruhan;
+                $hppAmount = $rawHpp !== null ? (float) $rawHpp : null;
+                $diffCents = $hppAmount !== null
+                    ? ((int) round($actual * 100) - (int) round($hppAmount * 100))
+                    : null;
+                $isOverHpp = $isManual && $diffCents !== null && $diffCents > 0;
+
+                if ($isManual) {
+                    $actualFormatted = 'Rp'.number_format(round($actual), 0, ',', '.');
+                    if ($hppAmount !== null) {
+                        $hppFormatted = 'Rp'.number_format(round($hppAmount), 0, ',', '.');
+                        $diffFormatted = 'Rp'.number_format((int) round(abs($actual - $hppAmount)), 0, ',', '.');
+                        $detail = match (true) {
+                            $diffCents > 0 => "Aktual {$actualFormatted} > HPP {$hppFormatted} (+{$diffFormatted})",
+                            $diffCents < 0 => "Aktual {$actualFormatted} vs HPP {$hppFormatted} (-{$diffFormatted})",
+                            default => "Aktual {$actualFormatted} = HPP",
+                        };
+                    } else {
+                        $detail = "Aktual {$actualFormatted}";
+                    }
+
+                    $message = "BAST order {$orderNumber} memakai input manual ({$detail}) dan menunggu pemeriksaan Quality Control.";
+                } else {
+                    $message = "BAST order {$orderNumber} menunggu pemeriksaan Quality Control.";
+                }
+
+                return $this->action(
+                    key: 'check-bast:'.$lhpp->id,
+                    menuKey: AdminMenuRegistry::MENU_LHPP_BAST,
+                    type: $isManual ? 'BAST · Input Manual' : 'BAST',
+                    title: $isOverHpp ? 'Cek BAST (> HPP)' : 'Cek BAST',
+                    message: $message,
+                    meta: $lhpp->deskripsi_pekerjaan,
+                    icon: 'clipboard-check',
+                    tone: $isOverHpp ? 'rose' : 'amber',
+                    url: route('admin.lhpp.index', ['search' => $lhpp->nomor_order]),
+                    actionLabel: 'Cek BAST',
+                    startedAt: $lhpp->created_at,
+                );
+            });
     }
 
     /** @return Collection<int, array<string, mixed>> */

@@ -227,6 +227,7 @@ class LhppController extends Controller
             $query = LhppBast::query()
                 ->with([
                     'order:id,nomor_order,notifikasi,nama_pekerjaan,unit_kerja,seksi',
+                    'hpp:id,total_keseluruhan',
                     'purchaseOrder:id,order_id,purchase_order_number',
                     'terminTwo.signatures.signer:id,name,nomor_hp',
                     'terminTwo.activeSignature.signer:id,name,nomor_hp',

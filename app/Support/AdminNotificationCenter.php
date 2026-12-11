@@ -6,6 +6,7 @@ use App\Models\AdminNotificationRead;
 use App\Models\HppSignature;
 use App\Models\InitialWork;
 use App\Models\InitialWorkSignature;
+use App\Models\LhppBast;
 use App\Models\LhppBastSignature;
 use App\Models\PurchaseOrder;
 use App\Models\User;
@@ -71,6 +72,15 @@ class AdminNotificationCenter
             }
         }
 
+        if (AdminMenuRegistry::canAccess($user, AdminMenuRegistry::MENU_LHPP_BAST)) {
+            $keys = $keys->merge(
+                self::pkmManualBastQuery()
+                    ->where('updated_at', '>=', now()->subDays(self::RECENT_DAYS))
+                    ->get(['id', 'updated_at'])
+                    ->map(fn (LhppBast $bast): string => 'bast-manual-actual:'.$bast->id.':'.($bast->updated_at?->timestamp ?? 0))
+            );
+        }
+
         if (AdminMenuRegistry::canAccess($user, AdminMenuRegistry::MENU_ORDER_JASA)) {
             foreach ([
                 [self::pkmPurchaseOrderProgressQuery(), 'pkm-po-progress:'],
@@ -96,12 +106,32 @@ class AdminNotificationCenter
         if (AdminMenuRegistry::canAccess($user, AdminMenuRegistry::MENU_CREATE_HPP)) {
             $notifications = $notifications->merge(self::hppSignedNotifications($limit));
         }
+        if (AdminMenuRegistry::canAccess($user, AdminMenuRegistry::MENU_LHPP_BAST)) {
+            $keys = $keys->merge(
+                self::pkmManualBastQuery()
+                    ->where('updated_at', '>=', now()->subDays(self::RECENT_DAYS))
+                    ->get(['id', 'updated_at'])
+                    ->map(fn (LhppBast $bast): string => 'bast-manual-actual:'.$bast->id.':'.($bast->updated_at?->timestamp ?? 0))
+            );
+        }
+
         if (AdminMenuRegistry::canAccess($user, AdminMenuRegistry::MENU_ORDER_JASA)) {
             $notifications = $notifications->merge(self::initialWorkSignedNotifications($limit));
         }
         if (AdminMenuRegistry::canAccess($user, AdminMenuRegistry::MENU_LHPP_BAST)) {
-            $notifications = $notifications->merge(self::bastSignedNotifications($limit));
+            $notifications = $notifications
+                ->merge(self::bastSignedNotifications($limit))
+                ->merge(self::pkmManualBastNotifications($limit));
         }
+        if (AdminMenuRegistry::canAccess($user, AdminMenuRegistry::MENU_LHPP_BAST)) {
+            $keys = $keys->merge(
+                self::pkmManualBastQuery()
+                    ->where('updated_at', '>=', now()->subDays(self::RECENT_DAYS))
+                    ->get(['id', 'updated_at'])
+                    ->map(fn (LhppBast $bast): string => 'bast-manual-actual:'.$bast->id.':'.($bast->updated_at?->timestamp ?? 0))
+            );
+        }
+
         if (AdminMenuRegistry::canAccess($user, AdminMenuRegistry::MENU_ORDER_JASA)) {
             $notifications = $notifications
                 ->merge(self::pkmPurchaseOrderProgressNotifications($limit))
@@ -231,6 +261,77 @@ class AdminNotificationCenter
                     'search' => $signature->lhppBast?->nomor_order,
                 ]),
             ]);
+    }
+
+    /**
+     * @return Collection<int, array<string, mixed>>
+     */
+    private static function pkmManualBastNotifications(?int $limit): Collection
+    {
+        return self::limitQuery(self::pkmManualBastQuery()
+            ->with('hpp:id,total_keseluruhan')
+            ->where('updated_at', '>=', now()->subDays(self::RECENT_DAYS))
+            ->latest('updated_at'), $limit)
+            ->get(['id', 'hpp_id', 'nomor_order', 'deskripsi_pekerjaan', 'nilai_hpp', 'total_aktual_biaya', 'updated_at'])
+            ->map(function (LhppBast $bast): array {
+                $actual = (float) ($bast->total_aktual_biaya ?? 0);
+                $rawHpp = $bast->nilai_hpp ?? $bast->hpp?->total_keseluruhan;
+                $hppAmount = $rawHpp !== null ? (float) $rawHpp : null;
+                $actualCents = (int) round($actual * 100);
+                $hppCents = $hppAmount !== null ? (int) round($hppAmount * 100) : null;
+                $diffCents = $hppCents !== null ? ($actualCents - $hppCents) : null;
+                $isOverHpp = $diffCents !== null && $diffCents > 0;
+                $actualFormatted = 'Rp'.number_format(round($actual), 0, ',', '.');
+
+                if ($hppAmount !== null) {
+                    $hppFormatted = 'Rp'.number_format(round($hppAmount), 0, ',', '.');
+                    $diffRounded = (int) round(abs($actual - $hppAmount));
+                    $diffFormatted = 'Rp'.number_format($diffRounded, 0, ',', '.');
+
+                    $comparisonText = match (true) {
+                        $diffCents > 0 => sprintf('Aktual %s melebihi HPP %s (+%s)', $actualFormatted, $hppFormatted, $diffFormatted),
+                        $diffCents < 0 => sprintf('Aktual %s di bawah HPP %s (-%s)', $actualFormatted, $hppFormatted, $diffFormatted),
+                        default => sprintf('Aktual %s (sama dengan nilai HPP)', $actualFormatted),
+                    };
+                } else {
+                    $comparisonText = sprintf('Aktual %s', $actualFormatted);
+                }
+
+                return [
+                    'key' => 'bast-manual-actual:'.$bast->id.':'.($bast->updated_at?->timestamp ?? 0),
+                    'menu_key' => AdminMenuRegistry::MENU_LHPP_BAST,
+                    'type' => 'BAST · Input Manual',
+                    'icon' => 'clipboard-check',
+                    'tone' => $isOverHpp ? 'rose' : 'amber',
+                    'title' => $isOverHpp ? 'BAST input manual melebihi HPP' : 'BAST input aktual manual',
+                    'message' => sprintf(
+                        'PKM mengirim BAST input manual order %s (%s). Periksa sebelum approve QC.',
+                        $bast->nomor_order ?: '-',
+                        $comparisonText,
+                    ),
+                    'meta' => $bast->deskripsi_pekerjaan ?: 'Menunggu QC Admin',
+                    'signed_at' => $bast->updated_at,
+                    'url' => route('admin.lhpp.index', [
+                        'tab' => BastIndexTabs::TAB_ACTION,
+                        'search' => $bast->nomor_order,
+                    ]),
+                ];
+            });
+    }
+
+    private static function pkmManualBastQuery(): Builder
+    {
+        return LhppBast::query()
+            ->where('termin_type', 'termin_1')
+            ->where('item_source', LhppBast::ITEM_SOURCE_MANUAL)
+            ->where(function (Builder $query): void {
+                $query
+                    ->whereNull('quality_control_status')
+                    ->orWhere('quality_control_status', 'pending');
+            })
+            ->whereDoesntHave('signatures', function (Builder $signatureQuery): void {
+                $signatureQuery->whereIn('status', LhppBast::approvalStartedSignatureStatuses());
+            });
     }
 
     /**

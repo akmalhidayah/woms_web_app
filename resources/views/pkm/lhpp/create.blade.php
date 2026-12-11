@@ -1,5 +1,27 @@
         <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/tom-select@2.4.3/dist/css/tom-select.css">
         <script src="https://cdn.jsdelivr.net/npm/tom-select@2.4.3/dist/js/tom-select.complete.min.js"></script>
+        <style>
+            .bast-item-searchable-dropdown {
+                z-index: 90 !important;
+                max-height: 270px;
+                overflow-y: auto;
+                border: 1px solid rgb(203 213 225);
+                border-radius: 0.65rem;
+                background: white;
+                box-shadow: 0 12px 30px rgb(15 23 42 / 0.14);
+                font-size: 12px;
+            }
+            .bast-item-searchable-dropdown .option {
+                padding: 0.55rem 0.75rem;
+                color: rgb(51 65 85);
+                white-space: normal;
+                overflow-wrap: anywhere;
+            }
+            .bast-item-searchable-dropdown .active {
+                background: rgb(255 247 237);
+                color: rgb(154 79 40);
+            }
+        </style>
         @php
             $formTitle = $formTitle ?? 'Buat BAST / LHPP';
             $formAction = $formAction ?? route('pkm.lhpp.store');
@@ -349,7 +371,7 @@
                                                     <div class="relative">
                                                         <select x-model="row.jenis_item" x-effect="$nextTick(() => { $el.value = row.jenis_item || '' })" :disabled="rowsLocked()" @change="handleJenisChange(row); recalculate()" class="w-full appearance-none rounded-lg border border-slate-300 bg-white px-3 py-2 pr-8 text-[12px] text-slate-700 focus:border-[#ca642f] focus:outline-none disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500">
                                                             <option value="">Pilih Jenis Item</option>
-                                                            <template x-for="jenisOption in getJenisOptions(row.jenis_item)" :key="`material-jenis-${jenisOption}`">
+                                                            <template x-for="jenisOption in getJenisOptions(row.jenis_item, 'material')" :key="`material-jenis-${jenisOption}`">
                                                                 <option :value="jenisOption" x-text="jenisOption"></option>
                                                             </template>
                                                         </select>
@@ -369,7 +391,7 @@
                                                     <input type="hidden" :name="`material_rows[${index}][kategori_item]`" x-model="row.kategori_item">
 
                                                     <div class="relative">
-                                                        <select x-model="row.name" x-effect="$nextTick(() => syncItemSelect($el, row.name))" :disabled="rowsLocked()" @change="handleNameChange(row); recalculate()" class="js-bast-item-select w-full appearance-none rounded-lg border border-slate-300 bg-white px-3 py-2 pr-8 text-[12px] text-slate-700 focus:border-[#ca642f] focus:outline-none disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500">
+                                                        <select x-model="row.name" x-effect="const availableOptions = getNameOptions(row.jenis_item, row.kategori_item, row.name); const locked = rowsLocked(); $nextTick(() => syncItemSelect($el, row.name, availableOptions, locked))" :disabled="rowsLocked()" @change="handleNameChange(row); recalculate()" class="js-bast-item-select w-full appearance-none rounded-lg border border-slate-300 bg-white px-3 py-2 pr-8 text-[12px] text-slate-700 focus:border-[#ca642f] focus:outline-none disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500">
                                                             <option value="">Pilih Nama Item</option>
                                                             <template x-for="itemOption in getNameOptions(row.jenis_item, row.kategori_item, row.name)" :key="`material-name-${row.jenis_item}-${row.kategori_item || 'none'}-${itemOption.nama_item}`">
                                                                 <option :value="itemOption.nama_item" x-text="itemOption.nama_item"></option>
@@ -447,7 +469,7 @@
                                                     <div class="relative">
                                                         <select x-model="row.jenis_item" x-effect="$nextTick(() => { $el.value = row.jenis_item || '' })" :disabled="rowsLocked()" @change="handleJenisChange(row); recalculate()" class="w-full appearance-none rounded-lg border border-slate-300 bg-white px-3 py-2 pr-8 text-[12px] text-slate-700 focus:border-[#ca642f] focus:outline-none disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500">
                                                             <option value="">Pilih Jenis Item</option>
-                                                            <template x-for="jenisOption in getJenisOptions(row.jenis_item)" :key="`service-jenis-${jenisOption}`">
+                                                            <template x-for="jenisOption in getJenisOptions(row.jenis_item, 'service')" :key="`service-jenis-${jenisOption}`">
                                                                 <option :value="jenisOption" x-text="jenisOption"></option>
                                                             </template>
                                                         </select>
@@ -467,7 +489,7 @@
                                                     <input type="hidden" :name="`service_rows[${index}][kategori_item]`" x-model="row.kategori_item">
 
                                                     <div class="relative">
-                                                        <select x-model="row.name" x-effect="$nextTick(() => syncItemSelect($el, row.name))" :disabled="rowsLocked()" @change="handleNameChange(row); recalculate()" class="js-bast-item-select w-full appearance-none rounded-lg border border-slate-300 bg-white px-3 py-2 pr-8 text-[12px] text-slate-700 focus:border-[#ca642f] focus:outline-none disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500">
+                                                        <select x-model="row.name" x-effect="const availableOptions = getNameOptions(row.jenis_item, row.kategori_item, row.name); const locked = rowsLocked(); $nextTick(() => syncItemSelect($el, row.name, availableOptions, locked))" :disabled="rowsLocked()" @change="handleNameChange(row); recalculate()" class="js-bast-item-select w-full appearance-none rounded-lg border border-slate-300 bg-white px-3 py-2 pr-8 text-[12px] text-slate-700 focus:border-[#ca642f] focus:outline-none disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500">
                                                             <option value="">Pilih Nama Item</option>
                                                             <template x-for="itemOption in getNameOptions(row.jenis_item, row.kategori_item, row.name)" :key="`service-name-${row.jenis_item}-${row.kategori_item || 'none'}-${itemOption.nama_item}`">
                                                                 <option :value="itemOption.nama_item" x-text="itemOption.nama_item"></option>
@@ -950,9 +972,20 @@
                     normalizeCatalogValue(value) {
                         return String(value ?? '').trim();
                     },
-                    getJenisOptions(currentValue = '') {
+                    getJenisOptions(currentValue = '', group = null) {
+                        const allJenis = this.contractCatalog
+                            .map((item) => this.normalizeCatalogValue(item.jenis_item))
+                            .filter(Boolean);
+                        const filtered = group
+                            ? allJenis.filter((jenis) => {
+                                const isMaterial = jenis.toUpperCase().includes('MATERIAL');
+                                return group === 'material' ? isMaterial : !isMaterial;
+                            })
+                            : allJenis;
+                        const source = filtered.length > 0 ? filtered : allJenis;
+
                         return [...new Set([
-                            ...this.contractCatalog.map((item) => this.normalizeCatalogValue(item.jenis_item)),
+                            ...source,
                             this.normalizeCatalogValue(currentValue),
                         ].filter(Boolean))];
                     },
@@ -973,12 +1006,22 @@
                     hasKategoriOptions(jenisItem) {
                         return this.getKategoriOptions(jenisItem).length > 0;
                     },
+                    hasUncategorizedItems(jenisItem) {
+                        const normalizedJenis = this.normalizeCatalogValue(jenisItem);
+                        if (!normalizedJenis) return false;
+
+                        return this.contractCatalog.some((item) =>
+                            this.normalizeCatalogValue(item.jenis_item) === normalizedJenis
+                            && this.normalizeCatalogValue(item.kategori_item) === ''
+                        );
+                    },
                     getNameOptions(jenisItem, kategoriItem, currentValue = '') {
                         const normalizedJenis = this.normalizeCatalogValue(jenisItem);
                         const normalizedKategori = this.normalizeCatalogValue(kategoriItem);
+                        const includeAllWhenBlankKategori = normalizedKategori === '' && this.hasUncategorizedItems(normalizedJenis);
                         const options = normalizedJenis ? this.contractCatalog.filter((item) =>
                             this.normalizeCatalogValue(item.jenis_item) === normalizedJenis
-                            && this.normalizeCatalogValue(item.kategori_item) === normalizedKategori
+                            && (includeAllWhenBlankKategori || this.normalizeCatalogValue(item.kategori_item) === normalizedKategori)
                         ) : [];
                         const normalizedCurrent = this.normalizeCatalogValue(currentValue);
 
@@ -997,13 +1040,21 @@
                             this.normalizeCatalogValue(item.jenis_item) === normalizedJenis
                             && this.normalizeCatalogValue(item.kategori_item) === normalizedKategori
                             && this.normalizeCatalogValue(item.nama_item) === normalizedNama
-                        ) ?? null;
+                        ) ?? (!normalizedKategori ? this.contractCatalog.find((item) =>
+                            this.normalizeCatalogValue(item.jenis_item) === normalizedJenis
+                            && this.normalizeCatalogValue(item.nama_item) === normalizedNama
+                        ) : null) ?? null;
                     },
                     handleJenisChange(row) {
                         const kategoriOptions = this.getKategoriOptions(row.jenis_item);
-                        const kategoriExists = kategoriOptions.some((item) => item.value === this.normalizeCatalogValue(row.kategori_item));
+                        const currentKategori = this.normalizeCatalogValue(row.kategori_item);
+                        const kategoriExists = kategoriOptions.some((item) => item.value === currentKategori);
 
-                        if (!kategoriExists) {
+                        if (this.hasUncategorizedItems(row.jenis_item)) {
+                            if (currentKategori && !kategoriExists) {
+                                row.kategori_item = '';
+                            }
+                        } else if (!kategoriExists) {
                             row.kategori_item = kategoriOptions[0]?.value ?? '';
                         }
 
@@ -1029,6 +1080,10 @@
                             row.unit_price_raw = '';
                             row.unit_price = '';
                             return;
+                        }
+
+                        if (!this.normalizeCatalogValue(row.kategori_item) && this.normalizeCatalogValue(selectedItem.kategori_item)) {
+                            row.kategori_item = this.normalizeCatalogValue(selectedItem.kategori_item);
                         }
 
                         row.contract_item_id = String(selectedItem.id ?? '');
@@ -1130,37 +1185,100 @@
                         this.$nextTick(() => { this.refreshItemSelects(); this.recalculate(); });
                     },
                     destroyItemSelects() {
-                        this.$root.querySelectorAll('.js-bast-item-select').forEach((element) => element.tomselect?.destroy());
+                        this.$root.querySelectorAll('.js-bast-item-select').forEach((element) => {
+                            element.tomselect?.destroy();
+                            delete element._catalogSignature;
+                        });
+                    },
+                    ensureItemSelect(element) {
+                        if (!element || !element.isConnected || element.disabled || !window.TomSelect) {
+                            return element?.tomselect ?? null;
+                        }
+
+                        if (element.tomselect) {
+                            return element.tomselect;
+                        }
+
+                        return new window.TomSelect(element, {
+                            create: false,
+                            persist: false,
+                            allowEmptyOption: true,
+                            maxItems: 1,
+                            maxOptions: null,
+                            closeAfterSelect: true,
+                            openOnFocus: true,
+                            dropdownParent: 'body',
+                            dropdownClass: 'ts-dropdown bast-item-searchable-dropdown',
+                            sortField: [{ field: '$order' }],
+                            placeholder: 'Cari nama item...',
+                            render: {
+                                no_results() {
+                                    return '<div class="no-results px-3 py-2 text-[12px] text-slate-500">Item kontrak tidak ditemukan.</div>';
+                                },
+                            },
+                        });
                     },
                     refreshItemSelects() {
                         if (this.formLocked) return;
 
                         this.$nextTick(() => {
                             this.$root.querySelectorAll('.js-bast-item-select').forEach((element) => {
-                                if (element.disabled || element.tomselect || !window.TomSelect) return;
-                                new window.TomSelect(element, {
-                                    create: false,
-                                    allowEmptyOption: true,
-                                    maxItems: 1,
-                                    placeholder: 'Cari nama item...',
-                                });
+                                this.ensureItemSelect(element);
                             });
                         });
                     },
-                    syncItemSelect(element, value) {
+                    syncItemSelect(element, value, options = [], locked = false) {
+                        if (!element || !element.isConnected) {
+                            return;
+                        }
+
                         const normalizedValue = this.normalizeCatalogValue(value);
 
-                        if (!element.tomselect) {
+                        if (locked || this.formLocked || element.disabled) {
+                            if (element.tomselect) {
+                                element.tomselect.destroy();
+                                delete element._catalogSignature;
+                            }
                             element.value = normalizedValue;
                             return;
                         }
 
-                        if (normalizedValue && !element.tomselect.options[normalizedValue]) {
-                            element.tomselect.addOption({ value: normalizedValue, text: normalizedValue });
-                            element.tomselect.refreshOptions(false);
+                        const ts = this.ensureItemSelect(element);
+                        if (!ts) {
+                            element.value = normalizedValue;
+                            return;
                         }
 
-                        element.tomselect.setValue(normalizedValue, true);
+                        const optionNames = [];
+                        const seen = new Set();
+                        (Array.isArray(options) ? options : []).forEach((opt) => {
+                            const itemName = this.normalizeCatalogValue(opt?.nama_item);
+                            if (itemName && !seen.has(itemName)) {
+                                seen.add(itemName);
+                                optionNames.push(itemName);
+                            }
+                        });
+
+                        if (normalizedValue && !seen.has(normalizedValue)) {
+                            optionNames.push(normalizedValue);
+                        }
+
+                        const signature = optionNames.join('\u0001');
+
+                        if (element._catalogSignature !== signature) {
+                            ts.clear(true);
+                            ts.clearOptions();
+                            ts.addOption({ value: '', text: 'Pilih Nama Item', $order: 0 });
+                            optionNames.forEach((itemName, index) => {
+                                ts.addOption({ value: itemName, text: itemName, $order: index + 1 });
+                            });
+                            ts.refreshOptions(false);
+                            element._catalogSignature = signature;
+                        }
+
+                        if (String(ts.getValue() ?? '') !== normalizedValue) {
+                            ts.setValue(normalizedValue, true);
+                        }
                     },
                     rebuildItemSelects() {
                         this.$nextTick(() => {

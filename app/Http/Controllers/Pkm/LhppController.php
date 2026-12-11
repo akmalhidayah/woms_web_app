@@ -2278,7 +2278,7 @@ class LhppController extends Controller
                 if (($group === 'material') !== $isMaterial) {
                     throw ValidationException::withMessages(['items' => "Item {$name} tidak sesuai kelompok {$group}."]);
                 }
-                if ((float) $volume <= 0) {
+                if (! $preserveEmptyRows && (float) $volume <= 0) {
                     throw ValidationException::withMessages(['items' => "Volume item {$name} wajib lebih besar dari nol."]);
                 }
             }
@@ -2290,6 +2290,7 @@ class LhppController extends Controller
                 }
 
                 $normalizedRows[] = [
+                    'contract_item_id' => '',
                     'jenis_item' => $jenisItem,
                     'kategori_item' => $kategoriItem,
                     'name' => '',

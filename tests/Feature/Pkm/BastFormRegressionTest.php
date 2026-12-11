@@ -265,6 +265,47 @@ class BastFormRegressionTest extends TestCase
             ->assertJsonPath('service_rows.0.kategori_item', 'Jasa Fabrikasi');
     }
 
+    public function test_calculation_endpoint_allows_selected_contract_item_before_volume_is_filled_and_syncs_tomselect_options(): void
+    {
+        $pkm = User::factory()->create(['role' => User::ROLE_PKM]);
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $order = $this->makeBastEligibleOrder($admin, 'BAST-CALC-NO-VOL', Hpp::STATUS_APPROVED);
+        $materialItem = FabricationConstructionContract::query()->create([
+            'tahun' => 2026,
+            'jenis_item' => 'MATERIAL',
+            'kategori_item' => null,
+            'nama_item' => 'Plate Steel Thickness <= 5 mm ASTM A-36/SS400',
+            'satuan' => 'Kg',
+            'harga_satuan' => '22914.16',
+        ]);
+
+        $this->actingAs($pkm)
+            ->postJson(route('pkm.lhpp.calculate'), [
+                'nomor_order' => $order->nomor_order,
+                'item_source' => LhppBast::ITEM_SOURCE_MANUAL,
+                'material_rows' => [[
+                    'contract_item_id' => $materialItem->id,
+                    'jenis_item' => 'MATERIAL',
+                    'kategori_item' => '',
+                    'name' => $materialItem->nama_item,
+                    'volume' => '',
+                    'unit' => 'Kg',
+                    'unit_price' => '22.914,16',
+                ]],
+                'service_rows' => [],
+            ])
+            ->assertOk()
+            ->assertJsonPath('material_rows.0.contract_item_id', $materialItem->id)
+            ->assertJsonPath('material_rows.0.name', $materialItem->nama_item)
+            ->assertJsonPath('material_rows.0.unit', 'Kg')
+            ->assertJsonPath('material_rows.0.amount', '0.00');
+
+        $source = file_get_contents(resource_path('views/pkm/lhpp/create.blade.php'));
+        $this->assertStringContainsString('getNameOptions(row.jenis_item, row.kategori_item, row.name)', $source);
+        $this->assertStringContainsString("dropdownParent: 'body'", $source);
+        $this->assertStringContainsString('hasUncategorizedItems', $source);
+    }
+
     public function test_calculation_without_warranty_uses_full_value_for_termin_one(): void
     {
         $pkm = User::factory()->create(['role' => User::ROLE_PKM]);

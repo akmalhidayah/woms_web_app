@@ -1139,7 +1139,7 @@
                 </div>
             </aside>
 
-            <div class="min-h-screen transition-all duration-300" :class="sidebarOpen ? 'lg:pl-[18.75rem]' : 'lg:pl-[5.75rem]'">
+            <div class="min-h-screen transition-all duration-300" :class="sidebarOpen ? 'lg:pl-[18.375rem]' : 'lg:pl-[5.375rem]'">
                 <header
                     class="sticky top-0 z-20 bg-blue-900 lg:rounded-bl-3xl"
                     x-data="{
@@ -1275,28 +1275,28 @@
                     }"
                     @keydown.escape.window="mobileSearchOpen ? closeMobileSearch() : closeSearchResults()"
                 >
-                    <div class="flex items-center justify-between gap-2 px-3 py-2 lg:px-5">
-                        <div class="flex shrink-0 items-center gap-2.5">
+                    <div class="flex items-center justify-between gap-2 px-2 py-2 sm:px-3 lg:px-5">
+                        <div class="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
                             <button
                                 @click="toggleSidebar()"
-                                class="inline-flex h-9 w-9 items-center justify-center rounded-lg text-white transition hover:bg-white/10 lg:hidden"
+                                class="inline-flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-lg text-white transition hover:bg-white/10 lg:hidden"
                                 aria-label="Open Menu"
                             >
                                 <i data-lucide="menu" class="h-5 w-5"></i>
                             </button>
 
-                            <div class="flex items-center gap-2">
-                                <div class="flex h-9 w-9 items-center justify-center rounded-lg bg-white p-1.5 shadow-sm">
+                            <div class="flex items-center gap-1 sm:gap-2">
+                                <div class="flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-lg bg-white p-1.5 shadow-sm">
                                     <img src="{{ $logoSig }}" alt="Logo SIG" class="max-h-full w-auto object-contain">
                                 </div>
-                                <div class="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-800 p-1.5 ring-1 ring-white/10">
+                                <div class="flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-lg bg-blue-800 p-1.5 ring-1 ring-white/10">
                                     <img src="{{ $logoSt }}" alt="Logo ST2" class="max-h-full w-auto object-contain">
                                 </div>
                             </div>
 
                             <div class="hidden leading-tight text-white md:flex md:flex-col">
                                 <span class="text-sm font-extrabold tracking-tight">SECTION OF WORKSHOP</span>
-                                <span class="mt-0.5 text-[11px] text-white/80">Dept. Of Project Management &amp; Main Support</span>
+                                <span class="mt-0.5 text-[11px] text-white/80 lg:hidden xl:block">Dept. Of Project Management &amp; Main Support</span>
                             </div>
                         </div>
 
@@ -1344,13 +1344,13 @@
                             </div>
                         </div>
 
-                        <div class="flex shrink-0 items-center gap-2">
+                        <div class="flex shrink-0 items-center gap-0.5 sm:gap-2">
                             @foreach ($headerQuickLinks as $quickLink)
                                 @if ($quickLink['key'] === \App\Support\AdminMenuRegistry::MENU_STRUKTUR_ORGANISASI)
                                     <button
                                         type="button"
                                         @click="openStructurePreview()"
-                                        class="inline-flex h-9 w-9 items-center justify-center rounded-lg text-white transition hover:bg-white/10"
+                                        class="inline-flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-lg text-white transition hover:bg-white/10"
                                         title="Preview {{ $quickLink['label'] }}"
                                         aria-label="{{ $quickLink['label'] }}"
                                         data-structure-preview-trigger
@@ -1360,7 +1360,7 @@
                                 @else
                                     <a
                                         href="{{ route($quickLink['route']) }}"
-                                        class="inline-flex h-9 w-9 items-center justify-center rounded-lg text-white transition hover:bg-white/10"
+                                        class="inline-flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-lg text-white transition hover:bg-white/10"
                                         title="{{ $quickLink['label'] }}"
                                         aria-label="{{ $quickLink['label'] }}"
                                     >
@@ -1372,7 +1372,7 @@
                             @if ($user?->isSuperAdmin())
                                 <a
                                     href="{{ route('admin.maintenance.index') }}"
-                                    class="inline-flex h-9 w-9 items-center justify-center rounded-lg transition {{ request()->routeIs('admin.maintenance.*') ? 'bg-white text-blue-900' : 'text-white hover:bg-white/10' }}"
+                                    class="inline-flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-lg transition {{ request()->routeIs('admin.maintenance.*') ? 'bg-white text-blue-900' : 'text-white hover:bg-white/10' }}"
                                     aria-label="Maintenance Sistem"
                                     title="Maintenance Sistem"
                                 >
@@ -1384,7 +1384,7 @@
                                 <button
                                     type="button"
                                     @click="notificationsOpen ? notificationsOpen = false : openNotifications()"
-                                    class="relative inline-flex h-9 w-9 items-center justify-center rounded-lg text-white transition hover:bg-white/10"
+                                    class="relative inline-flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-lg text-white transition hover:bg-white/10"
                                     aria-label="Notifications"
                                 >
                                     <i data-lucide="bell" class="h-5 w-5"></i>
@@ -1443,7 +1443,8 @@
                             <div class="relative" @click.outside="profileOpen = false">
                                 <button
                                     @click="profileOpen = !profileOpen"
-                                    class="inline-flex items-center gap-2 rounded-lg bg-white px-2.5 py-1.5 text-blue-700 shadow-sm transition hover:bg-blue-50"
+                                    aria-label="Menu profil"
+                                    class="inline-flex items-center gap-2 rounded-lg bg-white px-1 py-1 text-blue-700 shadow-sm transition hover:bg-blue-50 sm:px-2.5 sm:py-1.5"
                                 >
                                     <span class="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-blue-100 text-xs font-bold tracking-wide text-blue-700">
                                         {{ $userInitials }}
@@ -1452,7 +1453,7 @@
                                         <span class="block truncate text-xs font-semibold">{{ $user?->name ?? 'Admin' }}</span>
                                         <span class="block text-[10px] text-blue-400">{{ $roleBadge }}</span>
                                     </span>
-                                    <i data-lucide="chevron-down" class="h-4 w-4 text-blue-400"></i>
+                                    <i data-lucide="chevron-down" class="hidden h-4 w-4 text-blue-400 sm:block"></i>
                                 </button>
 
                                 <div
@@ -1542,8 +1543,8 @@
 
                 <x-impersonation-banner />
 
-                <main class="p-3 lg:p-4">
-                    <div class="admin-compact rounded-xl border border-slate-200 bg-white p-3 shadow-sm lg:p-4">
+                <main class="p-2">
+                    <div class="admin-compact rounded-xl border border-slate-200 bg-white p-2 shadow-sm">
                         {{ $slot }}
                     </div>
                 </main>

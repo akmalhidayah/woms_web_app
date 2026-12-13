@@ -102,7 +102,7 @@
                 </div>
             </header>
             <x-impersonation-banner />
-            <main class="relative mx-auto max-w-none px-3 py-4 sm:px-4 lg:px-6 lg:py-5">
+            <main class="relative mx-auto max-w-none px-2 py-2 sm:px-3">
                 {{ $slot }}
             </main>
         </div>

@@ -205,7 +205,7 @@
                 </div>
             </aside>
 
-            <div class="min-h-screen transition-all duration-300" :class="sidebarOpen ? 'lg:pl-[18.75rem]' : 'lg:pl-[5.75rem]'">
+            <div class="min-h-screen transition-all duration-300" :class="sidebarOpen ? 'lg:pl-[18.375rem]' : 'lg:pl-[5.375rem]'">
                 <header class="sticky top-0 z-20 bg-[#de773b] lg:rounded-bl-3xl">
                     <div class="flex items-center justify-between px-3 py-2.5 lg:px-4">
                         <div class="flex items-center gap-3">
@@ -391,8 +391,8 @@
 
                 <x-impersonation-banner />
 
-                <main class="p-3 lg:p-4">
-                    <div class="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm lg:p-4">
+                <main class="p-2">
+                    <div class="rounded-2xl border border-slate-200 bg-white p-2 shadow-sm">
                         {{ $slot }}
                     </div>
                 </main>

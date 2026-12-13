@@ -106,15 +106,6 @@ class AdminNotificationCenter
         if (AdminMenuRegistry::canAccess($user, AdminMenuRegistry::MENU_CREATE_HPP)) {
             $notifications = $notifications->merge(self::hppSignedNotifications($limit));
         }
-        if (AdminMenuRegistry::canAccess($user, AdminMenuRegistry::MENU_LHPP_BAST)) {
-            $keys = $keys->merge(
-                self::pkmManualBastQuery()
-                    ->where('updated_at', '>=', now()->subDays(self::RECENT_DAYS))
-                    ->get(['id', 'updated_at'])
-                    ->map(fn (LhppBast $bast): string => 'bast-manual-actual:'.$bast->id.':'.($bast->updated_at?->timestamp ?? 0))
-            );
-        }
-
         if (AdminMenuRegistry::canAccess($user, AdminMenuRegistry::MENU_ORDER_JASA)) {
             $notifications = $notifications->merge(self::initialWorkSignedNotifications($limit));
         }
@@ -123,15 +114,6 @@ class AdminNotificationCenter
                 ->merge(self::bastSignedNotifications($limit))
                 ->merge(self::pkmManualBastNotifications($limit));
         }
-        if (AdminMenuRegistry::canAccess($user, AdminMenuRegistry::MENU_LHPP_BAST)) {
-            $keys = $keys->merge(
-                self::pkmManualBastQuery()
-                    ->where('updated_at', '>=', now()->subDays(self::RECENT_DAYS))
-                    ->get(['id', 'updated_at'])
-                    ->map(fn (LhppBast $bast): string => 'bast-manual-actual:'.$bast->id.':'.($bast->updated_at?->timestamp ?? 0))
-            );
-        }
-
         if (AdminMenuRegistry::canAccess($user, AdminMenuRegistry::MENU_ORDER_JASA)) {
             $notifications = $notifications
                 ->merge(self::pkmPurchaseOrderProgressNotifications($limit))

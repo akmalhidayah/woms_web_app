@@ -123,6 +123,8 @@ class AdminNotificationAccessTest extends TestCase
         $first = $this->admin(User::ADMIN_ROLE_SUPER_ADMIN);
         $second = $this->admin(User::ADMIN_ROLE_SUPER_ADMIN);
         $signature = $this->signedHppInformation($first, 'PRIVATE-READ');
+        $notificationKey = 'hpp-signature:'.$signature->id;
+        $notificationField = 'name="notification_key" value="'.$notificationKey.'"';
 
         $this->actingAs($first)->getJson(route('admin.notifications.panel'))
             ->assertOk()->assertJsonPath('unread_count', 1);
@@ -130,14 +132,17 @@ class AdminNotificationAccessTest extends TestCase
             ->assertOk()->assertJsonPath('unread_count', 1);
 
         $this->actingAs($first)->post(route('admin.notifications.read'), [
-            'notification_key' => 'hpp-signature:'.$signature->id,
+            'notification_key' => $notificationKey,
         ])->assertRedirect();
 
         $response = $this->getJson(route('admin.notifications.panel'))
             ->assertOk()->assertJsonPath('unread_count', 0);
-        $this->assertStringNotContainsString('PRIVATE-READ', $response->json('html'));
-        $this->actingAs($second)->getJson(route('admin.notifications.panel'))
+        $this->assertStringNotContainsString($notificationField, $response->json('html'));
+        $this->assertStringContainsString('Order PRIVATE-READ belum memiliki Scope of Work.', $response->json('html'));
+
+        $secondPanel = $this->actingAs($second)->getJson(route('admin.notifications.panel'))
             ->assertOk()->assertJsonPath('unread_count', 1);
+        $this->assertStringContainsString($notificationField, $secondPanel->json('html'));
     }
 
     public function test_cached_panel_does_not_keep_revoked_menu_information(): void

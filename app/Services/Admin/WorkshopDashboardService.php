@@ -292,7 +292,7 @@ final class WorkshopDashboardService
     private function availableYearsFrom(Collection $workloads, Collection $manualEstimatorRealizations): array
     {
         $currentYear = (int) Carbon::now()->year;
-        $years = collect([$currentYear]);
+        $years = [$currentYear => true];
 
         foreach ($workloads as $workload) {
             $entryYear = (int) $workload['entry_at']->year;
@@ -300,23 +300,19 @@ final class WorkshopDashboardService
                 ? (int) $workload['completed_at']->year
                 : max($entryYear, $currentYear);
 
-            if ($entryYear <= $completionYear) {
-                $years = $years->merge(range($entryYear, $completionYear));
-            } else {
-                $years->push($entryYear);
+            for ($year = max(1, $entryYear); $year <= max($entryYear, $completionYear); $year++) {
+                $years[$year] = true;
             }
         }
 
-        $years = $years->merge(
-            $manualEstimatorRealizations->pluck('year')->map(fn (mixed $year): int => (int) $year),
-        );
+        foreach ($manualEstimatorRealizations as $realization) {
+            $years[(int) $realization->year] = true;
+        }
 
-        return $years
-            ->filter(fn (int $year): bool => $year > 0)
-            ->unique()
-            ->sortDesc()
-            ->values()
-            ->all();
+        $availableYears = array_keys($years);
+        rsort($availableYears, SORT_NUMERIC);
+
+        return $availableYears;
     }
 
     /**

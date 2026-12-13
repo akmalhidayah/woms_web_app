@@ -1,29 +1,25 @@
-    <script>
-        document.addEventListener('DOMContentLoaded', function () {
-            const globalFilterForm = document.getElementById('dashboardGlobalFilter');
-            const globalAgreementSelect = document.getElementById('dashboardOutlineAgreement');
-            const globalYearSelect = document.getElementById('dashboardYear');
-            const startMonthSelect = document.getElementById('monthlyStartMonth');
-            const endMonthSelect = document.getElementById('monthlyEndMonth');
-            const applyFiltersButton = document.getElementById('applyMonthlyRealizationFilter');
-            const chartTotal = document.getElementById('monthlyRealizationTotal');
-            const chartEmptyState = document.getElementById('monthlyRealizationEmptyState');
-            const chartContainer = document.getElementById('monthlyRealizationChartContainer');
-            const chartCanvas = document.getElementById('monthlyRealizationChart');
-            const nonMaintenanceOutstandingCanvas = document.getElementById('nonMaintenanceOutstandingChart');
-            const capexOutstandingCanvas = document.getElementById('capexOutstandingChart');
-            const topTenGeneralCostChartContainer = document.getElementById('topTenGeneralCostChartContainer');
-            const topTenGeneralCostCanvas = document.getElementById('topTenGeneralCostChart');
-            const topTenGeneralCostEmptyState = document.getElementById('topTenGeneralCostEmptyState');
-            const topTenMaintenanceCostChartContainer = document.getElementById('topTenMaintenanceCostChartContainer');
-            const topTenMaintenanceCostCanvas = document.getElementById('topTenMaintenanceCostChart');
-            const topTenMaintenanceCostEmptyState = document.getElementById('topTenMaintenanceCostEmptyState');
-            const overhaulPrognosisCanvas = document.getElementById('overhaulPrognosisChart');
+            const startMonthSelect = getElement('monthlyStartMonth');
+            const endMonthSelect = getElement('monthlyEndMonth');
+            const applyFiltersButton = getElement('applyMonthlyRealizationFilter');
+            const filterStatus = getElement('monthlyRealizationFilterStatus');
+            const chartTotal = getElement('monthlyRealizationTotal');
+            const chartEmptyState = getElement('monthlyRealizationEmptyState');
+            const chartContainer = getElement('monthlyRealizationChartContainer');
+            const chartCanvas = getElement('monthlyRealizationChart');
+            const nonMaintenanceOutstandingCanvas = getElement('nonMaintenanceOutstandingChart');
+            const capexOutstandingCanvas = getElement('capexOutstandingChart');
+            const topTenGeneralCostChartContainer = getElement('topTenGeneralCostChartContainer');
+            const topTenGeneralCostCanvas = getElement('topTenGeneralCostChart');
+            const topTenGeneralCostEmptyState = getElement('topTenGeneralCostEmptyState');
+            const topTenMaintenanceCostChartContainer = getElement('topTenMaintenanceCostChartContainer');
+            const topTenMaintenanceCostCanvas = getElement('topTenMaintenanceCostChart');
+            const topTenMaintenanceCostEmptyState = getElement('topTenMaintenanceCostEmptyState');
+            const overhaulPrognosisCanvas = getElement('overhaulPrognosisChart');
             const initialChartData = @json($realizationChartData ?? []);
             const initialTopTenCostSections = @json($topTenCostSections ?? []);
             const initialTopTenMaintenanceCostSections = @json($topTenMaintenanceCostSections ?? []);
             const initialOverhaulPrognosis = @json($overhaulPrognosis ?? []);
-            const chartEndpoint = @json(url('/admin/realisasi-biaya'));
+            const chartEndpoint = @js(route('admin.dashboard.realization-chart'));
             const selectedAgreementId = @json($selectedOutlineAgreementId ?? null);
             const selectedDashboardYear = @json($selectedDashboardYear);
             const chartColors = {
@@ -36,6 +32,7 @@
                 startMonthSelect,
                 endMonthSelect,
                 applyFiltersButton,
+                filterStatus,
                 chartTotal,
                 chartEmptyState,
                 chartContainer,
@@ -46,27 +43,17 @@
                 7: 'Jul', 8: 'Agu', 9: 'Sep', 10: 'Okt', 11: 'Nov', 12: 'Des',
             };
 
-            function loadMonths() {
-                const months = [
-                    { number: 1, name: 'Januari' }, { number: 2, name: 'Februari' }, { number: 3, name: 'Maret' },
-                    { number: 4, name: 'April' }, { number: 5, name: 'Mei' }, { number: 6, name: 'Juni' },
-                    { number: 7, name: 'Juli' }, { number: 8, name: 'Agustus' }, { number: 9, name: 'September' },
-                    { number: 10, name: 'Oktober' }, { number: 11, name: 'November' }, { number: 12, name: 'Desember' }
-                ];
-
-                [startMonthSelect, endMonthSelect].forEach(select => {
-                    select.innerHTML = '';
-                    months.forEach(month => {
-                        select.innerHTML += `<option value="${month.number}">${month.name}</option>`;
-                    });
-                });
-            }
-
             function loadSavedFilters() {
                 const firstRow = initialChartData[0] || {};
                 const lastRow = initialChartData[initialChartData.length - 1] || firstRow;
-                const savedStartMonth = Number(localStorage.getItem('monthlyRealizationStartMonth'));
-                const savedEndMonth = Number(localStorage.getItem('monthlyRealizationEndMonth'));
+                let savedStartMonth;
+                let savedEndMonth;
+                try {
+                    savedStartMonth = Number(localStorage.getItem('monthlyRealizationStartMonth'));
+                    savedEndMonth = Number(localStorage.getItem('monthlyRealizationEndMonth'));
+                } catch {
+                    // Filters still work in browsers that restrict local storage.
+                }
                 const hasValidSavedFilter = savedStartMonth >= 1
                     && savedStartMonth <= 12
                     && savedEndMonth >= 1
@@ -78,35 +65,54 @@
                 if (startMonth) startMonthSelect.value = startMonth;
                 if (endMonth) endMonthSelect.value = endMonth;
 
-                if (hasValidSavedFilter) {
+                renderChart(initialChartData);
+                if (hasValidSavedFilter && (startMonth !== Number(firstRow.month || 1) || endMonth !== Number(lastRow.month || 12))) {
                     fetchRealizationData(startMonth, endMonth);
-                } else {
-                    renderChart(initialChartData);
                 }
             }
 
-            function fetchRealizationData(startMonth = null, endMonth = null) {
+            let filterRequest;
+
+            async function fetchRealizationData(startMonth, endMonth) {
+                filterRequest?.abort();
+                const request = new AbortController();
+                filterRequest = request;
+                const timeout = window.setTimeout(() => request.abort(), 15_000);
                 const queryParams = new URLSearchParams({
-                    oa_id: selectedAgreementId,
+                    ...(selectedAgreementId && { oa_id: selectedAgreementId }),
                     ...(selectedDashboardYear && { year: selectedDashboardYear }),
-                    ...(startMonth && { startMonth }),
-                    ...(endMonth && { endMonth })
-                }).toString();
+                    startMonth,
+                    endMonth,
+                });
+                filterStatus.textContent = 'Memuat realisasi…';
+                applyFiltersButton.disabled = true;
 
-                fetch(`${chartEndpoint}?${queryParams}`)
-                    .then(response => response.json())
-                    .then(data => {
-                        if (!Array.isArray(data)) {
-                            throw new Error('Format data tidak valid.');
-                        }
-
-                        renderChart(data);
-                    })
-                    .catch(error => {
-                        console.error('Error saat memproses data:', error);
-                        alert('Terjadi kesalahan saat mengambil data.');
+                try {
+                    const response = await fetch(`${chartEndpoint}?${queryParams}`, {
+                        headers: { Accept: 'application/json' },
+                        signal: request.signal,
                     });
+                    if (!response.ok) throw new Error('Permintaan realisasi gagal.');
+                    const data = await response.json();
+                    if (!Array.isArray(data)) throw new Error('Format data tidak valid.');
+
+                    if (signal.aborted || filterRequest !== request) return;
+                    renderChart(data);
+                    filterStatus.textContent = '';
+                } catch {
+                    if (!signal.aborted && filterRequest === request) {
+                        filterStatus.textContent = 'Filter gagal dimuat. Grafik menampilkan hasil sebelumnya. Klik Terapkan untuk mencoba lagi.';
+                    }
+                } finally {
+                    window.clearTimeout(timeout);
+                    if (!signal.aborted && filterRequest === request) {
+                        filterRequest = null;
+                        applyFiltersButton.disabled = false;
+                    }
+                }
             }
+
+            signal.addEventListener('abort', () => filterRequest?.abort(), { once: true });
 
             function renderChart(rows) {
                 const labels = rows.map(item => item.label || `${monthNames[item.month] || item.month} ${item.year}`);
@@ -124,10 +130,10 @@
                 chartEmptyState.classList.toggle('flex', !hasData);
                 chartContainer.classList.toggle('hidden', !hasData);
 
-                if (window.realisasiBiayaChart) window.realisasiBiayaChart.destroy();
+                Chart.getChart(chartCanvas)?.destroy();
 
                 if (hasData) {
-                    window.realisasiBiayaChart = new Chart(chartCanvas, {
+                    new Chart(chartCanvas, {
                         type: 'line',
                         data: {
                             labels,
@@ -187,7 +193,6 @@
                     canvas: topTenGeneralCostCanvas,
                     container: topTenGeneralCostChartContainer,
                     emptyState: topTenGeneralCostEmptyState,
-                    instanceKey: 'topTenGeneralCostChartInstance',
                     pluginId: 'topTenGeneralCostSectionLabels',
                     datasetLabel: 'General',
                     color: '#2563eb',
@@ -197,14 +202,13 @@
                     canvas: topTenMaintenanceCostCanvas,
                     container: topTenMaintenanceCostChartContainer,
                     emptyState: topTenMaintenanceCostEmptyState,
-                    instanceKey: 'topTenMaintenanceCostChartInstance',
                     pluginId: 'topTenMaintenanceCostSectionLabels',
                     datasetLabel: 'Pemeliharaan',
                     color: '#10b981',
                 });
             }
 
-            function renderOutstandingStageChart(canvas, instanceKey) {
+            function renderOutstandingStageChart(canvas) {
                 if (!canvas) return;
 
                 let stages = {};
@@ -222,13 +226,8 @@
                 ];
                 const color = canvas.dataset.color || '#2563eb';
 
-                if (window[instanceKey]) {
-                    window[instanceKey].destroy();
-                    window[instanceKey] = null;
-                }
-
                 const valueLabels = {
-                    id: `${instanceKey}ValueLabels`,
+                    id: `${canvas.id}ValueLabels`,
                     afterDatasetsDraw(chart) {
                         const { ctx, chartArea } = chart;
                         const metadata = chart.getDatasetMeta(0);
@@ -248,7 +247,7 @@
                     },
                 };
 
-                window[instanceKey] = new Chart(canvas, {
+                new Chart(canvas, {
                     type: 'bar',
                     data: {
                         labels,
@@ -315,7 +314,6 @@
                 canvas,
                 container,
                 emptyState,
-                instanceKey,
                 pluginId,
                 datasetLabel,
                 color,
@@ -330,11 +328,6 @@
                 container.classList.toggle('hidden', !hasData);
                 emptyState.classList.toggle('hidden', hasData);
                 emptyState.classList.toggle('flex', !hasData);
-
-                if (window[instanceKey]) {
-                    window[instanceKey].destroy();
-                    window[instanceKey] = null;
-                }
 
                 if (!hasData) {
                     return;
@@ -378,7 +371,7 @@
                 };
 
                 container.style.height = `${Math.max(320, Math.min(620, (safeRows.length * 54) + 52))}px`;
-                window[instanceKey] = new Chart(canvas, {
+                new Chart(canvas, {
                     type: 'bar',
                     data: {
                         labels: sections,
@@ -434,11 +427,6 @@
                 const labels = safeRows.map(item => item.label);
                 const amounts = safeRows.map(item => Number(item.amount || 0));
 
-                if (window.overhaulPrognosisChartInstance) {
-                    window.overhaulPrognosisChartInstance.destroy();
-                    window.overhaulPrognosisChartInstance = null;
-                }
-
                 const overhaulValueLabels = {
                     id: 'overhaulValueLabels',
                     afterDatasetsDraw(chart) {
@@ -460,7 +448,7 @@
                     },
                 };
 
-                window.overhaulPrognosisChartInstance = new Chart(overhaulPrognosisCanvas, {
+                new Chart(overhaulPrognosisCanvas, {
                     type: 'bar',
                     data: {
                         labels,
@@ -517,84 +505,31 @@
                 return `Rp ${number.toLocaleString('id-ID')}`;
             }
 
+            renderTopTenCostCharts(initialTopTenCostSections, initialTopTenMaintenanceCostSections);
+            renderOverhaulPrognosisChart(initialOverhaulPrognosis);
+
             if (hasRealizationChart) {
-                applyFiltersButton.addEventListener('click', function () {
+                applyFiltersButton.disabled = false;
+                loadSavedFilters();
+                applyFiltersButton.addEventListener('click', () => {
                     const startMonth = startMonthSelect.value;
                     const endMonth = endMonthSelect.value;
 
-                    if (startMonth && endMonth && parseInt(startMonth) > parseInt(endMonth)) {
-                        alert('Bulan mulai tidak boleh lebih besar dari bulan akhir!');
+                    if (Number(startMonth) > Number(endMonth)) {
+                        filterStatus.textContent = 'Bulan mulai tidak boleh lebih besar dari bulan akhir.';
                         return;
                     }
 
-                    localStorage.setItem('monthlyRealizationStartMonth', startMonth);
-                    localStorage.setItem('monthlyRealizationEndMonth', endMonth);
+                    try {
+                        localStorage.setItem('monthlyRealizationStartMonth', startMonth);
+                        localStorage.setItem('monthlyRealizationEndMonth', endMonth);
+                    } catch {
+                        // The selected period can still be applied for this visit.
+                    }
 
                     fetchRealizationData(startMonth, endMonth);
-                });
-
-                renderTopTenCostCharts(initialTopTenCostSections, initialTopTenMaintenanceCostSections);
-                renderOverhaulPrognosisChart(initialOverhaulPrognosis);
-                loadMonths();
-                loadSavedFilters();
-            } else {
-                renderTopTenCostCharts(initialTopTenCostSections, initialTopTenMaintenanceCostSections);
-                renderOverhaulPrognosisChart(initialOverhaulPrognosis);
+                }, { signal });
             }
 
-            renderOutstandingStageChart(
-                nonMaintenanceOutstandingCanvas,
-                'nonMaintenanceOutstandingChartInstance',
-            );
-            renderOutstandingStageChart(
-                capexOutstandingCanvas,
-                'capexOutstandingChartInstance',
-            );
-
-            const dashboardChartResizeState = window.__womsDashboardChartResizeState || {
-                timeoutId: null,
-                listenersRegistered: false,
-            };
-            window.__womsDashboardChartResizeState = dashboardChartResizeState;
-
-            const scheduleDashboardChartResize = () => {
-                if (dashboardChartResizeState.timeoutId !== null) {
-                    window.clearTimeout(dashboardChartResizeState.timeoutId);
-                }
-
-                dashboardChartResizeState.timeoutId = window.setTimeout(() => {
-                    dashboardChartResizeState.timeoutId = null;
-
-                    [
-                        window.realisasiBiayaChart,
-                        window.nonMaintenanceOutstandingChartInstance,
-                        window.capexOutstandingChartInstance,
-                        window.topTenGeneralCostChartInstance,
-                        window.topTenMaintenanceCostChartInstance,
-                        window.overhaulPrognosisChartInstance,
-                    ].forEach(chart => {
-                        if (chart && typeof chart.resize === 'function') {
-                            chart.resize();
-                        }
-                    });
-                }, 330);
-            };
-
-            if (!dashboardChartResizeState.listenersRegistered) {
-                window.addEventListener('resize', scheduleDashboardChartResize, { passive: true });
-                window.addEventListener('orientationchange', scheduleDashboardChartResize, { passive: true });
-                document.addEventListener('visibilitychange', () => {
-                    if (document.visibilityState === 'visible') {
-                        scheduleDashboardChartResize();
-                    }
-                });
-                dashboardChartResizeState.listenersRegistered = true;
-            }
-
-            scheduleDashboardChartResize();
-
-            [globalAgreementSelect, globalYearSelect].forEach(select => {
-                select?.addEventListener('change', () => globalFilterForm?.submit());
-            });
-        });
-    </script>
+            renderOutstandingStageChart(nonMaintenanceOutstandingCanvas);
+            renderOutstandingStageChart(capexOutstandingCanvas);

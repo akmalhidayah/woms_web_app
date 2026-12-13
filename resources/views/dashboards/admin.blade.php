@@ -46,7 +46,7 @@
         @endphp
     @endif
 
-    <div class="space-y-3">
+    <div class="space-y-3" data-admin-dashboard data-chart-src="{{ url('assets/vendor/chartjs/4.5.1/chart.umd.min.js') }}">
         @if ($showActionSummaryBanner ?? false)
             <section
                 x-data="{ visible: true }"
@@ -169,30 +169,18 @@
             @endif
         </header>
 
+        <div data-dashboard-chart-status class="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700">
+            <span data-dashboard-chart-message role="status">Memuat grafik…</span>
+            <button type="button" data-dashboard-chart-retry hidden class="ml-2 rounded-lg border border-slate-300 px-2 py-1 font-semibold text-blue-700">
+                Coba Lagi
+            </button>
+        </div>
+
         @if ($activeDashboard === 'bengkel')
             @include('dashboards.admin.sections.pekerjaan-bengkel')
         @else
             @include('dashboards.admin.sections.biaya-jasa')
         @endif
+        @include('dashboards.admin.scripts.initialize')
     </div>
-
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    @if ($activeDashboard === 'bengkel')
-        @include('dashboards.admin.scripts.pekerjaan-bengkel')
-    @else
-        @include('dashboards.admin.scripts.biaya-jasa')
-    @endif
-
-    <script>
-        document.addEventListener('DOMContentLoaded', function () {
-            const dashboardTypeSelector = document.getElementById('dashboardTypeSelector');
-            const dashboardTypeForm = document.getElementById('dashboardTypeForm');
-            const workshopFilterForm = document.getElementById('dashboardWorkshopFilter');
-
-            dashboardTypeSelector?.addEventListener('change', () => dashboardTypeForm?.submit());
-            workshopFilterForm?.querySelectorAll('select').forEach(select => {
-                select.addEventListener('change', () => workshopFilterForm.submit());
-            });
-        });
-    </script>
 </x-layouts.admin>

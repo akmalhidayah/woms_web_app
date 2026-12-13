@@ -194,18 +194,21 @@
                         </div>
 
                         <div class="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
-                            <label class="min-w-0">
-                                <span class="mb-1 block text-[8px] font-semibold uppercase tracking-[0.08em] text-slate-500">Dari Bulan</span>
-                                <select id="monthlyStartMonth" class="w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-[10px] text-slate-700"></select>
-                            </label>
-                            <label class="min-w-0">
-                                <span class="mb-1 block text-[8px] font-semibold uppercase tracking-[0.08em] text-slate-500">Sampai Bulan</span>
-                                <select id="monthlyEndMonth" class="w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-[10px] text-slate-700"></select>
-                            </label>
-                            <button id="applyMonthlyRealizationFilter" type="button" class="self-end rounded-lg bg-blue-600 px-3 py-2 text-[9px] font-bold text-white transition hover:bg-blue-700">
+                            @foreach (['monthlyStartMonth' => 'Dari Bulan', 'monthlyEndMonth' => 'Sampai Bulan'] as $monthSelectId => $monthLabel)
+                                <label class="min-w-0">
+                                    <span class="mb-1 block text-[8px] font-semibold uppercase tracking-[0.08em] text-slate-500">{{ $monthLabel }}</span>
+                                    <select id="{{ $monthSelectId }}" class="w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-[10px] text-slate-700">
+                                        @foreach (['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'] as $monthName)
+                                            <option value="{{ $loop->iteration }}" @selected($monthSelectId === 'monthlyEndMonth' && $loop->last)>{{ $monthName }}</option>
+                                        @endforeach
+                                    </select>
+                                </label>
+                            @endforeach
+                            <button id="applyMonthlyRealizationFilter" type="button" disabled class="self-end rounded-lg bg-blue-600 px-3 py-2 text-[9px] font-bold text-white transition hover:bg-blue-700 disabled:opacity-60">
                                 Terapkan
                             </button>
                         </div>
+                        <p id="monthlyRealizationFilterStatus" role="status" class="text-[10px] text-slate-700 empty:hidden"></p>
 
                     </div>
 

@@ -1,20 +1,11 @@
-<script>
-    document.addEventListener('DOMContentLoaded', function () {
         const summary = @json($workshopDashboard['summary']);
         const reguSummary = @json($workshopDashboard['regu']);
         const trend = @json($workshopDashboard['trend']);
         const monthlyWorkValues = @json($workshopDashboard['monthly_work_values']);
-        const completionCanvas = document.getElementById('workshopCompletionChart');
-        const reguCanvases = document.querySelectorAll('[data-workshop-regu-chart]');
-        const trendCanvas = document.getElementById('workshopCompletionTrendChart');
-        const workValueCanvas = document.getElementById('workshopWorkValueChart');
-
-        const destroyChart = (instanceKey) => {
-            if (window[instanceKey]) {
-                window[instanceKey].destroy();
-                window[instanceKey] = null;
-            }
-        };
+        const completionCanvas = getElement('workshopCompletionChart');
+        const reguCanvases = dashboard.querySelectorAll('[data-workshop-regu-chart]');
+        const trendCanvas = getElement('workshopCompletionTrendChart');
+        const workValueCanvas = getElement('workshopWorkValueChart');
 
         const formatRupiah = (value) => `Rp ${Number(value || 0).toLocaleString('id-ID', { maximumFractionDigits: 0 })}`;
         const compactRupiah = (value) => {
@@ -47,8 +38,7 @@
         };
 
         if (completionCanvas) {
-            destroyChart('workshopCompletionChartInstance');
-            window.workshopCompletionChartInstance = new Chart(completionCanvas, {
+            new Chart(completionCanvas, {
                 type: 'doughnut',
                 data: {
                     labels: ['Selesai', 'Belum Selesai'],
@@ -86,10 +76,7 @@
             });
         }
 
-        if (Array.isArray(window.workshopReguChartInstances)) {
-            window.workshopReguChartInstances.forEach(chart => chart?.destroy());
-        }
-        window.workshopReguChartInstances = Array.from(reguCanvases).map((canvas, index) => {
+        reguCanvases.forEach((canvas, index) => {
             const regu = reguSummary[index] || {};
             const chartTextColor = '#475569';
             const values = [
@@ -115,7 +102,7 @@
                 },
             };
 
-            return new Chart(canvas, {
+            new Chart(canvas, {
                 type: 'bar',
                 data: {
                     labels: [['ORDER', 'PROSES'], ['ORDER', 'SELESAI'], ['TOTAL', 'ORDER']],
@@ -162,7 +149,6 @@
         });
 
         if (trendCanvas) {
-            destroyChart('workshopCompletionTrendChartInstance');
             const trendColors = ['#2563eb', '#f59e0b', '#4f46e5'];
             const reguTrendDatasets = reguSummary.map((regu, index) => ({
                 label: regu.name,
@@ -178,7 +164,7 @@
                 tension: 0.3,
                 fill: false,
             }));
-            window.workshopCompletionTrendChartInstance = new Chart(trendCanvas, {
+            new Chart(trendCanvas, {
                 type: 'line',
                 data: {
                     labels: trend.map(item => item.label),
@@ -246,9 +232,8 @@
         }
 
         if (workValueCanvas) {
-            destroyChart('workshopWorkValueChartInstance');
             const valueColors = ['#2563eb', '#f59e0b', '#4f46e5'];
-            window.workshopWorkValueChartInstance = new Chart(workValueCanvas, {
+            new Chart(workValueCanvas, {
                 type: 'line',
                 data: {
                     labels: monthlyWorkValues.map(item => item.label),
@@ -301,44 +286,3 @@
                 },
             });
         }
-
-        const resizeState = window.__womsWorkshopDashboardChartResizeState || {
-            timeoutId: null,
-            listenersRegistered: false,
-        };
-        window.__womsWorkshopDashboardChartResizeState = resizeState;
-
-        const scheduleResize = () => {
-            if (resizeState.timeoutId !== null) {
-                window.clearTimeout(resizeState.timeoutId);
-            }
-
-            resizeState.timeoutId = window.setTimeout(() => {
-                resizeState.timeoutId = null;
-                [
-                    window.workshopCompletionChartInstance,
-                    ...(window.workshopReguChartInstances || []),
-                    window.workshopCompletionTrendChartInstance,
-                    window.workshopWorkValueChartInstance,
-                ].forEach(chart => {
-                    if (chart && typeof chart.resize === 'function') {
-                        chart.resize();
-                    }
-                });
-            }, 330);
-        };
-
-        if (!resizeState.listenersRegistered) {
-            window.addEventListener('resize', scheduleResize, { passive: true });
-            window.addEventListener('orientationchange', scheduleResize, { passive: true });
-            document.addEventListener('visibilitychange', () => {
-                if (document.visibilityState === 'visible') {
-                    scheduleResize();
-                }
-            });
-            resizeState.listenersRegistered = true;
-        }
-
-        scheduleResize();
-    });
-</script>

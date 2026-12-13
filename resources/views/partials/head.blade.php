@@ -3,9 +3,7 @@
 
 <title>{{ $title ?? config('app.name', 'Workshop Order Management System') }}</title>
 
-<link rel="icon" type="image/png" href="{{ asset('assets/branding/logos/logo-st2.png') }}?v=tonasa">
-<link rel="shortcut icon" type="image/png" href="{{ asset('assets/branding/logos/logo-st2.png') }}?v=tonasa">
-<link rel="apple-touch-icon" href="{{ asset('assets/branding/logos/logo-st2.png') }}?v=tonasa">
+@include('partials.favicon')
 
 @unless (request()->routeIs('login'))
     <link rel="preconnect" href="https://fonts.bunny.net">

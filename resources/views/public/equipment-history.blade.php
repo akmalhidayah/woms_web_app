@@ -6,7 +6,7 @@
     <meta name="robots" content="noindex,nofollow,noarchive">
     <meta name="referrer" content="no-referrer">
     <title>{{ $unit['asset_code'] }} — Riwayat Inspeksi WOMS</title>
-    <link rel="icon" type="image/png" href="{{ asset('assets/branding/logos/logo-st2.png') }}?v=tonasa">
+    @include('partials.favicon')
     <style>
         :root { color-scheme: light; --blue: #173f91; --ink: #172033; --muted: #64748b; --line: #dbe3ef; --bg: #f4f7fb; }
         * { box-sizing: border-box; }

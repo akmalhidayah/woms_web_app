@@ -4,6 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>Cetak Semua QR Peralatan Aktif</title>
+    @include('partials.favicon')
     <style>
         @page { size: A4 landscape; margin: 10mm; }
         * { box-sizing: border-box; }

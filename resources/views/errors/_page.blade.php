@@ -12,6 +12,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{{ $title }} - PMMS Workshop Overhaul</title>
+    @include('partials.favicon')
     <style>
         * { box-sizing: border-box; }
         body {

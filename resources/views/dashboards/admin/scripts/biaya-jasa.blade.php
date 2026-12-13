@@ -23,11 +23,13 @@
             const selectedAgreementId = @json($selectedOutlineAgreementId ?? null);
             const selectedDashboardYear = @json($selectedDashboardYear);
             const chartColors = {
-                general: '#2563eb',
-                maintenance: '#10b981',
-                non_maintenance: '#7c3aed',
-                capex: '#0891b2',
+                general: '#112949',
+                maintenance: '#106f72',
+                non_maintenance: '#326892',
+                capex: '#ad741b',
             };
+            const chartAxisColor = '#596b84';
+            const chartGridColor = 'rgba(100, 123, 153, 0.18)';
             const hasRealizationChart = [
                 startMonthSelect,
                 endMonthSelect,
@@ -157,12 +159,16 @@
                                 x: {
                                     grid: { display: false },
                                     ticks: {
+                                        color: chartAxisColor,
                                         display: selectedDashboardYear !== null,
                                     },
                                 },
                                 y: {
                                     beginAtZero: true,
+                                    grid: { color: chartGridColor },
+                                    border: { dash: [4, 4] },
                                     ticks: {
+                                        color: chartAxisColor,
                                         callback: value => compactRupiah(value),
                                     },
                                 },
@@ -173,7 +179,8 @@
                                     labels: {
                                         boxWidth: 10,
                                         boxHeight: 10,
-                                        font: { size: 9 },
+                                        color: chartAxisColor,
+                                        font: { size: 10, weight: '600' },
                                     },
                                 },
                                 tooltip: {
@@ -195,7 +202,7 @@
                     emptyState: topTenGeneralCostEmptyState,
                     pluginId: 'topTenGeneralCostSectionLabels',
                     datasetLabel: 'General',
-                    color: '#2563eb',
+                    color: '#112949',
                 });
                 renderTopTenCostChart({
                     rows: maintenanceRows,
@@ -204,7 +211,7 @@
                     emptyState: topTenMaintenanceCostEmptyState,
                     pluginId: 'topTenMaintenanceCostSectionLabels',
                     datasetLabel: 'Pemeliharaan',
-                    color: '#10b981',
+                    color: '#106f72',
                 });
             }
 
@@ -224,7 +231,9 @@
                     Number(stages.purchase_order || 0),
                     Number(stages.lpj_process || 0),
                 ];
-                const color = canvas.dataset.color || '#2563eb';
+                const colors = canvas === capexOutstandingCanvas
+                    ? [chartColors.capex, chartColors.maintenance, chartColors.general]
+                    : [chartColors.general, chartColors.non_maintenance, chartColors.maintenance];
 
                 const valueLabels = {
                     id: `${canvas.id}ValueLabels`,
@@ -233,8 +242,8 @@
                         const metadata = chart.getDatasetMeta(0);
 
                         ctx.save();
-                        ctx.fillStyle = '#334155';
-                        ctx.font = '600 9px sans-serif';
+                        ctx.fillStyle = chartColors.general;
+                        ctx.font = '700 10px sans-serif';
                         ctx.textAlign = 'center';
                         ctx.textBaseline = 'bottom';
 
@@ -253,7 +262,7 @@
                         labels,
                         datasets: [{
                             data: amounts,
-                            backgroundColor: color,
+                            backgroundColor: colors,
                             borderRadius: 7,
                             maxBarThickness: 52,
                         }],
@@ -267,8 +276,8 @@
                                 grid: { display: false },
                                 border: { display: false },
                                 ticks: {
-                                    color: '#475569',
-                                    font: { size: 8, weight: '600' },
+                                    color: chartAxisColor,
+                                    font: { size: 10, weight: '600' },
                                     maxRotation: 0,
                                     autoSkip: false,
                                 },
@@ -276,8 +285,9 @@
                             y: {
                                 beginAtZero: true,
                                 border: { display: false },
-                                grid: { color: 'rgba(148, 163, 184, 0.16)' },
+                                grid: { color: chartGridColor },
                                 ticks: {
+                                    color: chartAxisColor,
                                     maxTicksLimit: 5,
                                     callback: value => compactRupiah(value),
                                 },
@@ -455,7 +465,7 @@
                         datasets: [{
                             label: 'Prognosa Biaya',
                             data: amounts,
-                            backgroundColor: ['#f59e0b', '#d97706', '#b45309'],
+                            backgroundColor: ['#c28b32', '#ad741b', '#8d570e'],
                             borderRadius: 8,
                             maxBarThickness: 56,
                         }],

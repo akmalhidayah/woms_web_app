@@ -8,16 +8,6 @@
             overflow-y: visible !important;
         }
 
-        /* Banner header: putih di kiri, memudar ke foto pabrik di kanan agar teks dan filter tetap terbaca. */
-        .dashboard-header {
-            background-image:
-                linear-gradient(90deg, #ffffff 0%, #ffffff 14%, rgba(255, 255, 255, 0.55) 42%, rgba(255, 255, 255, 0.22) 100%),
-                url('{{ asset('assets/branding/illustrations/bg-login.jpg') }}');
-            background-position: center 38%;
-            background-repeat: no-repeat;
-            background-size: cover;
-        }
-
         .admin-compact {
             border: 0 !important;
             background: transparent !important;
@@ -28,25 +18,10 @@
     </style>
 
     @if ($activeDashboard === 'jasa')
-        @php
-            $headerRp = static function ($value): string {
-                $amount = is_numeric($value) ? (int) round((float) $value) : 0;
-
-                return 'Rp. '.number_format($amount, 0, ',', '.');
-            };
-            $headerPeriod = $periodeKontrak ?? ['start' => null, 'end' => null];
-            $contractPeriodLabel = collect([
-                $headerPeriod['start']
-                    ? strtoupper(\Carbon\Carbon::parse($headerPeriod['start'])->locale('id')->translatedFormat('M Y'))
-                    : null,
-                $headerPeriod['end']
-                    ? strtoupper(\Carbon\Carbon::parse($headerPeriod['end'])->locale('id')->translatedFormat('M Y'))
-                    : null,
-            ])->filter()->join(' - ');
-        @endphp
+        @include('dashboards.admin.sections.biaya-jasa-theme')
     @endif
 
-    <div class="space-y-3" data-admin-dashboard data-chart-src="{{ url('assets/vendor/chartjs/4.5.1/chart.umd.min.js') }}">
+    <div @class(['space-y-3', 'finance-dashboard' => $activeDashboard === 'jasa']) data-admin-dashboard data-chart-src="{{ url('assets/vendor/chartjs/4.5.1/chart.umd.min.js') }}">
         @if ($showActionSummaryBanner ?? false)
             <section
                 x-data="{ visible: true }"
@@ -87,87 +62,11 @@
             </section>
         @endif
 
-        <header class="dashboard-header grid gap-3 rounded-xl border border-slate-200 bg-white p-4 lg:sticky lg:top-[52px] lg:z-10 xl:grid-cols-[minmax(240px,1fr)_minmax(0,auto)] xl:items-stretch">
-            <div class="flex min-w-0 items-center gap-3">
-                <span class="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
-                    <i data-lucide="layout-dashboard" class="h-5 w-5"></i>
-                </span>
-                <form id="dashboardTypeForm" method="GET" action="{{ route('admin.dashboard') }}" class="relative inline-flex min-w-0 max-w-full items-center">
-                    <label for="dashboardTypeSelector" class="sr-only">Pilih dashboard</label>
-                    <select
-                        id="dashboardTypeSelector"
-                        name="dashboard"
-                        class="min-h-14 w-auto max-w-full appearance-none rounded-xl border border-transparent bg-transparent py-2 pl-3 pr-11 text-3xl font-extrabold tracking-[0.08em] text-slate-900 outline-none transition hover:border-slate-200 focus:border-blue-300 focus:ring-2 focus:ring-blue-100 sm:text-4xl"
-                        aria-label="Pilih dashboard"
-                    >
-                        <option value="jasa" @selected($activeDashboard === 'jasa')>DASHBOARD BIAYA JASA</option>
-                        <option value="bengkel" @selected($activeDashboard === 'bengkel')>DASHBOARD PEKERJAAN BENGKEL</option>
-                    </select>
-                    <i data-lucide="chevron-down" class="pointer-events-none absolute right-3 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-500"></i>
-                </form>
-            </div>
-
-            @if ($activeDashboard === 'jasa')
-                <div id="dashboardJasaHeaderControls" class="grid min-w-0 gap-x-3 gap-y-2 sm:grid-cols-2 xl:grid-cols-[minmax(220px,320px)_110px_minmax(210px,auto)] xl:items-center">
-                    <form id="dashboardGlobalFilter" method="GET" action="{{ route('admin.dashboard') }}" class="contents">
-                        <label class="min-w-0">
-                            <span class="block text-[8px] font-bold uppercase tracking-[0.14em] text-slate-500">Outline Agreement</span>
-                            <select id="dashboardOutlineAgreement" name="oa_id" class="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-[10px] font-semibold text-slate-700">
-                                @forelse ($dashboardOutlineAgreements ?? [] as $agreement)
-                                    <option value="{{ $agreement->id }}" @selected((int) $selectedOutlineAgreementId === (int) $agreement->id)>
-                                        {{ $agreement->nomor_oa }} — {{ $agreement->nama_kontrak }} — {{ \App\Models\OutlineAgreement::statusOptions()[$agreement->status] ?? ucfirst($agreement->status) }}
-                                    </option>
-                                @empty
-                                    <option value="">Belum ada Outline Agreement</option>
-                                @endforelse
-                            </select>
-                        </label>
-                        <label class="min-w-0">
-                            <span class="block text-[8px] font-bold uppercase tracking-[0.14em] text-slate-500">Tahun</span>
-                            <select id="dashboardYear" name="year" class="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-[10px] font-semibold text-slate-700">
-                                <option value="all" @selected($selectedDashboardYear === null)>Semua Tahun</option>
-                                @foreach ($dashboardAvailableYears ?? [] as $year)
-                                    <option value="{{ $year }}" @selected((int) $selectedDashboardYear === (int) $year)>{{ $year }}</option>
-                                @endforeach
-                            </select>
-                        </label>
-                        <noscript><button type="submit">Terapkan</button></noscript>
-                    </form>
-
-                    <aside class="contract-budget-summary min-w-0 border-t-2 border-blue-600 pt-3 sm:col-span-2 xl:col-span-1 xl:border-l-2 xl:border-t-0 xl:py-1 xl:pl-4 xl:text-right">
-                        <div class="text-[9px] font-bold uppercase tracking-[0.16em] text-blue-700">Pagu Kontrak</div>
-                        <div class="mt-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-500">
-                            {{ $contractPeriodLabel !== '' ? $contractPeriodLabel : '-' }}
-                        </div>
-                        <div class="mt-1 break-words text-lg font-extrabold leading-6 text-slate-950 sm:text-xl">
-                            {{ $headerRp($totalPaguKontrak) }}
-                        </div>
-                    </aside>
-                </div>
-            @else
-                <form id="dashboardWorkshopFilter" method="GET" action="{{ route('admin.dashboard') }}" class="grid min-w-0 gap-2 sm:grid-cols-2 xl:grid-cols-[130px_170px] xl:items-center">
-                    <input type="hidden" name="dashboard" value="bengkel">
-                    <label class="min-w-0">
-                        <span class="block text-[8px] font-bold uppercase tracking-[0.14em] text-slate-500">Tahun</span>
-                        <select id="dashboardWorkshopYear" name="workshop_year" class="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-2 py-2 text-[10px] font-semibold text-slate-700">
-                            @foreach ($workshopDashboard['available_years'] as $year)
-                                <option value="{{ $year }}" @selected($workshopDashboard['filters']['year'] === $year)>{{ $year }}</option>
-                            @endforeach
-                        </select>
-                    </label>
-                    <label class="min-w-0">
-                        <span class="block text-[8px] font-bold uppercase tracking-[0.14em] text-slate-500">Bulan</span>
-                        <select id="dashboardWorkshopMonth" name="workshop_month" class="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-2 py-2 text-[10px] font-semibold text-slate-700">
-                            <option value="all" @selected($workshopDashboard['filters']['month'] === null)>Semua Bulan</option>
-                            @foreach ([1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April', 5 => 'Mei', 6 => 'Juni', 7 => 'Juli', 8 => 'Agustus', 9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember'] as $month => $label)
-                                <option value="{{ $month }}" @selected($workshopDashboard['filters']['month'] === $month)>{{ $label }}</option>
-                            @endforeach
-                        </select>
-                    </label>
-                    <noscript><button type="submit">Terapkan</button></noscript>
-                </form>
-            @endif
-        </header>
+        @if ($activeDashboard === 'jasa')
+            @include('dashboards.admin.sections.biaya-jasa-hero')
+        @else
+            @include('dashboards.admin.sections.hero')
+        @endif
 
         <div data-dashboard-chart-status class="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700">
             <span data-dashboard-chart-message role="status">Memuat grafik…</span>

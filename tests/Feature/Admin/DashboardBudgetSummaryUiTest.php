@@ -17,9 +17,13 @@ class DashboardBudgetSummaryUiTest extends TestCase
         $response = $this->actingAs($admin)->get(route('admin.dashboard'));
 
         $response->assertOk();
-        $response->assertSee('body:has(.dashboard-header)', false);
-        $response->assertSee('dashboard-header grid gap-3 rounded-xl border border-slate-200 bg-white p-4 lg:sticky lg:top-[52px] lg:z-10', false);
+        $response->assertSee('<header class="dashboard-header finance-hero">', false);
+        $response->assertSee('id="dashboardTypeSelector"', false);
+        $response->assertSee('id="dashboardOutlineAgreement"', false);
+        $response->assertSee('id="dashboardYear"', false);
         $response->assertSeeTextInOrder([
+            'Monitoring Pagu, Prognosa & Realisasi Kontrak',
+            'Pagu Kontrak',
             'GENERAL BIAYA JASA',
             'Total Prognosa Biaya',
             'Realisasi Biaya',

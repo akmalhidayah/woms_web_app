@@ -33,6 +33,7 @@ use App\Http\Controllers\Admin\UserImpersonationController;
 use App\Http\Controllers\Admin\UserPanelController;
 use App\Http\Controllers\Admin\WorkshopHandoverController;
 use App\Http\Controllers\Admin\WorkshopQualityControlController;
+use App\Http\Controllers\Approval\BastDiropsDocumentUploadController;
 use App\Http\Controllers\Approval\BastSignatureController;
 use App\Http\Controllers\Approval\HppSignatureController;
 use App\Http\Controllers\Approval\InitialWorkSignatureController;
@@ -388,6 +389,10 @@ Route::middleware(['auth'])->group(function () {
         ->middleware(['role:admin', 'admin_menu:lhpp_bast'])
         ->whereNumber('lhppId')
         ->name('admin.lhpp.dirops-document.show');
+    Route::post('admin/lhpp/{lhppId}/dirops-signed-document', BastDiropsDocumentUploadController::class)
+        ->middleware(['role:admin', 'admin_menu:lhpp_bast'])
+        ->whereNumber('lhppId')
+        ->name('admin.lhpp.dirops-document.upload');
     Route::post('admin/lhpp/{lhppId}/resend-active-approval', [AdminLhppController::class, 'resendActiveApproval'])
         ->middleware(['role:admin', 'admin_menu:lhpp_bast'])
         ->whereNumber('lhppId')
@@ -814,7 +819,7 @@ Route::middleware(['auth'])->group(function () {
         ->middleware('pkm_panel')
         ->whereNumber('lhppId')
         ->name('pkm.lhpp.dirops-document.show');
-    Route::post('pkm/lhpp/{lhppId}/dirops-signed-document', [LhppController::class, 'uploadDiropsSignedDocument'])
+    Route::post('pkm/lhpp/{lhppId}/dirops-signed-document', BastDiropsDocumentUploadController::class)
         ->middleware('pkm_panel')
         ->whereNumber('lhppId')
         ->name('pkm.lhpp.dirops-document.upload');

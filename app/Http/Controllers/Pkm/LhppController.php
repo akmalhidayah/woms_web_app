@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Pkm;
 
 use App\Http\Controllers\Controller;
-use App\Http\Requests\Pkm\Lhpp\UploadBastDiropsSignedDocumentRequest;
 use App\Http\Requests\Pkm\StoreLhppBastRequest;
 use App\Models\FabricationConstructionContract;
 use App\Models\Garansi;
@@ -1034,89 +1033,6 @@ class LhppController extends Controller
         );
     }
 
-    public function uploadDiropsSignedDocument(UploadBastDiropsSignedDocumentRequest $request, int $lhppId): RedirectResponse
-    {
-        $lhpp = LhppBast::query()->findOrFail($lhppId);
-        $lhpp->loadMissing(['garansi', 'parentLhppBast.garansi']);
-        $signature = $this->resolvePendingDiropsSignature($lhpp);
-        $garansiMonths = $lhpp->termin_type === 'termin_2'
-            ? $lhpp->parentLhppBast?->garansi?->garansi_months
-            : $lhpp->garansi?->garansi_months;
-        $bastLabel = BastDisplayLabel::bastLabel($lhpp->termin_type, $garansiMonths, false);
-
-        if (! $signature) {
-            throw ValidationException::withMessages([
-                'signed_document' => 'Upload dokumen hanya tersedia saat tahap DIROPS BAST sedang aktif.',
-            ]);
-        }
-
-        $file = $request->file('signed_document');
-        $storedPath = $file->storeAs(
-            'bast/dirops-signed/'.$lhpp->nomor_order.'/'.$lhpp->termin_type,
-            'dirops-signed-'.now()->format('YmdHis').'-'.Str::uuid().'.'.$file->getClientOriginalExtension(),
-            'public',
-        );
-
-        try {
-            $processed = DB::transaction(function () use ($request, $signature, $file, $storedPath): bool {
-                $lockedSignature = LhppBastSignature::query()
-                    ->whereKey($signature->getKey())
-                    ->lockForUpdate()
-                    ->firstOrFail();
-
-                if ($lockedSignature->isSigned()) {
-                    return false;
-                }
-
-                abort_unless(
-                    $lockedSignature->isPending() && $lockedSignature->role_key === 'dirops',
-                    Response::HTTP_CONFLICT,
-                    'Tahap DIROPS BAST tidak lagi aktif.'
-                );
-
-                $lockedSignature->update([
-                    'status' => LhppBastSignature::STATUS_SIGNED,
-                    'opened_at' => $lockedSignature->opened_at ?: now(),
-                    'signed_at' => now(),
-                    'signed_document_path' => $storedPath,
-                    'signed_document_original_name' => $file->getClientOriginalName(),
-                    'signed_document_mime_type' => $file->getClientMimeType(),
-                    'signed_document_uploaded_at' => now(),
-                    'signed_ip' => $request->ip(),
-                    'signed_user_agent' => substr((string) $request->userAgent(), 0, 2000),
-                ]);
-
-                $this->signatureBuilder->activateNextSignature($lockedSignature);
-
-                return true;
-            });
-        } catch (Throwable $exception) {
-            Storage::disk('public')->delete($storedPath);
-
-            throw $exception;
-        }
-
-        if (! $processed) {
-            Storage::disk('public')->delete($storedPath);
-
-            return redirect()
-                ->route('pkm.lhpp.index')
-                ->with('status', sprintf(
-                    'Dokumen final DIROPS %s untuk order %s sudah pernah diunggah.',
-                    $bastLabel,
-                    $lhpp->nomor_order,
-                ));
-        }
-
-        return redirect()
-            ->route('pkm.lhpp.index')
-            ->with('status', sprintf(
-                'Dokumen final DIROPS %s untuk order %s berhasil diunggah.',
-                $bastLabel,
-                $lhpp->nomor_order,
-            ));
-    }
-
     public function regenerateActiveApprovalToken(int $lhppId): RedirectResponse
     {
         $lhpp = LhppBast::query()->findOrFail($lhppId);
@@ -1279,15 +1195,6 @@ class LhppController extends Controller
             'Pragma' => 'no-cache',
             'Expires' => '0',
         ];
-    }
-
-    private function resolvePendingDiropsSignature(LhppBast $lhpp): ?LhppBastSignature
-    {
-        $lhpp->loadMissing('signatures');
-
-        return $lhpp->signatures->first(function (LhppBastSignature $signature): bool {
-            return $signature->role_key === 'dirops' && $signature->isPending();
-        });
     }
 
     private function resolveCurrentPendingSignature(LhppBast $lhpp): ?LhppBastSignature

@@ -145,7 +145,7 @@
                                     $rejectionNote = $approvalStatus === \App\Models\LhppBast::APPROVAL_REJECTED
                                         ? $row->signatures->first(fn (\App\Models\LhppBastSignature $signature): bool => $signature->isSkipped() && filled($signature->approval_note))?->approval_note
                                         : null;
-                                    $isDiropsPending = $activeSignature?->role_key === 'dirops' && ! $isExpired;
+                                    $isDiropsPending = $activeSignature?->role_key === 'dirops';
                                     $qualityControlStatus = $row->quality_control_status ?: 'pending';
                                     $diropsSignedDocumentSignature = $row->signatures->first(
                                         fn (\App\Models\LhppBastSignature $signature): bool => $signature->role_key === 'dirops' && $signature->hasUploadedSignedDocument()
@@ -158,7 +158,7 @@
                                     $terminTwoActiveApprovalLink = $terminTwoActiveSignature?->approvalUrl();
                                     $terminTwoActiveApprovalWhatsappUrl = $terminTwoActiveApprovalLink ? \App\Support\ApprovalWhatsappLink::forBast($terminTwoActiveSignature) : null;
                                     $terminTwoIsExpired = $terminTwoActiveSignature?->tokenExpired() ?? false;
-                                    $terminTwoIsDiropsPending = $terminTwoActiveSignature?->role_key === 'dirops' && ! $terminTwoIsExpired;
+                                    $terminTwoIsDiropsPending = $terminTwoActiveSignature?->role_key === 'dirops';
                                     $terminTwoApprovalStatus = $terminTwo?->approval_status ?? \App\Models\LhppBast::APPROVAL_IN_REVIEW;
                                     $terminTwoRejectionNote = $terminTwoApprovalStatus === \App\Models\LhppBast::APPROVAL_REJECTED
                                         ? $terminTwo?->signatures?->first(fn (\App\Models\LhppBastSignature $signature): bool => $signature->isSkipped() && filled($signature->approval_note))?->approval_note
@@ -364,22 +364,16 @@
                                                     </span>
                                                 </div>
                                             </div>
+                                            @if ($terminTwoIsDiropsPending)
+                                                <x-bast.dirops-upload :lhpp-id="$terminTwo->id" upload-route="pkm.lhpp.dirops-document.upload" label="Upload Final DIROPS T2" />
+                                            @endif
                                             @if ($terminTwoApprovalStatus === \App\Models\LhppBast::APPROVAL_REJECTED)
                                                 <div class="mt-1 break-words text-[9px] text-rose-800"><span class="font-semibold">Alasan penolakan:</span> {{ $terminTwoRejectionNote ?: '-' }}</div>
                                             @endif
                                         @endif
 
                                         @if ($isDiropsPending)
-                                            <form action="{{ route('pkm.lhpp.dirops-document.upload', ['lhppId' => $row->id]) }}" method="POST" enctype="multipart/form-data" class="mt-2 w-[190px] space-y-1 rounded-lg border border-orange-200 bg-orange-50 p-2">
-                                                @csrf
-                                                <input type="file" name="signed_document" accept=".pdf,application/pdf" class="w-full text-[9px] text-orange-700">
-                                                <p class="mt-1 text-[8px] text-slate-500">Format PDF, maksimal 10 MB.</p>
-                                                @error('signed_document') <p class="mt-1 text-[8px] font-semibold text-rose-600">{{ $message }}</p> @enderror
-                                                <button type="submit" class="inline-flex w-full items-center justify-center gap-1 rounded-md bg-orange-600 px-2 py-1 text-[9px] font-semibold text-white transition hover:bg-orange-700">
-                                                    <i data-lucide="upload" class="h-3 w-3"></i>
-                                                    Upload Final DIROPS
-                                                </button>
-                                            </form>
+                                            <x-bast.dirops-upload :lhpp-id="$row->id" upload-route="pkm.lhpp.dirops-document.upload" />
                                         @endif
 
                                         @if ($diropsSignedDocumentUrl)
@@ -487,19 +481,6 @@
                                                         </form>
                                                     @endif
 
-                                                    @if ($terminTwoIsDiropsPending)
-                                                        <form action="{{ route('pkm.lhpp.dirops-document.upload', ['lhppId' => $terminTwo->id]) }}" method="POST" enctype="multipart/form-data" class="mt-2 space-y-1 rounded-lg border border-orange-200 bg-orange-50 p-2">
-                                                            @csrf
-                                                            <input type="file" name="signed_document" accept=".pdf,application/pdf" class="w-full text-[9px] text-orange-700">
-                                                            <p class="mt-1 text-[8px] text-slate-500">Format PDF, maksimal 10 MB.</p>
-                                                            @error('signed_document') <p class="mt-1 text-[8px] font-semibold text-rose-600">{{ $message }}</p> @enderror
-                                                            <button type="submit" class="inline-flex w-full items-center justify-center gap-1 rounded-md bg-orange-600 px-2 py-1 text-[9px] font-semibold text-white transition hover:bg-orange-700">
-                                                                <i data-lucide="upload" class="h-3 w-3"></i>
-                                                                Upload DIROPS T2
-                                                            </button>
-                                                        </form>
-                                                    @endif
-
                                                     @if ($terminTwoDiropsSignedDocumentUrl)
                                                         <a href="{{ $terminTwoDiropsSignedDocumentUrl }}" target="_blank" rel="noopener" class="mt-1 inline-flex w-full items-center justify-center gap-1 rounded-md bg-emerald-100 px-2 py-1 text-[10px] font-semibold text-emerald-800 ring-1 ring-emerald-200 hover:bg-emerald-200">
                                                             <i data-lucide="file-check-2" class="h-3 w-3"></i> Final DIROPS T2
@@ -601,6 +582,7 @@
 
         <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
         <x-approval.resend-all-confirmation />
+        @include('partials.bast.dirops-upload-script')
 
         <script>
             document.addEventListener('DOMContentLoaded', () => {

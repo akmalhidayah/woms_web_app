@@ -17,11 +17,12 @@
         }
     </style>
 
-    @if ($activeDashboard === 'jasa')
-        @include('dashboards.admin.sections.biaya-jasa-theme')
+    @include('dashboards.admin.sections.theme')
+    @if ($activeDashboard === 'bengkel')
+        @include('dashboards.admin.workshop.theme')
     @endif
 
-    <div @class(['space-y-3', 'finance-dashboard' => $activeDashboard === 'jasa']) data-admin-dashboard data-chart-src="{{ url('assets/vendor/chartjs/4.5.1/chart.umd.min.js') }}">
+    <div class="dashboard-theme space-y-3" data-admin-dashboard data-chart-src="{{ url('assets/vendor/chartjs/4.5.1/chart.umd.min.js') }}">
         @if ($showActionSummaryBanner ?? false)
             <section
                 x-data="{ visible: true }"
@@ -62,11 +63,7 @@
             </section>
         @endif
 
-        @if ($activeDashboard === 'jasa')
-            @include('dashboards.admin.sections.biaya-jasa-hero')
-        @else
-            @include('dashboards.admin.sections.hero')
-        @endif
+        @include('dashboards.admin.sections.hero')
 
         <div data-dashboard-chart-status class="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700">
             <span data-dashboard-chart-message role="status">Memuat grafik…</span>

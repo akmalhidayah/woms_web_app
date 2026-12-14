@@ -6,6 +6,15 @@
         const reguCanvases = dashboard.querySelectorAll('[data-workshop-regu-chart]');
         const trendCanvas = getElement('workshopCompletionTrendChart');
         const workValueCanvas = getElement('workshopWorkValueChart');
+        const dashboardStyles = getComputedStyle(dashboard);
+        const reguColors = ['navy', 'gold', 'teal'].map(tone =>
+            dashboardStyles.getPropertyValue(`--dashboard-${tone}`).trim()
+        );
+        const [navy, gold, teal] = reguColors;
+        const muted = dashboardStyles.getPropertyValue('--dashboard-muted').trim();
+        const gridColor = dashboardStyles.getPropertyValue('--dashboard-border').trim();
+        const formatOrderCount = value => Number(value || 0).toLocaleString('id-ID');
+
 
         const formatRupiah = (value) => `Rp ${Number(value || 0).toLocaleString('id-ID', { maximumFractionDigits: 0 })}`;
         const compactRupiah = (value) => {
@@ -27,26 +36,27 @@
                 ctx.save();
                 ctx.textAlign = 'center';
                 ctx.textBaseline = 'middle';
-                ctx.fillStyle = '#64748b';
-                ctx.font = '700 9px sans-serif';
-                ctx.fillText('PENYELESAIAN', center.x, center.y - 10);
-                ctx.fillStyle = '#0f172a';
-                ctx.font = '800 22px sans-serif';
-                ctx.fillText(`${Number(summary.completion_percentage || 0).toLocaleString('id-ID')}%`, center.x, center.y + 12);
+                ctx.fillStyle = muted;
+                ctx.font = '700 11px sans-serif';
+                ctx.fillText('PENYELESAIAN', center.x, center.y - 15);
+                ctx.fillStyle = navy;
+                ctx.font = '800 30px sans-serif';
+                ctx.fillText(`${Number(summary.completion_percentage || 0).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`, center.x, center.y + 12);
                 ctx.restore();
             },
         };
 
         if (completionCanvas) {
+            const completionLabels = ['Selesai', 'Belum Selesai'];
+            const completionValues = [Number(summary.completed || 0), Number(summary.incomplete || 0)];
             new Chart(completionCanvas, {
                 type: 'doughnut',
                 data: {
-                    labels: ['Selesai', 'Belum Selesai'],
+                    labels: completionLabels.map((label, index) => `${label} (${formatOrderCount(completionValues[index])})`),
                     datasets: [{
-                        data: [Number(summary.completed || 0), Number(summary.incomplete || 0)],
-                        backgroundColor: ['#10b981', '#e2e8f0'],
-                        borderColor: '#ffffff',
-                        borderWidth: 3,
+                        data: completionValues,
+                        backgroundColor: [teal, '#d5e5e0'],
+                        borderWidth: 0,
                         hoverOffset: 3,
                     }],
                 },
@@ -62,12 +72,13 @@
                                 boxHeight: 10,
                                 usePointStyle: true,
                                 padding: 18,
-                                font: { size: 10, weight: '600' },
+                                color: navy,
+                                font: { size: 11, weight: '600' },
                             },
                         },
                         tooltip: {
                             callbacks: {
-                                label: context => `${context.label}: ${Number(context.raw || 0).toLocaleString('id-ID')} order`,
+                                label: context => `${completionLabels[context.dataIndex]}: ${formatOrderCount(context.raw)} order`,
                             },
                         },
                     },
@@ -78,7 +89,6 @@
 
         reguCanvases.forEach((canvas, index) => {
             const regu = reguSummary[index] || {};
-            const chartTextColor = '#475569';
             const values = [
                 Number(regu.in_progress || 0),
                 Number(regu.completed || 0),
@@ -91,12 +101,12 @@
                     const bars = chart.getDatasetMeta(0)?.data || [];
 
                     ctx.save();
-                    ctx.fillStyle = chartTextColor;
+                    ctx.fillStyle = navy;
                     ctx.font = '700 10px sans-serif';
                     ctx.textAlign = 'center';
                     ctx.textBaseline = 'bottom';
                     bars.forEach((bar, barIndex) => {
-                        ctx.fillText(values[barIndex].toLocaleString('id-ID'), bar.x, Math.max(bar.y - 4, chartArea.top + 10));
+                        ctx.fillText(formatOrderCount(values[barIndex]), bar.x, Math.max(bar.y - 4, chartArea.top + 10));
                     });
                     ctx.restore();
                 },
@@ -108,8 +118,9 @@
                     labels: [['ORDER', 'PROSES'], ['ORDER', 'SELESAI'], ['TOTAL', 'ORDER']],
                     datasets: [{
                         data: values,
-                        backgroundColor: ['#22c55e', '#facc15', '#2563eb'],
-                        borderRadius: 3,
+                        backgroundColor: [teal, gold, navy],
+                        maxBarThickness: 36,
+                        borderRadius: 5,
                         barPercentage: 0.72,
                         categoryPercentage: 0.8,
                     }],
@@ -120,11 +131,11 @@
                     layout: { padding: { top: 12 } },
                     scales: {
                         x: {
-                            border: { display: false },
+                            border: { color: gridColor },
                             grid: { display: false },
                             ticks: {
-                                color: chartTextColor,
-                                font: { size: 7, weight: '700' },
+                                color: muted,
+                                font: { size: 9, weight: '700' },
                                 maxRotation: 0,
                                 minRotation: 0,
                             },
@@ -139,7 +150,7 @@
                         legend: { display: false },
                         tooltip: {
                             callbacks: {
-                                label: context => `${Number(context.raw || 0).toLocaleString('id-ID')} order`,
+                                label: context => `${formatOrderCount(context.raw)} order`,
                             },
                         },
                     },
@@ -149,13 +160,12 @@
         });
 
         if (trendCanvas) {
-            const trendColors = ['#2563eb', '#f59e0b', '#4f46e5'];
             const reguTrendDatasets = reguSummary.map((regu, index) => ({
                 label: regu.name,
                 data: trend.map(item => Number(item.regu?.[regu.name]?.completion_percentage || 0)),
-                borderColor: trendColors[index] || trendColors[0],
-                backgroundColor: trendColors[index] || trendColors[0],
-                pointBackgroundColor: trendColors[index] || trendColors[0],
+                borderColor: reguColors[index] || navy,
+                backgroundColor: reguColors[index] || navy,
+                pointBackgroundColor: reguColors[index] || navy,
                 pointBorderColor: '#ffffff',
                 pointBorderWidth: 2,
                 pointRadius: 3,
@@ -173,7 +183,8 @@
                         {
                             label: `Target ${Number(summary.completion_target || 0)}%`,
                             data: trend.map(() => Number(summary.completion_target || 0)),
-                            borderColor: '#ef4444',
+                            borderColor: '#c43a3f',
+                            pointStyle: 'line',
                             borderDash: [7, 5],
                             borderWidth: 2,
                             pointRadius: 0,
@@ -190,19 +201,19 @@
                         x: {
                             grid: { display: false },
                             border: { display: false },
-                            ticks: { color: '#64748b', font: { size: 10, weight: '600' } },
+                            ticks: { color: muted, font: { size: 10, weight: '600' } },
                         },
                         y: {
                             beginAtZero: true,
                             max: 100,
                             border: { display: false },
-                            grid: { display: false },
-                            ticks: { callback: value => `${value}%` },
+                            grid: { color: gridColor },
+                            ticks: { color: muted, callback: value => `${value}%` },
                         },
                     },
                     plugins: {
                         legend: {
-                            labels: { boxWidth: 10, boxHeight: 10, usePointStyle: true, font: { size: 10 } },
+                            labels: { boxWidth: 10, boxHeight: 10, usePointStyle: true, color: muted, font: { size: 10, weight: '600' } },
                         },
                         tooltip: {
                             callbacks: {
@@ -232,7 +243,6 @@
         }
 
         if (workValueCanvas) {
-            const valueColors = ['#2563eb', '#f59e0b', '#4f46e5'];
             new Chart(workValueCanvas, {
                 type: 'line',
                 data: {
@@ -240,8 +250,8 @@
                     datasets: reguSummary.map((regu, index) => ({
                         label: regu.name,
                         data: monthlyWorkValues.map(item => Number(item.regu?.[regu.name] || 0)),
-                        borderColor: valueColors[index] || valueColors[0],
-                        backgroundColor: valueColors[index] || valueColors[0],
+                        borderColor: reguColors[index] || navy,
+                        backgroundColor: reguColors[index] || navy,
                         pointBorderColor: '#ffffff',
                         pointBorderWidth: 2,
                         pointRadius: 3,
@@ -259,19 +269,19 @@
                         x: {
                             grid: { display: false },
                             border: { display: false },
-                            ticks: { color: '#64748b', font: { size: 10, weight: '600' } },
+                            ticks: { color: muted, font: { size: 10, weight: '600' } },
                         },
                         y: {
                             beginAtZero: true,
                             border: { display: false },
-                            grid: { color: 'rgba(148, 163, 184, 0.18)' },
-                            ticks: { callback: value => compactRupiah(value) },
+                            grid: { color: gridColor },
+                            ticks: { color: muted, callback: value => compactRupiah(value) },
                         },
                     },
                     plugins: {
                         legend: {
                             position: 'top',
-                            labels: { boxWidth: 10, boxHeight: 10, usePointStyle: true, font: { size: 10 } },
+                            labels: { boxWidth: 10, boxHeight: 10, usePointStyle: true, color: muted, font: { size: 10, weight: '600' } },
                         },
                         tooltip: {
                             callbacks: {

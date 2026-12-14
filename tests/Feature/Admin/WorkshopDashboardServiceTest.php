@@ -457,7 +457,7 @@ class WorkshopDashboardServiceTest extends TestCase
             ->assertViewMissing('financialSummary')
             ->assertSee('DASHBOARD PEKERJAAN BENGKEL')
             ->assertSee('Order Dijasakan')
-            ->assertSee('Nilai Pekerjaan Per Regu')
+            ->assertSee('Nilai Penggunaan Material')
             ->assertDontSee('GENERAL BIAYA JASA');
     }
 

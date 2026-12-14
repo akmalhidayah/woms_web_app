@@ -17,7 +17,7 @@ class DashboardBudgetSummaryUiTest extends TestCase
         $response = $this->actingAs($admin)->get(route('admin.dashboard'));
 
         $response->assertOk();
-        $response->assertSee('<header class="dashboard-header finance-hero">', false);
+        $response->assertSee('<header class="dashboard-header dashboard-hero dashboard-hero-finance">', false);
         $response->assertSee('id="dashboardTypeSelector"', false);
         $response->assertSee('id="dashboardOutlineAgreement"', false);
         $response->assertSee('id="dashboardYear"', false);

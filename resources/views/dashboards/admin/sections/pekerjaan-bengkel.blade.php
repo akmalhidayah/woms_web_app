@@ -1,4 +1,4 @@
-<div id="dashboardBengkelContent" class="min-w-0 space-y-3">
+<div id="dashboardBengkelContent" class="dashboard-content">
     @include('dashboards.admin.workshop.kpi')
     @include('dashboards.admin.workshop.charts')
 </div>

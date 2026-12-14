@@ -356,6 +356,14 @@
                                             @endif
                                         </div>
                                     </div>
+
+                                    @if ($isDiropsPending)
+                                        <x-bast.dirops-upload :lhpp-id="$lhpp->id" upload-route="admin.lhpp.dirops-document.upload" :label="$isWithoutWarranty ? 'Upload Final DIROPS' : 'Upload Final DIROPS T1'" collapsed />
+                                    @endif
+
+                                    @if ($terminTwoIsDiropsPending)
+                                        <x-bast.dirops-upload :lhpp-id="$terminTwo->id" upload-route="admin.lhpp.dirops-document.upload" label="Upload Final DIROPS T2" collapsed />
+                                    @endif
                                 </td>
 
                                 <td class="px-4 py-3 align-top">
@@ -382,22 +390,10 @@
                                             <span class="text-center text-[10px] font-medium text-slate-400">Termin 2 belum dibuat</span>
                                         @endif
 
-                                        @if ($isDiropsPending)
-                                            <span class="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-orange-200 bg-orange-50 text-orange-700" title="Menunggu dokumen final PKM">
-                                                <i data-lucide="upload" class="h-3 w-3"></i>
-                                            </span>
-                                        @endif
-
                                         @if ($diropsSignedDocumentUrl)
                                             <a href="{{ $diropsSignedDocumentUrl }}" target="_blank" rel="noopener" class="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700 shadow-sm transition hover:bg-emerald-100" title="{{ $isWithoutWarranty ? 'Final DIROPS' : 'Final DIROPS T1' }}">
                                                 <i data-lucide="file-check-2" class="h-3 w-3"></i>
                                             </a>
-                                        @endif
-
-                                        @if ($terminTwoIsDiropsPending)
-                                            <span class="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-orange-200 bg-orange-50 text-orange-700" title="Menunggu dokumen final PKM T2">
-                                                <i data-lucide="upload" class="h-3 w-3"></i>
-                                            </span>
                                         @endif
 
                                         @if ($terminTwoDiropsSignedDocumentUrl)
@@ -645,6 +641,7 @@
     </div>
 
     <x-approval.resend-all-confirmation />
+    @include('partials.bast.dirops-upload-script')
 
     <script>
         document.addEventListener('DOMContentLoaded', () => {

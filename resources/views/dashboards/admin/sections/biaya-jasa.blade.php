@@ -73,22 +73,22 @@
     $maintenanceStatusTotal = $maintenanceLpjStatusAmount + $maintenanceInvoiceStatusAmount;
 @endphp
 
-<div id="dashboardJasaContent" class="finance-content">
-    <section class="general-cost-section finance-panel">
-        <h2 class="finance-heading finance-heading-mark">
+<div id="dashboardJasaContent" class="dashboard-content">
+    <section class="general-cost-section dashboard-panel">
+        <h2 class="dashboard-heading dashboard-heading-mark">
             <i data-lucide="wallet-cards" class="h-4 w-4" aria-hidden="true"></i>
             GENERAL BIAYA JASA
         </h2>
 
-        <div class="finance-kpis">
+        <div class="dashboard-kpis">
             @foreach ($financeKpis as $kpi)
-                <article class="finance-kpi finance-tile-{{ $kpi['tone'] }}">
-                    <div class="finance-tile-header">
+                <article class="dashboard-kpi dashboard-tile-{{ $kpi['tone'] }}">
+                    <div class="dashboard-tile-header">
                         <h3>{{ $kpi['label'] }}</h3>
-                        <span class="finance-percent">{{ $kpi['percentage'] }}% dari pagu</span>
+                        <span class="dashboard-percent">{{ $kpi['percentage'] }}% dari pagu</span>
                     </div>
-                    <div class="finance-kpi-amount">{{ $rp($kpi['amount']) }}</div>
-                    <div class="finance-kpi-track" aria-hidden="true">
+                    <div class="dashboard-kpi-amount">{{ $rp($kpi['amount']) }}</div>
+                    <div class="dashboard-kpi-track" aria-hidden="true">
                         <span style="width: {{ max(0, min(100, $kpi['hundredths'] / 100)) }}%"></span>
                     </div>
                 </article>
@@ -96,36 +96,36 @@
         </div>
     </section>
 
-    <div class="main-cost-grid finance-columns">
-        <div class="finance-column">
-            <article class="maintenance-panel finance-panel finance-panel-mint">
-                <h2 class="finance-heading">
-                    <span class="finance-panel-icon" aria-hidden="true"><i data-lucide="wrench" class="h-5 w-5"></i></span>
+    <div class="main-cost-grid dashboard-columns">
+        <div class="dashboard-column">
+            <article class="maintenance-panel dashboard-panel dashboard-panel-mint">
+                <h2 class="dashboard-heading">
+                    <span class="dashboard-panel-icon" aria-hidden="true"><i data-lucide="wrench" class="h-5 w-5"></i></span>
                     PROGNOSA DAN REALISASI BIAYA JASA OPEX PEMELIHARAAN
                 </h2>
 
-                <div class="finance-maintenance">
-                    <section class="finance-target">
-                        <div class="finance-label">Target Tahunan {{ $maintenanceTargetYear }}</div>
-                        <div class="finance-target-amount">{{ $rp($maintenanceAnnualTarget) }}</div>
+                <div class="dashboard-maintenance">
+                    <section class="dashboard-target">
+                        <div class="dashboard-label">Target Tahunan {{ $maintenanceTargetYear }}</div>
+                        <div class="dashboard-target-amount">{{ $rp($maintenanceAnnualTarget) }}</div>
 
-                        <div class="finance-gauge" style="--finance-usage: {{ $maintenanceTargetUsageProgressWidth }}%;">
-                            <div class="finance-gauge-center">
-                                <div class="finance-label">Pemakaian</div>
-                                <div @class(['finance-usage-amount', 'finance-negative' => $maintenanceTargetUsagePercentageHundredths > 10000])>
+                        <div class="dashboard-gauge" style="--dashboard-usage: {{ $maintenanceTargetUsageProgressWidth }}%;">
+                            <div class="dashboard-gauge-center">
+                                <div class="dashboard-label">Pemakaian</div>
+                                <div @class(['dashboard-usage-amount', 'dashboard-negative' => $maintenanceTargetUsagePercentageHundredths > 10000])>
                                     {{ $maintenanceTargetUsagePercentageLabel }}%
                                 </div>
                             </div>
                         </div>
 
-                        <div class="finance-label">Sisa Target</div>
-                        <div @class(['finance-target-amount', 'finance-negative' => $maintenanceRemainingTarget < 0])>
+                        <div class="dashboard-label">Sisa Target</div>
+                        <div @class(['dashboard-target-amount', 'dashboard-negative' => $maintenanceRemainingTarget < 0])>
                             {{ $rp($maintenanceRemainingTarget) }}
                         </div>
                     </section>
 
-                    <section class="finance-maintenance-summary">
-                        <h3 class="finance-label">Ringkasan Biaya</h3>
+                    <section class="dashboard-maintenance-summary">
+                        <h3 class="dashboard-label">Ringkasan Biaya</h3>
                         <dl>
                             <div>
                                 <dt>Outstanding Biaya</dt>
@@ -143,33 +143,33 @@
                     </section>
                 </div>
 
-                <section class="finance-monitoring">
+                <section class="dashboard-monitoring">
                     <h3>Monitoring Realisasi Anggaran Pemeliharaan</h3>
-                    <div class="finance-status-tiles">
+                    <div class="dashboard-status-tiles">
                         @foreach ($maintenanceStatuses as $status)
-                            <div class="finance-status-tile finance-tile-{{ $status['tone'] }}">
-                                <div class="finance-tile-header">
+                            <div class="dashboard-status-tile dashboard-tile-{{ $status['tone'] }}">
+                                <div class="dashboard-tile-header">
                                     <h4>{{ $status['label'] }}</h4>
                                     @if ($maintenanceStatusTotal > 0)
-                                        <span class="finance-percent">{{ number_format(100 * $status['amount'] / $maintenanceStatusTotal, 2, ',', '.') }}%</span>
+                                        <span class="dashboard-percent">{{ number_format(100 * $status['amount'] / $maintenanceStatusTotal, 2, ',', '.') }}%</span>
                                     @endif
                                 </div>
-                                <div class="finance-status-amount">{{ $rp($status['amount']) }}</div>
+                                <div class="dashboard-status-amount">{{ $rp($status['amount']) }}</div>
                             </div>
                         @endforeach
                     </div>
                 </section>
             </article>
 
-            <article class="monthly-realization-panel finance-panel finance-panel-navy">
-                <div class="finance-monthly-header">
-                    <h2 class="finance-heading finance-heading-mark">Realisasi Per Bulan</h2>
-                    <div id="monthlyRealizationTotal" class="finance-monthly-total">{{ $rp(collect($realizationChartData ?? [])->sum('general')) }}</div>
+            <article class="monthly-realization-panel dashboard-panel">
+                <div class="dashboard-monthly-header">
+                    <h2 class="dashboard-heading dashboard-heading-mark">Realisasi Per Bulan</h2>
+                    <div id="monthlyRealizationTotal" class="dashboard-monthly-total">{{ $rp(collect($realizationChartData ?? [])->sum('general')) }}</div>
                 </div>
 
-                <div class="finance-month-filters">
+                <div class="dashboard-month-filters">
                     @foreach (['monthlyStartMonth' => 'Dari Bulan', 'monthlyEndMonth' => 'Sampai Bulan'] as $monthSelectId => $monthLabel)
-                        <label class="finance-filter">
+                        <label class="dashboard-filter">
                             <span>{{ $monthLabel }}</span>
                             <select id="{{ $monthSelectId }}">
                                 @foreach (['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'] as $monthName)
@@ -178,11 +178,11 @@
                             </select>
                         </label>
                     @endforeach
-                    <button id="applyMonthlyRealizationFilter" type="button" disabled class="finance-apply">Terapkan</button>
+                    <button id="applyMonthlyRealizationFilter" type="button" disabled class="dashboard-apply">Terapkan</button>
                 </div>
                 <p id="monthlyRealizationFilterStatus" role="status" class="mt-2 text-xs text-slate-700 empty:hidden"></p>
 
-                <div id="monthlyRealizationChartContainer" class="finance-chart finance-chart-monthly">
+                <div id="monthlyRealizationChartContainer" class="dashboard-chart dashboard-chart-monthly">
                     <canvas id="monthlyRealizationChart" role="img" aria-label="Grafik garis Realisasi Per Bulan"></canvas>
                 </div>
                 <div id="monthlyRealizationEmptyState" class="mt-3 hidden min-h-[230px] items-center justify-center px-4 text-center text-xs text-slate-500">
@@ -191,31 +191,31 @@
             </article>
         </div>
 
-        <div class="right-cost-column finance-column">
+        <div class="right-cost-column dashboard-column">
             @foreach ([
                 ['title' => 'PROGNOSA DAN REALISASI BIAYA JASA OPEX NON PEMELIHARAAN', 'icon' => 'building-2', 'theme' => 'blue', 'summary' => $nonMaintenanceSummary, 'canvas' => 'nonMaintenanceOutstandingChart'],
                 ['title' => 'PROGNOSA DAN REALISASI BIAYA CAPEX', 'icon' => 'landmark', 'theme' => 'gold', 'summary' => $capexSummary, 'canvas' => 'capexOutstandingChart'],
             ] as $costPanel)
-                <article class="finance-panel finance-panel-{{ $costPanel['theme'] }}">
-                    <h2 class="finance-heading">
-                        <span class="finance-panel-icon" aria-hidden="true"><i data-lucide="{{ $costPanel['icon'] }}" class="h-5 w-5"></i></span>
+                <article class="dashboard-panel dashboard-panel-{{ $costPanel['theme'] }}">
+                    <h2 class="dashboard-heading">
+                        <span class="dashboard-panel-icon" aria-hidden="true"><i data-lucide="{{ $costPanel['icon'] }}" class="h-5 w-5"></i></span>
                         {{ $costPanel['title'] }}
                     </h2>
 
-                    <dl class="finance-category-totals">
+                    <dl class="dashboard-category-totals">
                         <div>
-                            <dt class="finance-label">Total Prognosa Biaya</dt>
+                            <dt class="dashboard-label">Total Prognosa Biaya</dt>
                             <dd>{{ $rp($costPanel['summary']['prognosis']) }}</dd>
                         </div>
                         <div>
-                            <dt class="finance-label">Total Realisasi Biaya</dt>
+                            <dt class="dashboard-label">Total Realisasi Biaya</dt>
                             <dd>{{ $rp($costPanel['summary']['realization']) }}</dd>
                         </div>
                     </dl>
 
                     <section>
-                        <h3 class="finance-label">Outstanding Biaya</h3>
-                        <div class="finance-chart finance-chart-outstanding">
+                        <h3 class="dashboard-label">Outstanding Biaya</h3>
+                        <div class="dashboard-chart dashboard-chart-outstanding">
                             <canvas
                                 id="{{ $costPanel['canvas'] }}"
                                 role="img"
@@ -229,9 +229,9 @@
         </div>
     </div>
 
-    <section class="bottom-cost-grid finance-columns">
-        <article class="top-ten-panel finance-panel finance-panel-navy">
-            <h2 class="finance-heading finance-heading-mark">
+    <section class="bottom-cost-grid dashboard-columns">
+        <article class="top-ten-panel dashboard-panel">
+            <h2 class="dashboard-heading dashboard-heading-mark">
                 <i data-lucide="bar-chart-3" class="h-4 w-4" aria-hidden="true"></i>
                 TOP TEN PEMICU BIAYA
             </h2>
@@ -239,7 +239,7 @@
             <div class="grid min-w-0 flex-1 grid-cols-1 xl:grid-cols-2">
                 <section class="flex min-w-0 flex-col p-3 xl:pr-4">
                     <div class="flex items-center gap-1.5 text-[9px] font-bold tracking-[0.08em] text-slate-700">
-                        <span class="finance-chart-key"></span>
+                        <span class="dashboard-chart-key"></span>
                         GENERAL
                     </div>
                     <div id="topTenGeneralCostChartContainer" class="relative mt-2 h-[320px] min-w-0 w-full flex-none overflow-hidden">
@@ -257,7 +257,7 @@
 
                 <section class="flex min-w-0 flex-col border-t border-slate-300 p-3 xl:border-l xl:border-t-0 xl:pl-4">
                     <div class="flex items-center gap-1.5 text-[9px] font-bold tracking-[0.08em] text-slate-700">
-                        <span class="finance-chart-key finance-chart-key-teal"></span>
+                        <span class="dashboard-chart-key dashboard-chart-key-teal"></span>
                         PEMELIHARAAN
                     </div>
                     <div id="topTenMaintenanceCostChartContainer" class="relative mt-2 h-[320px] min-w-0 w-full flex-none overflow-hidden">
@@ -275,9 +275,9 @@
             </div>
         </article>
 
-        <article class="overhaul-panel finance-panel finance-panel-gold">
-            <h2 class="finance-heading">
-                <span class="finance-panel-icon" aria-hidden="true"><i data-lucide="trending-up" class="h-5 w-5"></i></span>
+        <article class="overhaul-panel dashboard-panel dashboard-panel-gold">
+            <h2 class="dashboard-heading">
+                <span class="dashboard-panel-icon" aria-hidden="true"><i data-lucide="trending-up" class="h-5 w-5"></i></span>
                 PROGNOSA OVERHAUL
             </h2>
 

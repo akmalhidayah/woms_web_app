@@ -69,7 +69,7 @@ class BastDiropsUploadTest extends TestCase
             ->assertSee('action="'.route('pkm.lhpp.dirops-document.upload', $target->id).'"', false)
             ->assertSee('action="'.route('pkm.lhpp.dirops-document.upload', $other->id).'"', false);
 
-        $this->assertSame(1, substr_count((string) $response->getContent(), 'PDF belum diterima.'));
+        $this->assertSame(1, substr_count((string) $response->getContent(), '>Pilih file terlebih dahulu.</p>'));
     }
 
     public function test_admin_native_upload_redirects_to_the_admin_bast_list(): void

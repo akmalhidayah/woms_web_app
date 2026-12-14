@@ -9,6 +9,8 @@ class UploadBastDiropsSignedDocumentRequest extends FormRequest
 {
     public const MAX_FILE_KILOBYTES = 10240;
 
+    public const MISSING_FILE_MESSAGE = 'Pilih file terlebih dahulu.';
+
     public static function errorBagFor(int $lhppId): string
     {
         return 'bastDiropsUpload'.$lhppId;
@@ -43,7 +45,7 @@ class UploadBastDiropsSignedDocumentRequest extends FormRequest
         $uploadError = $file instanceof UploadedFile ? $file->getError() : null;
 
         return [
-            'signed_document.required' => 'PDF belum diterima. Pilih kembali file final DIROPS, lalu unggah lagi.',
+            'signed_document.required' => self::MISSING_FILE_MESSAGE,
             'signed_document.file' => 'Pilih satu file PDF final DIROPS.',
             'signed_document.mimes' => 'Dokumen final DIROPS harus berupa PDF yang valid.',
             'signed_document.mimetypes' => 'Dokumen final DIROPS harus berupa PDF yang valid.',

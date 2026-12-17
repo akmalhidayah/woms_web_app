@@ -122,9 +122,13 @@ class OrderWorkshopController extends Controller
             'preparationOptions' => OrderWorkshop::preparationOptions(),
             'reguOptions' => Order::workshopReguOptions(),
             'structureUnitOptions' => UnitWork::query()
-                ->with(['sections:id,unit_work_id,name'])
+                ->with([
+                    'seniorManager:id,name',
+                    'sections:id,unit_work_id,name,manager_id',
+                    'sections.manager:id,name',
+                ])
                 ->orderBy('name')
-                ->get(['id', 'name']),
+                ->get(['id', 'name', 'senior_manager_id']),
             'userNoteStatusOptions' => [
                 OrderUserNoteStatus::ApprovedWorkshop->value => OrderUserNoteStatus::ApprovedWorkshop->selectLabel(),
                 OrderUserNoteStatus::ApprovedWorkshopJasa->value => OrderUserNoteStatus::ApprovedWorkshopJasa->selectLabel(),

@@ -114,6 +114,34 @@ class OrderSearchableSelectUiTest extends TestCase
             ->assertSee('{ allowLegacy: true }', false);
     }
 
+    public function test_service_and_workshop_order_modals_include_unit_sm_and_section_manager_names(): void
+    {
+        $sm = User::factory()->create(['name' => 'SM Clinker Production', 'role' => User::ROLE_APPROVER]);
+        $manager = User::factory()->create(['name' => 'Manager Kiln Production', 'role' => User::ROLE_APPROVER]);
+        $department = Department::query()->create(['name' => 'Dept Clinker']);
+        $unit = UnitWork::query()->create([
+            'department_id' => $department->id,
+            'name' => 'Clinker Production',
+            'senior_manager_id' => $sm->id,
+        ]);
+        UnitWorkSection::query()->create([
+            'unit_work_id' => $unit->id,
+            'name' => 'Kiln Production Coach',
+            'manager_id' => $manager->id,
+        ]);
+
+        foreach ([route('admin.orders.index'), route('admin.orders.workshop.index'), route('admin.orders.create')] as $url) {
+            $this->actingAs($this->admin)
+                ->get($url)
+                ->assertOk()
+                ->assertSee('data-official="SM Clinker Production"', false)
+                ->assertSee('Kiln Production Coach')
+                ->assertSee('Manager Kiln Production')
+                ->assertSee('data-order-unit-official', false)
+                ->assertSee('data-order-section-official', false);
+        }
+    }
+
     /**
      * @return array{UnitWork, UnitWorkSection}
      */

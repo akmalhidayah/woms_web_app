@@ -414,7 +414,7 @@ Route::middleware(['auth'])->group(function () {
     Route::get('admin/garansi', [GaransiController::class, 'index'])
         ->middleware(['role:admin', 'admin_menu:garansi'])
         ->name('admin.garansi.index');
-    Route::match(['post', 'patch'], 'admin/garansi/{order:nomor_order}', [GaransiController::class, 'update'])
+    Route::match(['post', 'patch'], 'admin/garansi/{order}', [GaransiController::class, 'update'])
         ->middleware(['role:admin', 'admin_menu:garansi'])
         ->name('admin.garansi.update');
     Route::get('admin/garansi/images/{image}', [GaransiController::class, 'image'])
@@ -431,7 +431,7 @@ Route::middleware(['auth'])->group(function () {
     Route::get('admin/serah-terima-bengkel', WorkshopHandoverController::class)
         ->middleware(['role:admin', 'admin_menu:serah_terima_bengkel'])
         ->name('admin.workshop-handover.index');
-    Route::post('admin/serah-terima-bengkel/{order:nomor_order}/process', [WorkshopHandoverController::class, 'process'])
+    Route::post('admin/serah-terima-bengkel/{order}/process', [WorkshopHandoverController::class, 'process'])
         ->middleware(['role:admin', 'admin_menu:serah_terima_bengkel'])
         ->name('admin.workshop-handover.process');
     Route::post('admin/serah-terima-bengkel/{workshopHandover}/resend', [WorkshopHandoverController::class, 'resend'])
@@ -842,7 +842,7 @@ Route::middleware(['auth'])->group(function () {
     Route::get('pkm/laporan', [PkmDocumentsController::class, 'index'])
         ->middleware('pkm_panel')
         ->name('pkm.laporan');
-    Route::get('pkm/laporan/{order:nomor_order}/dokumen-gabungan', [PkmDocumentsController::class, 'mergedDocuments'])
+    Route::get('pkm/laporan/{order}/dokumen-gabungan', [PkmDocumentsController::class, 'mergedDocuments'])
         ->middleware('pkm_panel')
         ->name('pkm.laporan.merged-documents');
     Route::get('pkm/laporan/{nomorOrder}/files/{kind}/{termin}', [PkmDocumentsController::class, 'previewLpjPpl'])

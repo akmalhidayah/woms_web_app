@@ -65,12 +65,72 @@ class Order extends Model
         ];
     }
 
+    public const FALLBACK_ROUTE_KEY_PREFIX = '~order-id-';
+
     /**
-     * Use nomor_order for route model binding URLs.
+     * Use nomor_order for route model binding URLs, falling back to a URL-safe ID token
+     * when legacy records contain dot-segments (., ..) or path-breaking characters.
      */
     public function getRouteKeyName(): string
     {
         return 'nomor_order';
+    }
+
+    public static function isUnsafeRouteSegment(?string $value): bool
+    {
+        $raw = (string) $value;
+        $trimmed = trim($raw);
+
+        if ($trimmed === '' || $trimmed !== $raw) {
+            return true;
+        }
+
+        if (preg_match('/^\.+$/', $trimmed) === 1) {
+            return true;
+        }
+
+        if (str_starts_with($trimmed, self::FALLBACK_ROUTE_KEY_PREFIX)) {
+            return true;
+        }
+
+        return preg_match('/[\/\\\\?#%]/', $trimmed) === 1;
+    }
+
+    public static function extractFallbackRouteId(?string $value): ?int
+    {
+        $raw = trim((string) $value);
+
+        if (! str_starts_with($raw, self::FALLBACK_ROUTE_KEY_PREFIX)) {
+            return null;
+        }
+
+        $id = substr($raw, strlen(self::FALLBACK_ROUTE_KEY_PREFIX));
+
+        return ($id !== '' && ctype_digit($id)) ? (int) $id : null;
+    }
+
+    public function getRouteKey(): mixed
+    {
+        $nomorOrder = (string) ($this->getAttribute($this->getRouteKeyName()) ?? '');
+
+        if (self::isUnsafeRouteSegment($nomorOrder) && $this->getKey() !== null) {
+            return self::FALLBACK_ROUTE_KEY_PREFIX.$this->getKey();
+        }
+
+        return $nomorOrder;
+    }
+
+    public function resolveRouteBinding($value, $field = null)
+    {
+        if ($field === null || $field === $this->getRouteKeyName()) {
+            $fallbackId = self::extractFallbackRouteId(is_scalar($value) ? (string) $value : null);
+
+            if ($fallbackId !== null) {
+                return $this->newQuery()->whereKey($fallbackId)->first();
+            }
+        }
+
+        return parent::resolveRouteBinding($value, $field);
     }
 
     /**

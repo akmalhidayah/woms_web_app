@@ -43,9 +43,17 @@ class OrderController extends Controller
         $value = trim((string) $request->validated('value'));
         $ignore = trim((string) $request->validated('ignore'));
 
+        $fallbackIgnoreId = Order::extractFallbackRouteId($ignore);
+
         $existing = Order::query()
             ->where($field, $value)
-            ->when($ignore !== '', fn ($query) => $query->where('nomor_order', '!=', $ignore))
+            ->when($ignore !== '', function ($query) use ($ignore, $fallbackIgnoreId): void {
+                if ($fallbackIgnoreId !== null) {
+                    $query->whereKeyNot($fallbackIgnoreId);
+                } else {
+                    $query->where('nomor_order', '!=', $ignore);
+                }
+            })
             ->first(['id', 'nomor_order']);
 
         $message = null;
@@ -337,8 +345,12 @@ class OrderController extends Controller
     private function structureUnitOptions(): Collection
     {
         return UnitWork::query()
-            ->with(['sections:id,unit_work_id,name'])
+            ->with([
+                'seniorManager:id,name',
+                'sections:id,unit_work_id,name,manager_id',
+                'sections.manager:id,name',
+            ])
             ->orderBy('name')
-            ->get(['id', 'name']);
+            ->get(['id', 'name', 'senior_manager_id']);
     }
 }

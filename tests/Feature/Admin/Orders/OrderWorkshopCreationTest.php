@@ -7,6 +7,7 @@ use App\Http\Controllers\Admin\Orders\OrderWorkshopController;
 use App\Http\Requests\Admin\Orders\StoreOrderRequest;
 use App\Models\Department;
 use App\Models\Order;
+use App\Models\OrderWorkshop;
 use App\Models\UnitWork;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -160,5 +161,36 @@ class OrderWorkshopCreationTest extends TestCase
         $this->assertDatabaseCount('orders', 1);
         $this->assertDatabaseCount('order_workshops', 0);
         $this->assertDatabaseCount('bengkel_tasks', 0);
+    }
+
+    public function test_legacy_dot_order_number_uses_safe_route_key_and_new_unsafe_numbers_are_rejected(): void
+    {
+        $legacyOrder = Order::query()->create([
+            ...$this->payload,
+            'nomor_order' => '..',
+            'created_by' => $this->admin->id,
+        ]);
+        OrderWorkshop::query()->create([
+            'order_id' => $legacyOrder->id,
+            'preparation_status' => OrderWorkshop::PREPARATION_COMPLETED,
+            'progress_status' => OrderWorkshop::PROGRESS_IN_PROGRESS,
+            'started_at' => now(),
+        ]);
+
+        $this->assertSame('~order-id-'.$legacyOrder->id, $legacyOrder->getRouteKey());
+
+        $this->patchJson(route('admin.orders.workshop.update', $legacyOrder), [
+            'progress_status' => OrderWorkshop::PROGRESS_DONE,
+        ])
+            ->assertOk()
+            ->assertJsonPath('updated.progress_status', OrderWorkshop::PROGRESS_DONE);
+
+        foreach (['.', '..', '...', '12/BM/2026', 'ORD#1', 'ORD?1'] as $unsafeNumber) {
+            $this->post(route('admin.orders.workshop.store'), [
+                ...$this->payload,
+                'nomor_order' => $unsafeNumber,
+                'notifikasi' => 'NOTIF-'.md5($unsafeNumber),
+            ])->assertSessionHasErrors('nomor_order');
+        }
     }
 }

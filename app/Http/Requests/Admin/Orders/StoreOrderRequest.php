@@ -44,7 +44,17 @@ class StoreOrderRequest extends FormRequest
             : OrderUserNoteStatus::values();
 
         return [
-            'nomor_order' => ['required', 'string', 'max:100', 'unique:orders,nomor_order'],
+            'nomor_order' => [
+                'required',
+                'string',
+                'max:100',
+                'unique:orders,nomor_order',
+                function (string $attribute, mixed $value, \Closure $fail): void {
+                    if (Order::isUnsafeRouteSegment(is_scalar($value) ? (string) $value : null)) {
+                        $fail('Nomor order tidak boleh hanya berupa titik (. / ..) atau mengandung karakter /, \\, ?, #, %.');
+                    }
+                },
+            ],
             'notifikasi' => ['nullable', 'string', 'max:255', 'unique:orders,notifikasi'],
             'nama_pekerjaan' => ['required', 'string', 'max:255'],
             'unit_kerja' => ['required', 'string', 'max:255'],
@@ -72,10 +82,16 @@ class StoreOrderRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
-        $this->merge([
+        $merge = [
             'unit_kerja' => trim((string) $this->input('unit_kerja')),
             'seksi' => $this->normalizeSection($this->input('seksi')),
-        ]);
+        ];
+
+        if (is_string($this->input('nomor_order'))) {
+            $merge['nomor_order'] = trim($this->input('nomor_order'));
+        }
+
+        $this->merge($merge);
     }
 
     public function withValidator(Validator $validator): void

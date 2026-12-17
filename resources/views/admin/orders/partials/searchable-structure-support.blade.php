@@ -94,12 +94,42 @@
                         return [];
                     }
                 };
+                const parseSectionOfficials = (option) => {
+                    const raw = option?.dataset?.seksiOfficials;
+
+                    if (!raw) {
+                        return {};
+                    }
+
+                    try {
+                        const parsed = JSON.parse(raw);
+
+                        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+                            return {};
+                        }
+
+                        return Object.entries(parsed).reduce((carry, [key, value]) => {
+                            const normalizedKey = normalizeSection(key);
+                            const normalizedOfficial = String(value || '').trim();
+
+                            if (normalizedKey && normalizedOfficial) {
+                                carry[normalizedKey] = normalizedOfficial;
+                            }
+
+                            return carry;
+                        }, {});
+                    } catch (error) {
+                        return {};
+                    }
+                };
                 const unitDefinitions = Array.from(unitSelect.options)
                     .filter((option) => option.value)
                     .map((option) => ({
                         value: option.value,
                         text: option.textContent || option.value,
                         sections: parseSections(option),
+                        official: String(option.dataset?.official || '').trim(),
+                        sectionOfficials: parseSectionOfficials(option),
                     }));
                 const activeUnitDefinitions = new Map(
                     unitDefinitions.map((definition) => [definition.value, definition])
@@ -123,6 +153,12 @@
 
                         if (Array.isArray(definition.sections)) {
                             option.dataset.seksi = JSON.stringify(definition.sections);
+                        }
+                        if (typeof definition.official === 'string' && definition.official !== '') {
+                            option.dataset.official = definition.official;
+                        }
+                        if (definition.sectionOfficials && typeof definition.sectionOfficials === 'object') {
+                            option.dataset.seksiOfficials = JSON.stringify(definition.sectionOfficials);
                         }
 
                         select.appendChild(option);
@@ -149,6 +185,55 @@
                     }
                 };
 
+                const ensureOfficialLabel = (select, attributeName) => {
+                    const container = select.closest('.order-structure-searchable') || select.parentElement;
+                    let element = container?.querySelector(`[${attributeName}]`);
+
+                    if (!element) {
+                        element = document.createElement('p');
+                        element.setAttribute(attributeName, '');
+                        element.className = 'mt-1 hidden truncate text-[11px] font-medium text-slate-500';
+                    }
+
+                    return element;
+                };
+
+                const unitOfficialLabel = ensureOfficialLabel(unitSelect, 'data-order-unit-official');
+                const sectionOfficialLabel = ensureOfficialLabel(sectionSelect, 'data-order-section-official');
+
+                const renderOfficialLabel = (element, name) => {
+                    const normalizedName = String(name || '').trim();
+
+                    if (!normalizedName) {
+                        element.textContent = '';
+                        element.removeAttribute('title');
+                        element.classList.add('hidden');
+
+                        return;
+                    }
+
+                    element.textContent = normalizedName;
+                    element.setAttribute('title', normalizedName);
+                    element.classList.remove('hidden');
+                };
+
+                const syncOfficialLabels = () => {
+                    const unitValue = String((unitTom ? unitTom.getValue() : unitSelect.value) || '').trim();
+                    const sectionValue = normalizeSection(sectionTom ? sectionTom.getValue() : sectionSelect.value);
+                    const definition = unitValue ? activeUnitDefinitions.get(unitValue) : null;
+                    const unitOfficial = definition?.official || '';
+                    const sectionOfficial = (
+                        definition
+                        && sectionValue
+                        && sectionValue !== noSectionValue
+                        && definition.sectionOfficials
+                    )
+                        ? (definition.sectionOfficials[sectionValue] || '')
+                        : '';
+
+                    renderOfficialLabel(unitOfficialLabel, unitOfficial);
+                    renderOfficialLabel(sectionOfficialLabel, sectionOfficial);
+                };
                 const setSectionDisabled = (disabled) => {
                     sectionSelect.disabled = disabled;
 
@@ -219,6 +304,7 @@
 
                     if (!unitValue) {
                         setSectionDisabled(true);
+                        syncOfficialLabels();
 
                         return;
                     }
@@ -239,6 +325,8 @@
                     } else {
                         sectionSelect.value = nextValue;
                     }
+
+                    syncOfficialLabels();
                 };
 
                 const setValues = (unitValue = '', sectionValue = '', options = {}) => {
@@ -253,6 +341,8 @@
                             value: normalizedUnit,
                             text: normalizedUnit,
                             sections: [],
+                            official: '',
+                            sectionOfficials: {},
                         };
                         activeUnitDefinitions.set(normalizedUnit, legacyDefinition);
 
@@ -330,13 +420,23 @@
                             },
                         },
                     });
+
+                    sectionTom.on('change', () => {
+                        syncOfficialLabels();
+                    });
                 } else {
                     unitSelect.addEventListener('change', () => {
                         if (!suppressUnitChange) {
                             syncSections('', { allowLegacy: false });
                         }
                     });
+                    sectionSelect.addEventListener('change', () => {
+                        syncOfficialLabels();
+                    });
                 }
+
+                (unitTom?.wrapper || unitSelect).insertAdjacentElement('afterend', unitOfficialLabel);
+                (sectionTom?.wrapper || sectionSelect).insertAdjacentElement('afterend', sectionOfficialLabel);
 
                 reset();
 

@@ -50,7 +50,18 @@ class UpdateOrderRequest extends FormRequest
             : [];
 
         return $materialServiceRules + [
-            'nomor_order' => ['required', 'string', 'max:100', Rule::unique('orders', 'nomor_order')->ignore($order->id)],
+            'nomor_order' => [
+                'required',
+                'string',
+                'max:100',
+                Rule::unique('orders', 'nomor_order')->ignore($order->id),
+                function (string $attribute, mixed $value, \Closure $fail) use ($order): void {
+                    $candidate = is_scalar($value) ? (string) $value : '';
+                    if ($candidate !== trim((string) $order->nomor_order) && Order::isUnsafeRouteSegment($candidate)) {
+                        $fail('Nomor order tidak boleh hanya berupa titik (. / ..) atau mengandung karakter /, \\, ?, #, %.');
+                    }
+                },
+            ],
             'notifikasi' => ['nullable', 'string', 'max:255', Rule::unique('orders', 'notifikasi')->ignore($order->id)],
             'nama_pekerjaan' => ['required', 'string', 'max:255'],
             'unit_kerja' => ['required', 'string', 'max:255'],
@@ -74,10 +85,16 @@ class UpdateOrderRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
-        $this->merge([
+        $merge = [
             'unit_kerja' => trim((string) $this->input('unit_kerja')),
             'seksi' => $this->normalizeSection($this->input('seksi')),
-        ]);
+        ];
+
+        if (is_string($this->input('nomor_order'))) {
+            $merge['nomor_order'] = trim($this->input('nomor_order'));
+        }
+
+        $this->merge($merge);
     }
 
     public function withValidator(Validator $validator): void

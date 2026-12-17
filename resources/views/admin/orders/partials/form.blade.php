@@ -96,6 +96,8 @@
                         <option
                             value="{{ $unitWork->name }}"
                             data-seksi='@json($unitWork->sections->pluck('name')->values())'
+                            data-official="{{ $unitWork->seniorManager?->name ?? '' }}"
+                            data-seksi-officials='@json($unitWork->sections->mapWithKeys(fn ($section) => [$section->name => (string) ($section->manager?->name ?? '')]))'
                             @selected($initialUnitKerja === $unitWork->name)
                         >
                             {{ $unitWork->name }}

@@ -733,6 +733,8 @@
                                     value="{{ $unitWork->name }}"
                                     @selected(old('form_context') === 'create' && old('unit_kerja') === $unitWork->name)
                                     data-seksi='@json($unitWork->sections->pluck('name')->values())'
+                                    data-official="{{ $unitWork->seniorManager?->name ?? '' }}"
+                                    data-seksi-officials='@json($unitWork->sections->mapWithKeys(fn ($section) => [$section->name => (string) ($section->manager?->name ?? '')]))'
                                 >
                                     {{ $unitWork->name }}
                                 </option>
@@ -891,6 +893,8 @@
                                     value="{{ $unitWork->name }}"
                                     @selected(old('form_context') === 'edit' && old('unit_kerja') === $unitWork->name)
                                     data-seksi='@json($unitWork->sections->pluck('name')->values())'
+                                    data-official="{{ $unitWork->seniorManager?->name ?? '' }}"
+                                    data-seksi-officials='@json($unitWork->sections->mapWithKeys(fn ($section) => [$section->name => (string) ($section->manager?->name ?? '')]))'
                                 >
                                     {{ $unitWork->name }}
                                 </option>

@@ -138,7 +138,10 @@ class OrderSearchableSelectUiTest extends TestCase
                 ->assertSee('Kiln Production Coach')
                 ->assertSee('Manager Kiln Production')
                 ->assertSee('data-order-unit-official', false)
-                ->assertSee('data-order-section-official', false);
+                ->assertSee('data-order-section-official', false)
+                ->assertSee('order-structure-official-badge', false)
+                ->assertSee('Senior Manager', false)
+                ->assertSee('Manager', false);
         }
     }
 

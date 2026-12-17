@@ -63,6 +63,39 @@
             background: rgb(239 246 255);
             color: rgb(29 78 216);
         }
+
+        .order-structure-official-badge {
+            display: flex;
+            align-items: center;
+            gap: 0.35rem;
+            margin-top: 0.5rem;
+            padding: 0.35rem 0.65rem;
+            border: 1px solid rgb(219 228 240);
+            border-radius: 0.45rem;
+            background: rgb(248 250 252);
+            font-size: 0.72rem;
+            line-height: 1rem;
+            color: rgb(51 65 85);
+        }
+
+        .order-structure-official-badge.is-hidden {
+            display: none !important;
+        }
+
+        .order-structure-official-role {
+            flex-shrink: 0;
+            font-weight: 600;
+            color: rgb(100 116 139);
+        }
+
+        .order-structure-official-name {
+            min-width: 0;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            font-weight: 700;
+            color: rgb(30 41 59);
+        }
     </style>
 
     <script>
@@ -185,36 +218,52 @@
                     }
                 };
 
-                const ensureOfficialLabel = (select, attributeName) => {
+                const ensureOfficialLabel = (select, attributeName, roleLabel) => {
                     const container = select.closest('.order-structure-searchable') || select.parentElement;
                     let element = container?.querySelector(`[${attributeName}]`);
 
                     if (!element) {
-                        element = document.createElement('p');
+                        element = document.createElement('div');
                         element.setAttribute(attributeName, '');
-                        element.className = 'mt-1 hidden truncate text-[11px] font-medium text-slate-500';
+                        element.className = 'order-structure-official-badge is-hidden';
+
+                        const roleSpan = document.createElement('span');
+                        roleSpan.className = 'order-structure-official-role';
+                        roleSpan.textContent = `${roleLabel} :`;
+
+                        const nameSpan = document.createElement('span');
+                        nameSpan.className = 'order-structure-official-name';
+
+                        element.append(roleSpan, nameSpan);
                     }
 
                     return element;
                 };
 
-                const unitOfficialLabel = ensureOfficialLabel(unitSelect, 'data-order-unit-official');
-                const sectionOfficialLabel = ensureOfficialLabel(sectionSelect, 'data-order-section-official');
+                const unitOfficialLabel = ensureOfficialLabel(unitSelect, 'data-order-unit-official', 'Senior Manager');
+                const sectionOfficialLabel = ensureOfficialLabel(sectionSelect, 'data-order-section-official', 'Manager');
 
-                const renderOfficialLabel = (element, name) => {
+                const renderOfficialLabel = (element, roleLabel, name) => {
                     const normalizedName = String(name || '').trim();
+                    const nameSpan = element.querySelector?.('.order-structure-official-name');
 
                     if (!normalizedName) {
-                        element.textContent = '';
+                        if (nameSpan) {
+                            nameSpan.textContent = '';
+                        }
                         element.removeAttribute('title');
-                        element.classList.add('hidden');
+                        element.classList.add('is-hidden');
 
                         return;
                     }
 
-                    element.textContent = normalizedName;
-                    element.setAttribute('title', normalizedName);
-                    element.classList.remove('hidden');
+                    if (nameSpan) {
+                        nameSpan.textContent = normalizedName;
+                    } else {
+                        element.textContent = `${roleLabel} : ${normalizedName}`;
+                    }
+                    element.setAttribute('title', `${roleLabel} : ${normalizedName}`);
+                    element.classList.remove('is-hidden');
                 };
 
                 const syncOfficialLabels = () => {
@@ -231,8 +280,8 @@
                         ? (definition.sectionOfficials[sectionValue] || '')
                         : '';
 
-                    renderOfficialLabel(unitOfficialLabel, unitOfficial);
-                    renderOfficialLabel(sectionOfficialLabel, sectionOfficial);
+                    renderOfficialLabel(unitOfficialLabel, 'Senior Manager', unitOfficial);
+                    renderOfficialLabel(sectionOfficialLabel, 'Manager', sectionOfficial);
                 };
                 const setSectionDisabled = (disabled) => {
                     sectionSelect.disabled = disabled;
@@ -435,8 +484,10 @@
                     });
                 }
 
-                (unitTom?.wrapper || unitSelect).insertAdjacentElement('afterend', unitOfficialLabel);
-                (sectionTom?.wrapper || sectionSelect).insertAdjacentElement('afterend', sectionOfficialLabel);
+                const unitAnchor = unitTom?.control || unitTom?.wrapper?.querySelector?.('.ts-control') || unitSelect;
+                const sectionAnchor = sectionTom?.control || sectionTom?.wrapper?.querySelector?.('.ts-control') || sectionSelect;
+                unitAnchor.insertAdjacentElement('afterend', unitOfficialLabel);
+                sectionAnchor.insertAdjacentElement('afterend', sectionOfficialLabel);
 
                 reset();
 

@@ -1,6 +1,7 @@
 <?php
 
 use App\Console\Commands\ManageOrganizationApiToken;
+use App\Console\Commands\MigratePrivateDocumentsCommand;
 use App\Console\Commands\ReprocessHppSignatureImages;
 use App\Console\Commands\RunMaintenanceScanCommand;
 use App\Console\Commands\SyncBastSmPengendali;
@@ -25,6 +26,7 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withCommands([
+        MigratePrivateDocumentsCommand::class,
         ReprocessHppSignatureImages::class,
         RunMaintenanceScanCommand::class,
         SyncBastSmPengendali::class,

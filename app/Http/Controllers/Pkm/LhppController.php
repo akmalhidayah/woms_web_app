@@ -4,11 +4,9 @@ namespace App\Http\Controllers\Pkm;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Pkm\StoreLhppBastRequest;
-use App\Models\FabricationConstructionContract;
 use App\Models\Garansi;
 use App\Models\Hpp;
 use App\Models\LhppBast;
-use App\Models\LhppBastImage;
 use App\Models\LhppBastSignature;
 use App\Models\Order;
 use App\Models\VendorWorkType;
@@ -16,24 +14,25 @@ use App\Models\VendorWorkTypeSection;
 use App\Services\Approvals\ApprovalNotificationService;
 use App\Services\Approvals\BulkApprovalNotificationService;
 use App\Services\Approvals\PkmBulkResendCooldownService;
+use App\Services\Pkm\BastCalculationService;
 use App\Services\Pkm\BastDeletionService;
+use App\Services\Pkm\BastFormViewModel;
 use App\Services\Pkm\BastItemSnapshotService;
 use App\Services\Pkm\BastPdfAttachmentService;
-use App\Support\ApprovalFlowSignerPreview;
+use App\Services\Pkm\BastPdfBundleService;
 use App\Support\BastApprovalFlow;
 use App\Support\BastApprovalSignatureBuilder;
 use App\Support\BastDisplayLabel;
 use App\Support\BastDocumentNumberGenerator;
 use App\Support\BastEffectiveApprovalFlowResolver;
 use App\Support\BastIndexTabs;
-use App\Support\PdfMergeService;
-use Barryvdh\DomPDF\Facade\Pdf;
+use App\Support\PrivateDocumentStorage;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -57,6 +56,9 @@ class LhppController extends Controller
         private readonly BastPdfAttachmentService $bastPdfAttachmentService,
         private readonly BulkApprovalNotificationService $bulkNotificationService,
         private readonly PkmBulkResendCooldownService $bulkResendCooldownService,
+        private readonly BastCalculationService $calculationService,
+        private readonly BastPdfBundleService $pdfBundleService,
+        private readonly BastFormViewModel $formViewModel,
     ) {}
 
     public function index(Request $request): View
@@ -97,7 +99,7 @@ class LhppController extends Controller
                 ->paginate(8)
                 ->withQueryString();
 
-            $pendingTerminOneOrders = $this->eligibleOrders()
+            $pendingTerminOneOrders = $this->formViewModel->eligibleOrders()
                 ->map(fn (Order $order): array => [
                     'nomor_order' => (string) $order->nomor_order,
                     'notifikasi' => (string) ($order->notifikasi ?? ''),
@@ -139,7 +141,7 @@ class LhppController extends Controller
     public function create(Request $request): View
     {
         try {
-            return $this->buildFormView($request, null, [
+            return $this->formViewModel->buildFormView($request, null, [
                 'pageTitle' => 'Form LHPP',
                 'pageDescription' => 'Form pembuatan BAST/LHPP PKM.',
                 'formTitle' => 'Buat BAST / LHPP',
@@ -177,7 +179,7 @@ class LhppController extends Controller
                 ]);
             }
 
-            return $this->buildFormView($request, null, [
+            return $this->formViewModel->buildFormView($request, null, [
                 'pageTitle' => 'Form LHPP',
                 'pageDescription' => 'Form pembuatan BAST termin 2 PKM.',
                 'formTitle' => 'Buat BAST Termin 2',
@@ -219,7 +221,7 @@ class LhppController extends Controller
             $bastLabel = BastDisplayLabel::bastLabel($terminType, $garansiMonths, false);
             $isFormLocked = $lhpp->isApprovalLocked();
 
-            return $this->buildFormView($request, $lhpp, [
+            return $this->formViewModel->buildFormView($request, $lhpp, [
                 'pageTitle' => $isFormLocked ? 'Lihat LHPP' : 'Edit LHPP',
                 'pageDescription' => $isFormLocked
                     ? sprintf('Data %s PKM hanya dapat dilihat.', $bastLabel)
@@ -287,7 +289,7 @@ class LhppController extends Controller
             ->firstOrFail();
         $isWithoutWarranty = (int) ($order->garansi?->garansi_months ?? -1) === 0;
 
-        $calculation = $this->calculateRows(
+        $calculation = $this->calculationService->calculateRows(
             $validated['material_rows'] ?? [],
             $validated['service_rows'] ?? [],
             true,
@@ -338,13 +340,13 @@ class LhppController extends Controller
                 && (int) ($order->garansi?->garansi_months ?? -1) === 0;
             $itemSource = $terminType === 'termin_2'
                 ? ($parentLhpp?->item_source ?? LhppBast::ITEM_SOURCE_MANUAL)
-                : $this->normalizeItemSource($request->input('item_source'));
+                : $this->calculationService->normalizeItemSource($request->input('item_source'));
             if ($terminType === 'termin_2' && $parentLhpp) {
                 $calculation = $this->bastItemSnapshotService->fromParentBast($parentLhpp);
             } elseif ($itemSource === LhppBast::ITEM_SOURCE_HPP_SNAPSHOT) {
                 $calculation = $this->bastItemSnapshotService->fromApprovedHpp($approvedHpp, $isWithoutWarranty);
             } else {
-                $calculation = $this->calculateRows(
+                $calculation = $this->calculationService->calculateRows(
                     $request->input('material_rows', []),
                     $request->input('service_rows', []),
                     false,
@@ -535,9 +537,9 @@ class LhppController extends Controller
                     'nomor_order' => $lhpp->nomor_order,
                     'termin_type' => $lhpp->termin_type,
                 ]);
-
-                abort(Response::HTTP_FORBIDDEN, 'BAST/LHPP tidak dapat diubah setelah proses tanda tangan dimulai.');
             }
+
+            Gate::authorize('update', $lhpp);
 
             [$order, $parentLhpp] = $this->resolveUpdateContext($lhpp, $terminType);
 
@@ -574,20 +576,15 @@ class LhppController extends Controller
             );
             $isWithoutWarranty = $terminType === 'termin_1'
                 && (int) ($order->garansi?->garansi_months ?? -1) === 0;
-            $requestedItemSource = $this->normalizeItemSource(
+            $requestedItemSource = $this->calculationService->normalizeItemSource(
                 $request->validated('item_source') ?? $lhpp->item_source ?? LhppBast::ITEM_SOURCE_MANUAL
             );
             $itemSource = $terminType === 'termin_2'
                 ? ($parentLhpp?->item_source ?? LhppBast::ITEM_SOURCE_MANUAL)
                 : $requestedItemSource;
 
-            if ($terminType === 'termin_1'
-                && $itemSource !== $lhpp->item_source
-                && ! $lhpp->canChangeItemSource()) {
-                abort(
-                    Response::HTTP_FORBIDDEN,
-                    'Sumber item BAST tidak dapat diubah setelah Quality Control atau proses approval dimulai.'
-                );
+            if ($terminType === 'termin_1' && $itemSource !== $lhpp->item_source) {
+                Gate::authorize('changeItemSource', $lhpp);
             }
 
             if ($terminType === 'termin_2' && $parentLhpp) {
@@ -595,7 +592,7 @@ class LhppController extends Controller
             } elseif ($itemSource === LhppBast::ITEM_SOURCE_HPP_SNAPSHOT) {
                 $calculation = $this->bastItemSnapshotService->fromApprovedHpp($approvedHpp, $isWithoutWarranty);
             } else {
-                $calculation = $this->calculateRows(
+                $calculation = $this->calculationService->calculateRows(
                     $request->input('material_rows', []),
                     $request->input('service_rows', []),
                     false,
@@ -774,30 +771,16 @@ class LhppController extends Controller
 
             abort_if(! $lhpp, Response::HTTP_NOT_FOUND, 'Data BAST tidak ditemukan.');
 
-            $hasLockedChild = $terminType === 'termin_1'
-                && $lhpp->childLhppBasts()
-                    ->where(function ($query): void {
-                        $query
-                            ->where('approval_status', LhppBast::APPROVAL_REJECTED)
-                            ->orWhereHas('signatures', function ($signatureQuery): void {
-                                $signatureQuery->where('status', LhppBastSignature::STATUS_SIGNED);
-                            });
-                    })
-                    ->exists();
-
-            $isRejected = $lhpp->approval_status === LhppBast::APPROVAL_REJECTED;
-
-            if (! $isRejected && ($lhpp->isApprovalLocked() || $hasLockedChild)) {
+            if (Gate::denies('delete', $lhpp)) {
                 Log::warning('Blocked deletion of signed BAST/LHPP document.', [
                     'status_code' => Response::HTTP_FORBIDDEN,
                     'user_id' => $request->user()?->id,
                     'lhpp_bast_id' => $lhpp->id,
                     'nomor_order' => $lhpp->nomor_order,
                     'termin_type' => $lhpp->termin_type,
-                    'has_locked_child' => $hasLockedChild,
                 ]);
 
-                abort(Response::HTTP_FORBIDDEN, 'BAST/LHPP tidak dapat dihapus setelah proses approval menghasilkan keputusan.');
+                Gate::authorize('delete', $lhpp);
             }
 
             $nomorOrder = $lhpp->nomor_order;
@@ -820,9 +803,7 @@ class LhppController extends Controller
                     $nomorOrder,
                 ));
         } catch (Throwable $exception) {
-            if ($exception instanceof HttpExceptionInterface) {
-                throw $exception;
-            }
+            $this->rethrowExpectedException($exception);
 
             Log::error('Failed to delete PKM LHPP.', [
                 'status_code' => Response::HTTP_INTERNAL_SERVER_ERROR,
@@ -849,155 +830,7 @@ class LhppController extends Controller
 
             abort_if(! $lhpp, Response::HTTP_NOT_FOUND, 'Data BAST tidak ditemukan.');
 
-            $lhpp->loadMissing([
-                'images',
-                'garansi',
-                'signatures.signer:id,name,inisial',
-                'parentLhppBast.images',
-                'parentLhppBast.garansi',
-                'parentLhppBast.signatures.signer:id,name,inisial',
-                'parentLhppBast.purchaseOrder:id,order_id,purchase_order_number',
-                'parentLhppBast.order.purchaseOrder:id,order_id,purchase_order_number',
-                'hpp.order',
-                'hpp.outlineAgreement.unitWork.department',
-                'hpp.creator',
-                'hpp.signatures.signer:id,name,inisial',
-                'purchaseOrder:id,order_id,purchase_order_number',
-                'order.purchaseOrder:id,order_id,purchase_order_number',
-                'order.latestApprovedHpp.order',
-                'order.latestApprovedHpp.outlineAgreement.unitWork.department',
-                'order.latestApprovedHpp.creator',
-                'order.latestApprovedHpp.signatures.signer:id,name,inisial',
-            ]);
-
-            $finalDocumentSignature = $lhpp->finalSignedDocumentSignature();
-
-            if ($finalDocumentSignature?->hasUploadedSignedDocument()) {
-                abort_unless(
-                    Storage::disk('public')->exists($finalDocumentSignature->signed_document_path),
-                    Response::HTTP_NOT_FOUND
-                );
-
-                return response()->file(
-                    Storage::disk('public')->path($finalDocumentSignature->signed_document_path),
-                    [
-                        'Content-Type' => $finalDocumentSignature->signed_document_mime_type
-                            ?: (Storage::disk('public')->mimeType($finalDocumentSignature->signed_document_path) ?: 'application/octet-stream'),
-                        'Content-Disposition' => sprintf(
-                            'inline; filename="%s"',
-                            $finalDocumentSignature->signed_document_original_name
-                                ?: basename($finalDocumentSignature->signed_document_path)
-                        ),
-                    ],
-                );
-            }
-
-            $attachmentPath = $this->bastPdfAttachmentService->pdfPath($lhpp);
-            $attachedHpp = $lhpp->hpp ?: $lhpp->order?->latestApprovedHpp;
-            $terminOne = $terminType === 'termin_2' ? $lhpp->parentLhppBast : null;
-            $terminOneSignedSource = $terminOne ? $this->finalSignedMergeSource($terminOne) : null;
-            $terminOneAttachmentPath = ($terminOne && $terminOneSignedSource === null)
-                ? $this->bastPdfAttachmentService->pdfPath($terminOne)
-                : null;
-            $hppSignedSource = $attachedHpp ? $this->finalSignedMergeSource($attachedHpp) : null;
-
-            $generatedFilename = BastDisplayLabel::generatedBastPdfFilename(
-                $lhpp->nomor_order,
-                $terminType,
-                $terminType === 'termin_2'
-                    ? $lhpp->parentLhppBast?->garansi?->garansi_months
-                    : $lhpp->garansi?->garansi_months,
-            );
-
-            $pdfCache = app(\App\Services\Pdf\GeneratedPdfCache::class);
-            $bundleRevision = hash('sha256', serialize([
-                1,
-                $pdfCache->bastSingleRevision($lhpp),
-                $pdfCache->fileRevision($attachmentPath),
-                $terminOne ? $pdfCache->bastSingleRevision($terminOne) : null,
-                $pdfCache->fileRevision($terminOneAttachmentPath),
-                $attachedHpp ? $pdfCache->hppRevision($attachedHpp) : null,
-            ]));
-            $isFinal = $lhpp->approval_status === LhppBast::APPROVAL_APPROVED
-                && ($terminOne === null || $terminOne->approval_status === LhppBast::APPROVAL_APPROVED)
-                && ($attachedHpp === null || $attachedHpp->status === Hpp::STATUS_APPROVED);
-
-            return $pdfCache->inlineResponse(
-                $request,
-                'bast-bundle',
-                $bundleRevision,
-                $generatedFilename,
-                function () use (
-                    $pdfCache,
-                    $lhpp,
-                    $attachmentPath,
-                    $terminOne,
-                    $terminOneSignedSource,
-                    $terminOneAttachmentPath,
-                    $attachedHpp,
-                    $hppSignedSource,
-                ): string {
-                    $bastPdf = $pdfCache->rememberBinary(
-                        'bast-single',
-                        $pdfCache->bastSingleRevision($lhpp),
-                        fn (): string => Pdf::loadView('pkm.lhpp.pdf', [
-                            'lhpp' => $lhpp,
-                            'materialItems' => collect($lhpp->material_items ?? []),
-                            'serviceItems' => collect($lhpp->service_items ?? []),
-                        ])->setPaper('a4', 'portrait')->output(),
-                        isFinal: $lhpp->approval_status === LhppBast::APPROVAL_APPROVED,
-                    );
-
-                    $sources = [['type' => 'string', 'content' => $bastPdf]];
-                    if ($attachmentPath !== null) {
-                        $sources[] = ['type' => 'file', 'path' => $attachmentPath];
-                    }
-
-                    if ($terminOne) {
-                        if ($terminOneSignedSource !== null) {
-                            $sources[] = $terminOneSignedSource;
-                        } else {
-                            $terminOnePdf = $pdfCache->rememberBinary(
-                                'bast-single',
-                                $pdfCache->bastSingleRevision($terminOne),
-                                fn (): string => Pdf::loadView('pkm.lhpp.pdf', [
-                                    'lhpp' => $terminOne,
-                                    'materialItems' => collect($terminOne->material_items ?? []),
-                                    'serviceItems' => collect($terminOne->service_items ?? []),
-                                ])->setPaper('a4', 'portrait')->output(),
-                                isFinal: $terminOne->approval_status === LhppBast::APPROVAL_APPROVED,
-                            );
-                            $sources[] = ['type' => 'string', 'content' => $terminOnePdf];
-                        }
-
-                        if ($terminOneAttachmentPath !== null) {
-                            $sources[] = ['type' => 'file', 'path' => $terminOneAttachmentPath];
-                        }
-                    }
-
-                    if ($attachedHpp) {
-                        if ($hppSignedSource !== null) {
-                            $sources[] = $hppSignedSource;
-                        } else {
-                            $hppPdf = $pdfCache->rememberBinary(
-                                'hpp-single',
-                                $pdfCache->hppRevision($attachedHpp),
-                                fn (): string => Pdf::loadView('admin.hpp.hpppdf', [
-                                    'hpp' => $attachedHpp,
-                                ])->setPaper('a4', 'landscape')->output(),
-                                isFinal: $attachedHpp->status === Hpp::STATUS_APPROVED,
-                            );
-                            $sources[] = ['type' => 'string', 'content' => $hppPdf];
-                        }
-                    }
-
-                    return count($sources) > 1
-                        ? app(PdfMergeService::class)->mergeSources($sources, context: ['controller' => static::class])
-                        : $bastPdf;
-                },
-                isFinal: $isFinal,
-                headers: $this->pdfInlineHeaders($generatedFilename),
-            );
+            return $this->pdfBundleService->renderResponse($request, $lhpp, $terminType);
         } catch (Throwable $exception) {
             $this->rethrowExpectedException($exception);
             Log::error('Failed to generate PKM LHPP PDF.', [
@@ -1020,12 +853,13 @@ class LhppController extends Controller
         $signature = $this->resolveDiropsSignature($lhpp);
 
         abort_unless($signature?->hasUploadedSignedDocument(), Response::HTTP_NOT_FOUND);
-        abort_unless(Storage::disk('public')->exists($signature->signed_document_path), Response::HTTP_NOT_FOUND);
+        $absolutePath = PrivateDocumentStorage::path($signature->signed_document_path);
+        abort_unless($absolutePath !== null, Response::HTTP_NOT_FOUND);
 
         return response()->file(
-            Storage::disk('public')->path($signature->signed_document_path),
+            $absolutePath,
             [
-                'Content-Type' => $signature->signed_document_mime_type ?: (Storage::disk('public')->mimeType($signature->signed_document_path) ?: 'application/octet-stream'),
+                'Content-Type' => $signature->signed_document_mime_type ?: (PrivateDocumentStorage::mimeType($signature->signed_document_path) ?: 'application/octet-stream'),
                 'Content-Disposition' => 'inline; filename="'.$this->safeFilename(
                     $signature->signed_document_original_name ?: basename($signature->signed_document_path)
                 ).'"',
@@ -1114,89 +948,6 @@ class LhppController extends Controller
         return back()->with('status', $this->bulkNotificationService->resultMessage('BAST/LHPP', $result));
     }
 
-    /**
-     * @return array{type: string, path?: string, content?: string}|null
-     */
-    private function finalSignedMergeSource(Hpp|LhppBast $document): ?array
-    {
-        $finalDocumentSignature = $document->finalSignedDocumentSignature();
-
-        if (! $finalDocumentSignature?->hasUploadedSignedDocument()) {
-            return null;
-        }
-
-        $disk = Storage::disk('public');
-
-        if (! $disk->exists($finalDocumentSignature->signed_document_path)) {
-            return null;
-        }
-
-        $path = $disk->path($finalDocumentSignature->signed_document_path);
-        $mime = $finalDocumentSignature->signed_document_mime_type
-            ?: $disk->mimeType($finalDocumentSignature->signed_document_path);
-        $source = app(PdfMergeService::class)->fileToMergeSource($path, $mime);
-
-        abort_if(
-            $source === null,
-            Response::HTTP_UNPROCESSABLE_ENTITY,
-            'Dokumen final harus berupa PDF.'
-        );
-
-        return $source;
-    }
-
-    private function finalSignedPdfOutput(Hpp|LhppBast $document): ?string
-    {
-        $finalDocumentSignature = $document->finalSignedDocumentSignature();
-
-        if (! $finalDocumentSignature?->hasUploadedSignedDocument()) {
-            return null;
-        }
-
-        $disk = Storage::disk('public');
-
-        if (! $disk->exists($finalDocumentSignature->signed_document_path)) {
-            return null;
-        }
-
-        $path = $disk->path($finalDocumentSignature->signed_document_path);
-        $mime = $finalDocumentSignature->signed_document_mime_type
-            ?: $disk->mimeType($finalDocumentSignature->signed_document_path);
-        $pdfOutput = app(PdfMergeService::class)->fileToPdfOutput($path, $mime);
-
-        abort_if(
-            $pdfOutput === null,
-            Response::HTTP_UNPROCESSABLE_ENTITY,
-            'Dokumen final harus berupa PDF.'
-        );
-
-        return $pdfOutput;
-    }
-
-    /**
-     * @param  array<int, string>  $pdfOutputs
-     */
-    private function mergePdfOutputs(array $pdfOutputs): string
-    {
-        return app(PdfMergeService::class)->merge($pdfOutputs, context: [
-            'controller' => static::class,
-        ]);
-    }
-
-    /**
-     * @return array<string, string>
-     */
-    private function pdfInlineHeaders(string $filename): array
-    {
-        return [
-            'Content-Type' => 'application/pdf',
-            'Content-Disposition' => sprintf('inline; filename="%s"', $filename),
-            'Cache-Control' => 'no-store, no-cache, must-revalidate, max-age=0',
-            'Pragma' => 'no-cache',
-            'Expires' => '0',
-        ];
-    }
-
     private function resolveCurrentPendingSignature(LhppBast $lhpp): ?LhppBastSignature
     {
         $lhpp->loadMissing('signatures');
@@ -1222,58 +973,6 @@ class LhppController extends Controller
         return $filename !== '' ? str_replace('"', '', $filename) : 'document';
     }
 
-    private function eligibleOrders(?int $exceptOrderId = null): Collection
-    {
-        $existingOrderIds = LhppBast::query()
-            ->where('termin_type', 'termin_1')
-            ->when($exceptOrderId !== null, fn ($query) => $query->where('order_id', '!=', $exceptOrderId))
-            ->pluck('order_id');
-
-        return Order::query()
-            ->with([
-                'latestApprovedHpp' => fn ($query) => $query->select([
-                    'hpps.id',
-                    'hpps.order_id',
-                    'hpps.outline_agreement_id',
-                    'hpps.approval_case',
-                    'hpps.total_keseluruhan',
-                    'hpps.item_groups',
-                ]),
-                'purchaseOrder:id,order_id,hpp_id,purchase_order_number,target_penyelesaian,progress_pekerjaan,tanggal_mulai_pekerjaan,tanggal_selesai_pekerjaan,created_at,updated_at',
-                'initialWork:id,order_id,target_penyelesaian,progress_pekerjaan,tanggal_mulai_pekerjaan,tanggal_selesai_pekerjaan,created_at,updated_at',
-                'garansi:id,order_id,garansi_months',
-            ])
-            ->where(function ($query): void {
-                $query
-                    ->whereHas('purchaseOrder', function ($purchaseOrderQuery): void {
-                        $purchaseOrderQuery
-                            ->whereNotNull('purchase_order_number')
-                            ->whereRaw("TRIM(purchase_order_number) <> ''")
-                            ->where('progress_pekerjaan', 100);
-                    })
-                    ->orWhereHas('initialWork', function ($initialWorkQuery): void {
-                        $initialWorkQuery->where('progress_pekerjaan', 100);
-                    });
-            })
-            ->whereHas('latestApprovedHpp')
-            ->whereHas('garansi')
-            ->when($existingOrderIds->isNotEmpty(), fn ($query) => $query->whereNotIn('id', $existingOrderIds))
-            ->latest('id')
-            ->get([
-                'id',
-                'nomor_order',
-                'notifikasi',
-                'nama_pekerjaan',
-                'unit_kerja',
-                'seksi',
-            ]);
-    }
-
-    private function resolveEligibleOrder(mixed $nomorOrder, ?int $exceptOrderId = null): ?Order
-    {
-        return $this->eligibleOrders($exceptOrderId)->firstWhere('nomor_order', trim((string) $nomorOrder));
-    }
-
     /**
      * @return array{0: Order|null, 1: LhppBast|null}
      */
@@ -1290,10 +989,10 @@ class LhppController extends Controller
                 return [null, null];
             }
 
-            return [$this->loadOrderWithRelations($parentLhpp->order), $parentLhpp];
+            return [$this->formViewModel->loadOrderWithRelations($parentLhpp->order), $parentLhpp];
         }
 
-        return [$this->resolveEligibleOrder($nomorOrder), null];
+        return [$this->formViewModel->resolveEligibleOrder($nomorOrder), null];
     }
 
     /**
@@ -1307,31 +1006,10 @@ class LhppController extends Controller
             abort_if(! $parentLhpp, Response::HTTP_NOT_FOUND, 'BAST Termin 1 tidak ditemukan.');
             abort_if((int) ($parentLhpp->garansi?->garansi_months ?? -1) === 0, Response::HTTP_BAD_REQUEST, 'BAST Termin 2 tidak diperlukan untuk order tanpa garansi.');
 
-            return [$this->loadOrderWithRelations($parentLhpp->order), $parentLhpp];
+            return [$this->formViewModel->loadOrderWithRelations($parentLhpp->order), $parentLhpp];
         }
 
-        return [$this->loadOrderWithRelations($lhpp->order), null];
-    }
-
-    private function loadOrderWithRelations(?Order $order): ?Order
-    {
-        if (! $order) {
-            return null;
-        }
-
-        return $order->loadMissing([
-            'latestApprovedHpp' => fn ($query) => $query->select([
-                'hpps.id',
-                'hpps.order_id',
-                'hpps.outline_agreement_id',
-                'hpps.approval_case',
-                'hpps.total_keseluruhan',
-                'hpps.item_groups',
-            ]),
-            'purchaseOrder:id,order_id,hpp_id,purchase_order_number,target_penyelesaian,progress_pekerjaan,tanggal_mulai_pekerjaan,tanggal_selesai_pekerjaan,created_at,updated_at',
-            'initialWork:id,order_id,target_penyelesaian,progress_pekerjaan,tanggal_mulai_pekerjaan,tanggal_selesai_pekerjaan,created_at,updated_at',
-            'garansi:id,order_id,garansi_months',
-        ]);
+        return [$this->formViewModel->loadOrderWithRelations($lhpp->order), null];
     }
 
     private function resolveLhppByOrderAndTermin(string $nomorOrder, string $terminType): ?LhppBast
@@ -1341,17 +1019,6 @@ class LhppController extends Controller
             ->where('nomor_order', $nomorOrder)
             ->where('termin_type', $terminType)
             ->first();
-    }
-
-    private function resolveJobSource(Order $order): mixed
-    {
-        $purchaseOrder = $order->purchaseOrder;
-
-        if ($purchaseOrder && filled($purchaseOrder->purchase_order_number)) {
-            return $purchaseOrder;
-        }
-
-        return $order->initialWork ?: $purchaseOrder;
     }
 
     /**
@@ -1366,11 +1033,11 @@ class LhppController extends Controller
             ];
         }
 
-        $jobSource = $this->resolveJobSource($order);
+        $jobSource = $this->formViewModel->resolveJobSource($order);
 
         return [
-            $fallbackStartDate ?: $this->resolveJobStartDate($jobSource),
-            $fallbackFinishDate ?: $this->resolveJobFinishDate($jobSource),
+            $fallbackStartDate ?: $this->formViewModel->resolveJobStartDate($jobSource),
+            $fallbackFinishDate ?: $this->formViewModel->resolveJobFinishDate($jobSource),
         ];
     }
 
@@ -1410,279 +1077,6 @@ class LhppController extends Controller
             ->where('order_id', $order->id)
             ->whereNull('lhpp_bast_id')
             ->update(['lhpp_bast_id' => $lhpp->id]);
-    }
-
-    private function mapOrderOption(Order $order): array
-    {
-        $jobSource = $this->resolveJobSource($order);
-        $approvedHpp = $order->latestApprovedHpp;
-        $isWithoutWarranty = (int) ($order->garansi?->garansi_months ?? -1) === 0;
-        $hppSnapshot = $approvedHpp
-            ? $this->bastItemSnapshotService->fromApprovedHpp($approvedHpp, $isWithoutWarranty)
-            : ['material_rows' => [], 'service_rows' => []];
-
-        return [
-            'nomor_order' => (string) $order->nomor_order,
-            'notifikasi' => (string) ($order->notifikasi ?? ''),
-            'deskripsi_pekerjaan' => (string) ($order->nama_pekerjaan ?? ''),
-            'unit_kerja_peminta' => (string) ($order->seksi ?: $order->unit_kerja ?: ''),
-            'unit_kerja' => (string) ($order->unit_kerja ?? ''),
-            'seksi' => (string) ($order->seksi ?? ''),
-            'purchase_order_number' => (string) ($order->purchaseOrder?->purchase_order_number ?? ''),
-            'nilai_ece' => (string) ($approvedHpp?->total_keseluruhan ?? '0.00'),
-            'hpp_id' => $approvedHpp?->id,
-            'has_approved_hpp' => $approvedHpp !== null,
-            'hpp_total' => (string) ($approvedHpp?->total_keseluruhan ?? '0.00'),
-            'garansi_months' => $order->garansi?->garansi_months,
-            'hpp_material_rows' => $hppSnapshot['material_rows'],
-            'hpp_service_rows' => $hppSnapshot['service_rows'],
-            'tanggal_mulai_pekerjaan' => $this->formatOptionalDate($this->resolveJobStartDate($jobSource)),
-            'tanggal_selesai_pekerjaan' => $this->formatOptionalDate($this->resolveJobFinishDate($jobSource)),
-        ];
-    }
-
-    /**
-     * @return list<array<string, string>>
-     */
-    private function buildRowsFromHpp(?Hpp $hpp, string $type): array
-    {
-        if (! $hpp || ! is_array($hpp->item_groups)) {
-            return [];
-        }
-
-        $snapshot = $this->bastItemSnapshotService->fromApprovedHpp($hpp, false);
-
-        return $type === 'service' ? $snapshot['service_rows'] : $snapshot['material_rows'];
-    }
-
-    private function resolveJobStartDate(mixed $jobSource): mixed
-    {
-        if (! $jobSource) {
-            return null;
-        }
-
-        if ($jobSource->tanggal_mulai_pekerjaan) {
-            return $jobSource->tanggal_mulai_pekerjaan;
-        }
-
-        return (int) ($jobSource->progress_pekerjaan ?? 0) >= 11
-            ? $jobSource->created_at
-            : null;
-    }
-
-    private function resolveJobFinishDate(mixed $jobSource): mixed
-    {
-        if (! $jobSource) {
-            return null;
-        }
-
-        if ($jobSource->tanggal_selesai_pekerjaan) {
-            return $jobSource->tanggal_selesai_pekerjaan;
-        }
-
-        return (int) ($jobSource->progress_pekerjaan ?? 0) >= 100
-            ? $jobSource->updated_at
-            : null;
-    }
-
-    private function formatOptionalDate(mixed $date): string
-    {
-        if (! $date) {
-            return '';
-        }
-
-        if (method_exists($date, 'format')) {
-            return $date->format('Y-m-d');
-        }
-
-        return (string) $date;
-    }
-
-    /**
-     * @param  array<string, string>  $meta
-     */
-    private function buildFormView(Request $request, ?LhppBast $lhpp, array $meta, string $terminType, ?LhppBast $parentLhpp = null): View
-    {
-        $lhpp?->loadMissing(['images', 'hpp', 'vendorSection', 'parentLhppBast.hpp', 'parentLhppBast.images', 'parentLhppBast.vendorSection']);
-        $parentLhpp?->loadMissing(['images', 'hpp', 'vendorSection']);
-
-        $sourceLhpp = $lhpp ?? $parentLhpp;
-        $currentOrder = $sourceLhpp?->order ? $this->loadOrderWithRelations($sourceLhpp->order) : null;
-        $orders = $currentOrder ? collect([$currentOrder]) : $this->eligibleOrders();
-
-        $orderOptions = $orders
-            ->filter()
-            ->unique('id')
-            ->map(fn (Order $order): array => $this->mapOrderOption($order))
-            ->values();
-
-        $selectedOrder = trim((string) old(
-            'nomor_order',
-            $currentOrder?->nomor_order
-                ?? ($request->string('order')->toString() !== '' ? $request->string('order')->toString() : '')
-        ));
-
-        if ($selectedOrder === '' || ! $orderOptions->firstWhere('nomor_order', $selectedOrder)) {
-            $selectedOrder = (string) ($orderOptions->first()['nomor_order'] ?? '');
-        }
-        $selectedOrderModel = $orders->firstWhere('nomor_order', $selectedOrder);
-
-        $contractCatalog = $this->resolveContractCatalog();
-
-        $tipePekerjaanOptions = LhppBast::tipePekerjaanOptions();
-        $selectedTipePekerjaan = old('tipe_pekerjaan');
-
-        if ($selectedTipePekerjaan === null) {
-            if (filled($lhpp?->tipe_pekerjaan)) {
-                $currentTipe = (string) $lhpp->tipe_pekerjaan;
-                $currentSectionName = (string) ($lhpp->vendorSection?->name ?? '');
-
-                if (($meta['isFormLocked'] ?? false) || array_key_exists($currentTipe, $tipePekerjaanOptions)) {
-                    $selectedTipePekerjaan = $currentTipe;
-                } elseif ($currentSectionName !== '' && array_key_exists($currentSectionName, $tipePekerjaanOptions)) {
-                    $selectedTipePekerjaan = $currentSectionName;
-                } else {
-                    $selectedTipePekerjaan = '';
-                }
-            } elseif ($parentLhpp !== null) {
-                $parentTipe = (string) ($parentLhpp->tipe_pekerjaan ?? '');
-                $parentSectionName = (string) ($parentLhpp->vendorSection?->name ?? '');
-
-                if ($parentTipe !== '' && array_key_exists($parentTipe, $tipePekerjaanOptions)) {
-                    $selectedTipePekerjaan = $parentTipe;
-                } elseif ($parentSectionName !== '' && array_key_exists($parentSectionName, $tipePekerjaanOptions)) {
-                    $selectedTipePekerjaan = $parentSectionName;
-                } else {
-                    $selectedTipePekerjaan = '';
-                }
-            } else {
-                $selectedTipePekerjaan = '';
-            }
-        }
-
-        $approvalSignerPreview = app(ApprovalFlowSignerPreview::class)
-            ->bastPreviewPayload($orders, $tipePekerjaanOptions, $lhpp);
-
-        $isWithoutWarranty = $terminType === 'termin_1'
-            && (int) ($selectedOrderModel?->garansi?->garansi_months ?? $lhpp?->garansi?->garansi_months ?? -1) === 0;
-        $itemSource = $terminType === 'termin_2'
-            ? ($parentLhpp?->item_source ?? LhppBast::ITEM_SOURCE_MANUAL)
-            : $this->normalizeItemSource(old(
-                'item_source',
-                $lhpp?->item_source ?? LhppBast::ITEM_SOURCE_HPP_SNAPSHOT
-            ));
-        $itemSourceLocked = $terminType === 'termin_2'
-            || ($lhpp !== null && ! $lhpp->canChangeItemSource());
-
-        if ($terminType === 'termin_2' && $parentLhpp) {
-            $calculation = $this->bastItemSnapshotService->fromParentBast($parentLhpp);
-        } elseif ($itemSource === LhppBast::ITEM_SOURCE_HPP_SNAPSHOT) {
-            $sourceHpp = $lhpp?->hpp ?: $selectedOrderModel?->latestApprovedHpp;
-            $calculation = $sourceHpp
-                ? $this->bastItemSnapshotService->fromApprovedHpp($sourceHpp, $isWithoutWarranty)
-                : $this->calculateRows([], [], false, $isWithoutWarranty);
-        } else {
-            $emptyRow = [
-                'contract_item_id' => null,
-                'jenis_item' => '',
-                'kategori_item' => '',
-                'name' => '',
-                'volume' => '',
-                'unit' => '',
-                'unit_price_raw' => '',
-                'unit_price' => '',
-                'amount' => '0.00',
-                'amount_display' => '0',
-            ];
-            $materialRows = collect(old('material_rows', $lhpp?->material_items ?? [$emptyRow]))
-                ->map(fn (array $row): array => $this->enrichLhppItemRow($row, $contractCatalog))
-                ->values();
-            $serviceRows = collect(old('service_rows', $lhpp?->service_items ?? [$emptyRow]))
-                ->map(fn (array $row): array => $this->enrichLhppItemRow($row, $contractCatalog))
-                ->values();
-
-            try {
-                $calculation = $this->calculateRows(
-                    $materialRows->all(),
-                    $serviceRows->all(),
-                    false,
-                    $isWithoutWarranty,
-                );
-            } catch (ValidationException) {
-                $calculation = $this->calculateRows([], [], false, $isWithoutWarranty);
-            }
-
-            if ($calculation['material_rows'] === []) {
-                $calculation['material_rows'] = $materialRows->all();
-            }
-            if ($calculation['service_rows'] === []) {
-                $calculation['service_rows'] = $serviceRows->all();
-            }
-        }
-
-        return view('dashboards.pkm', [
-            'pageTitle' => $meta['pageTitle'],
-            'pageDescription' => $meta['pageDescription'],
-            'bastOrderOptions' => $orderOptions,
-            'selectedBastOrder' => $selectedOrder,
-            'selectedThreshold' => old('approval_threshold', $lhpp?->approval_threshold ?? $this->resolveThresholdFromTotals($terminType, $calculation['totals'], $isWithoutWarranty)),
-            'selectedApprovalFlow' => array_values((array) old('approval_flow', $lhpp?->approval_flow ?? [])),
-            'approvalFlowMatrix' => BastApprovalFlow::flowMatrix($terminType),
-            'selectedTipePekerjaan' => $selectedTipePekerjaan,
-            'tipePekerjaanOptions' => $tipePekerjaanOptions,
-            'approvalSignerPreview' => $approvalSignerPreview,
-            'bastDate' => old('tanggal_bast', optional($lhpp?->tanggal_bast)->format('Y-m-d') ?? now()->format('Y-m-d')),
-            'tanggalMulaiPekerjaan' => old('tanggal_mulai_pekerjaan', optional($lhpp?->tanggal_mulai_pekerjaan)->format('Y-m-d') ?? optional($parentLhpp?->tanggal_mulai_pekerjaan)->format('Y-m-d')),
-            'tanggalSelesaiPekerjaan' => old('tanggal_selesai_pekerjaan', optional($lhpp?->tanggal_selesai_pekerjaan)->format('Y-m-d') ?? optional($parentLhpp?->tanggal_selesai_pekerjaan)->format('Y-m-d')),
-            'useFixedWorkDates' => (bool) ($lhpp || $parentLhpp),
-            'existingImages' => $this->buildExistingImageList($lhpp, $parentLhpp, $isWithoutWarranty)->all(),
-            'existingAttachment' => filled($lhpp?->attachment_pdf_path) ? [
-                'name' => $lhpp->attachment_pdf_original_name ?: basename((string) $lhpp->attachment_pdf_path),
-                'size' => $lhpp->attachment_pdf_size,
-            ] : null,
-            'initialMaterialRows' => $calculation['material_rows'],
-            'initialServiceRows' => $calculation['service_rows'],
-            'initialCalculation' => $calculation['totals'],
-            'contractCatalog' => $contractCatalog,
-            'formTitle' => $meta['formTitle'],
-            'formAction' => $meta['formAction'],
-            'formMethod' => $meta['formMethod'],
-            'submitLabel' => $meta['submitLabel'],
-            'terminType' => $terminType,
-            'terminLabel' => $this->terminLabel($terminType),
-            'documentNo' => $lhpp?->document_no ?: ($terminType === 'termin_2' ? $parentLhpp?->document_no : null),
-            'isWithoutWarranty' => $isWithoutWarranty,
-            'itemSource' => $itemSource,
-            'itemSourceLocked' => $itemSourceLocked,
-            'isFormLocked' => (bool) ($meta['isFormLocked'] ?? false),
-        ]);
-    }
-
-    private function buildExistingImageList(
-        ?LhppBast $lhpp,
-        ?LhppBast $parentLhpp = null,
-        bool $isWithoutWarranty = false
-    ): Collection {
-        $parentImages = collect($parentLhpp?->images ?? [])
-            ->map(fn (LhppBastImage $image): array => [
-                'name' => $image->file_name ?: basename((string) $image->file_path),
-                'url' => $image->file_path ? Storage::disk('public')->url($image->file_path) : null,
-                'source' => $isWithoutWarranty ? 'BAST/LHPP' : 'Termin 1',
-            ]);
-
-        $ownImages = collect($lhpp?->images ?? [])
-            ->map(fn (LhppBastImage $image): array => [
-                'name' => $image->file_name ?: basename((string) $image->file_path),
-                'url' => $image->file_path ? Storage::disk('public')->url($image->file_path) : null,
-                'source' => ($lhpp?->termin_type === 'termin_2')
-                    ? 'Tambahan Termin 2'
-                    : ($isWithoutWarranty ? 'BAST/LHPP' : 'Termin 1'),
-            ]);
-
-        return $parentImages
-            ->concat($ownImages)
-            ->unique(fn (array $image): string => (string) ($image['url'] ?? $image['name']))
-            ->values();
     }
 
     private function shouldStartBastApproval(LhppBast $lhpp): bool
@@ -1777,18 +1171,6 @@ class LhppController extends Controller
     }
 
     /**
-     * @param  array<string, string>  $totals
-     */
-    private function resolveThresholdFromTotals(string $terminType, array $totals, bool $isWithoutWarranty = false): string
-    {
-        $amount = $terminType === 'termin_2'
-            ? (float) ($totals['termin_2_nilai'] ?? 0)
-            : (float) ($totals['termin_1_nilai'] ?? 0);
-
-        return $amount > 250000000 ? 'over_250' : 'under_250';
-    }
-
-    /**
      * @param  array<string, mixed>  $totals
      * @return array{approval_threshold: string, approval_case: ?string, approval_flow: list<string>}
      */
@@ -1799,7 +1181,7 @@ class LhppController extends Controller
         bool $isWithoutWarranty,
         LhppBast $approvalContext
     ): array {
-        $threshold = $this->resolveThresholdFromTotals($terminType, $totals, $isWithoutWarranty);
+        $threshold = $this->calculationService->resolveThresholdFromTotals($terminType, $totals, $isWithoutWarranty);
         $this->ensureTerminTwoExcludesRequesterManager($terminType, $submittedFlow);
         $baseFlow = BastApprovalFlow::resolveApprovalFlow($threshold, $terminType);
 
@@ -2073,10 +1455,10 @@ class LhppController extends Controller
             ]);
         }
 
-        $path = $file->storeAs(
+        $path = PrivateDocumentStorage::storeUploadedFile(
+            $file,
             "lhpp-basts/{$nomorOrder}/{$terminType}/attachments",
             'lampiran-bast-'.now()->format('YmdHis').'-'.Str::uuid().'.pdf',
-            'public'
         );
 
         return [
@@ -2103,349 +1485,13 @@ class LhppController extends Controller
         }
 
         try {
-            Storage::disk('public')->delete(ltrim($path, '/'));
+            PrivateDocumentStorage::delete($path);
         } catch (Throwable $exception) {
             Log::warning('Failed to clean up BAST PDF attachment.', [
                 'path' => $path,
                 'error' => $exception->getMessage(),
             ]);
         }
-    }
-
-    /**
-     * @param  array<int, array<string, mixed>>  $materialRows
-     * @param  array<int, array<string, mixed>>  $serviceRows
-     * @return array<string, mixed>
-     */
-    private function calculateRows(
-        array $materialRows,
-        array $serviceRows,
-        bool $preserveEmptyRows = false,
-        bool $isWithoutWarranty = false
-    ): array {
-        $normalizedMaterialRows = $this->normalizeItemRows($materialRows, $preserveEmptyRows, 'material');
-        $normalizedServiceRows = $this->normalizeItemRows($serviceRows, $preserveEmptyRows, 'service');
-
-        $subtotalMaterial = $this->sumAmounts($normalizedMaterialRows);
-        $subtotalJasa = $this->sumAmounts($normalizedServiceRows);
-        $totalAktualBiaya = $this->addCurrencyDecimals($subtotalMaterial, $subtotalJasa);
-
-        if ($isWithoutWarranty) {
-            $termin1Nilai = $totalAktualBiaya;
-            $termin2Nilai = '0.00';
-        } else {
-            $termin1Nilai = $this->multiplyCurrencyDecimal($totalAktualBiaya, '0.95');
-            $termin2Nilai = $this->subtractCurrencyDecimals($totalAktualBiaya, $termin1Nilai);
-        }
-
-        return [
-            'material_rows' => $normalizedMaterialRows,
-            'service_rows' => $normalizedServiceRows,
-            'totals' => [
-                'subtotal_material' => $subtotalMaterial,
-                'subtotal_jasa' => $subtotalJasa,
-                'total_aktual_biaya' => $totalAktualBiaya,
-                'termin_1_nilai' => $termin1Nilai,
-                'termin_2_nilai' => $termin2Nilai,
-                'subtotal_material_display' => $this->displayCurrency($subtotalMaterial),
-                'subtotal_jasa_display' => $this->displayCurrency($subtotalJasa),
-                'total_aktual_biaya_display' => $this->displayCurrency($totalAktualBiaya),
-                'termin_1_nilai_display' => $this->displayCurrency($termin1Nilai),
-                'termin_2_nilai_display' => $this->displayCurrency($termin2Nilai),
-            ],
-        ];
-    }
-
-    /**
-     * @param  array<int, array<string, mixed>>  $rows
-     * @return array<int, array<string, string>>
-     */
-    private function normalizeItemRows(array $rows, bool $preserveEmptyRows = false, string $group = 'service'): array
-    {
-        $normalizedRows = [];
-
-        foreach ($rows as $row) {
-            $contractItem = null;
-            if (filled($row['contract_item_id'] ?? null)) {
-                $contractItem = FabricationConstructionContract::query()->find($row['contract_item_id']);
-            }
-
-            $jenisItem = trim((string) ($contractItem?->jenis_item ?? $row['jenis_item'] ?? ''));
-            $kategoriItem = trim((string) ($contractItem?->kategori_item ?? $row['kategori_item'] ?? ''));
-            $name = trim((string) ($contractItem?->nama_item ?? $row['name'] ?? ''));
-            $volume = $this->normalizeNumericString($row['volume'] ?? '');
-            $unit = trim((string) ($contractItem?->satuan ?? $row['unit'] ?? 'Jam'));
-            $unitPrice = $this->normalizeCurrencyDecimal($contractItem?->harga_satuan ?? '');
-
-            if ($name !== '' && ! $contractItem) {
-                throw ValidationException::withMessages(['items' => "Item {$name} tidak ditemukan pada katalog kontrak. Pilih ulang item."]);
-            }
-            if ($contractItem) {
-                $isMaterial = str_contains(Str::upper($jenisItem), 'MATERIAL');
-                if (($group === 'material') !== $isMaterial) {
-                    throw ValidationException::withMessages(['items' => "Item {$name} tidak sesuai kelompok {$group}."]);
-                }
-                if (! $preserveEmptyRows && (float) $volume <= 0) {
-                    throw ValidationException::withMessages(['items' => "Volume item {$name} wajib lebih besar dari nol."]);
-                }
-            }
-            $amount = $this->multiplyCurrencyDecimal($volume, $unitPrice);
-
-            if ($name === '' && $this->isZeroNumericString($volume) && $this->isZeroCurrency($unitPrice)) {
-                if (! $preserveEmptyRows) {
-                    continue;
-                }
-
-                $normalizedRows[] = [
-                    'contract_item_id' => '',
-                    'jenis_item' => $jenisItem,
-                    'kategori_item' => $kategoriItem,
-                    'name' => '',
-                    'volume' => '',
-                    'unit' => $unit !== 'Jam' ? $unit : '',
-                    'unit_price_raw' => '',
-                    'unit_price' => '',
-                    'amount' => '0.00',
-                    'amount_display' => '0',
-                ];
-
-                continue;
-            }
-
-            $normalizedRows[] = [
-                'jenis_item' => $jenisItem,
-                'kategori_item' => $kategoriItem,
-                'contract_item_id' => $contractItem?->id,
-                'name' => $name,
-                'volume' => $volume === '0' ? '' : $volume,
-                'unit' => $unit !== '' ? $unit : 'Jam',
-                'unit_price_raw' => $unitPrice,
-                'unit_price' => $this->displayEditableCurrency($unitPrice),
-                'amount' => $amount,
-                'amount_display' => $this->displayCurrency($amount),
-            ];
-        }
-
-        return $normalizedRows;
-    }
-
-    /**
-     * @return list<array<string, string>>
-     */
-    private function resolveContractCatalog(): array
-    {
-        return FabricationConstructionContract::query()
-            ->whereNotNull('nama_item')
-            ->whereRaw("TRIM(nama_item) <> ''")
-            ->orderBy('jenis_item')
-            ->orderBy('kategori_item')
-            ->orderBy('nama_item')
-            ->get()
-            ->map(fn (FabricationConstructionContract $item): array => [
-                'id' => (string) $item->id,
-                'jenis_item' => trim((string) $item->jenis_item),
-                'kategori_item' => trim((string) ($item->kategori_item ?? '')),
-                'nama_item' => trim((string) $item->nama_item),
-                'satuan' => trim((string) $item->satuan),
-                'harga_satuan' => $this->displayEditableCurrency((string) $item->harga_satuan),
-                'harga_satuan_raw' => $this->normalizeCurrencyDecimal($item->harga_satuan),
-            ])
-            ->values()
-            ->all();
-    }
-
-    /**
-     * @param  array<string, mixed>  $row
-     * @param  list<array<string, string>>  $contractCatalog
-     * @return array<string, mixed>
-     */
-    private function enrichLhppItemRow(array $row, array $contractCatalog): array
-    {
-        $enriched = [
-            'contract_item_id' => $row['contract_item_id'] ?? null,
-            'jenis_item' => trim((string) ($row['jenis_item'] ?? '')),
-            'sub_jenis_item' => trim((string) ($row['sub_jenis_item'] ?? '')),
-            'kategori_item' => trim((string) ($row['kategori_item'] ?? '')),
-            'name' => trim((string) ($row['name'] ?? '')),
-            'jumlah_item' => trim((string) ($row['jumlah_item'] ?? '')),
-            'volume' => $row['volume'] ?? '',
-            'unit' => trim((string) ($row['unit'] ?? '')),
-            'unit_price' => $row['unit_price'] ?? '',
-            'unit_price_raw' => $row['unit_price_raw'] ?? $row['unit_price'] ?? '',
-            'amount' => $row['amount'] ?? '0.00',
-            'amount_display' => $row['amount_display'] ?? '0',
-            'keterangan' => trim((string) ($row['keterangan'] ?? '')),
-        ];
-
-        if ($enriched['name'] === '') {
-            return $enriched;
-        }
-
-        $matchedItem = collect($contractCatalog)
-            ->first(function (array $item) use ($enriched): bool {
-                if (($item['nama_item'] ?? '') !== $enriched['name']) {
-                    return false;
-                }
-
-                if ($enriched['jenis_item'] !== '' && ($item['jenis_item'] ?? '') !== $enriched['jenis_item']) {
-                    return false;
-                }
-
-                if ($enriched['kategori_item'] !== '' && ($item['kategori_item'] ?? '') !== $enriched['kategori_item']) {
-                    return false;
-                }
-
-                return true;
-            });
-
-        if (! $matchedItem) {
-            $matchedItem = collect($contractCatalog)
-                ->first(fn (array $item): bool => ($item['nama_item'] ?? '') === $enriched['name']);
-        }
-
-        if ($matchedItem) {
-            $enriched['contract_item_id'] = $matchedItem['id'] ?? null;
-        }
-
-        if (! $matchedItem) {
-            return $enriched;
-        }
-
-        $enriched['jenis_item'] = $enriched['jenis_item'] !== '' ? $enriched['jenis_item'] : (string) ($matchedItem['jenis_item'] ?? '');
-        $enriched['kategori_item'] = $enriched['kategori_item'] !== '' ? $enriched['kategori_item'] : (string) ($matchedItem['kategori_item'] ?? '');
-        $enriched['unit'] = $enriched['unit'] !== '' ? $enriched['unit'] : (string) ($matchedItem['satuan'] ?? '');
-        $enriched['unit_price'] = $enriched['unit_price'] !== '' ? $enriched['unit_price'] : (string) ($matchedItem['harga_satuan'] ?? '');
-        $enriched['unit_price_raw'] = $enriched['unit_price_raw'] !== '' ? $enriched['unit_price_raw'] : (string) ($matchedItem['harga_satuan_raw'] ?? '');
-
-        return $enriched;
-    }
-
-    /**
-     * @param  array<int, array<string, string>>  $rows
-     */
-    private function sumAmounts(array $rows): string
-    {
-        $total = '0.00';
-
-        foreach ($rows as $row) {
-            $total = $this->addCurrencyDecimals($total, $row['amount'] ?? '0.00');
-        }
-
-        return $total;
-    }
-
-    private function normalizeNumericString(mixed $value): string
-    {
-        $normalized = preg_replace('/[^0-9,.\-]/', '', trim((string) $value)) ?? '';
-
-        if ($normalized === '' || $normalized === '-' || $normalized === '.' || $normalized === ',') {
-            return '0';
-        }
-
-        $isNegative = str_starts_with($normalized, '-');
-        $unsigned = ltrim($normalized, '-');
-
-        if (str_contains($unsigned, ',') && str_contains($unsigned, '.')) {
-            $lastComma = strrpos($unsigned, ',');
-            $lastDot = strrpos($unsigned, '.');
-
-            if ($lastComma !== false && $lastDot !== false && $lastComma > $lastDot) {
-                $unsigned = str_replace('.', '', $unsigned);
-                $unsigned = str_replace(',', '.', $unsigned);
-            } else {
-                $unsigned = str_replace(',', '', $unsigned);
-            }
-        } elseif (str_contains($unsigned, ',')) {
-            $unsigned = str_replace(',', '.', $unsigned);
-        } elseif (substr_count($unsigned, '.') > 1) {
-            $unsigned = str_replace('.', '', $unsigned);
-        }
-
-        if (str_contains($unsigned, '.')) {
-            [$integer, $decimal] = array_pad(explode('.', $unsigned, 2), 2, '');
-            $integer = ltrim($integer, '0');
-            $decimal = rtrim($decimal, '0');
-
-            $normalizedNumber = ($integer === '' ? '0' : $integer).($decimal !== '' ? ".{$decimal}" : '');
-
-            return $isNegative ? "-{$normalizedNumber}" : $normalizedNumber;
-        }
-
-        $integer = ltrim($unsigned, '0');
-        $normalizedNumber = $integer === '' ? '0' : $integer;
-
-        return $isNegative ? "-{$normalizedNumber}" : $normalizedNumber;
-    }
-
-    private function normalizeCurrencyDecimal(mixed $value): string
-    {
-        $normalized = $this->normalizeNumericString($value);
-
-        if (! str_contains($normalized, '.')) {
-            return $normalized.'.00';
-        }
-
-        [$integer, $decimal] = array_pad(explode('.', $normalized, 2), 2, '');
-        $decimal = substr(str_pad($decimal, 2, '0'), 0, 2);
-
-        return "{$integer}.{$decimal}";
-    }
-
-    private function multiplyCurrencyDecimal(string $left, string $right): string
-    {
-        return number_format(
-            (float) $this->normalizeNumericString($left) * (float) $this->normalizeCurrencyDecimal($right),
-            2,
-            '.',
-            ''
-        );
-    }
-
-    private function addCurrencyDecimals(string $left, string $right): string
-    {
-        return number_format(
-            (float) $this->normalizeCurrencyDecimal($left) + (float) $this->normalizeCurrencyDecimal($right),
-            2,
-            '.',
-            ''
-        );
-    }
-
-    private function subtractCurrencyDecimals(string $left, string $right): string
-    {
-        return number_format(
-            (float) $this->normalizeCurrencyDecimal($left) - (float) $this->normalizeCurrencyDecimal($right),
-            2,
-            '.',
-            ''
-        );
-    }
-
-    private function normalizeItemSource(mixed $value): string
-    {
-        return $value === LhppBast::ITEM_SOURCE_HPP_SNAPSHOT
-            ? LhppBast::ITEM_SOURCE_HPP_SNAPSHOT
-            : LhppBast::ITEM_SOURCE_MANUAL;
-    }
-
-    private function isZeroNumericString(string $value): bool
-    {
-        return (float) $this->normalizeNumericString($value) === 0.0;
-    }
-
-    private function isZeroCurrency(string $value): bool
-    {
-        return (float) $this->normalizeCurrencyDecimal($value) === 0.0;
-    }
-
-    private function displayCurrency(string $value): string
-    {
-        return number_format((float) $this->normalizeCurrencyDecimal($value), 0, ',', '.');
-    }
-
-    private function displayEditableCurrency(string $value): string
-    {
-        return number_format((float) $this->normalizeCurrencyDecimal($value), 0, ',', '.');
     }
 
     private function rethrowExpectedException(Throwable $exception): void

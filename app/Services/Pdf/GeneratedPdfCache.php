@@ -13,6 +13,7 @@ use App\Models\OrderScopeOfWork;
 use App\Models\QualityControlReport;
 use App\Models\WorkshopHandover;
 use App\Services\Approvals\ApprovalPreviewFiles;
+use App\Support\PrivateDocumentStorage;
 use App\Support\SignatureImageStorage;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Database\Eloquent\Model;
@@ -206,7 +207,6 @@ class GeneratedPdfCache
 
     public function hppRevision(Hpp $hpp): string
     {
-        $publicDisk = Storage::disk('public');
         $signatures = $hpp->relationLoaded('signatures') ? $hpp->signatures : $hpp->signatures()->with('signer:id,name,inisial')->get();
 
         return hash('sha256', serialize([
@@ -227,14 +227,13 @@ class GeneratedPdfCache
                     ? $signature->signer->only(['id', 'name', 'inisial'])
                     : null,
                 $this->fileRevision($signature->isSigned() ? SignatureImageStorage::imageSource($signature->signature_data) : null),
-                $this->fileRevision($signature->signed_document_path ? $publicDisk->path($signature->signed_document_path) : null),
+                $this->fileRevision($signature->signed_document_path ? PrivateDocumentStorage::path($signature->signed_document_path) : null),
             ])->all(),
         ]));
     }
 
     public function bastSingleRevision(LhppBast $bast): string
     {
-        $publicDisk = Storage::disk('public');
         $images = $bast->termin_type === 'termin_2' && $bast->relationLoaded('parentLhppBast') && $bast->parentLhppBast
             ? collect($bast->parentLhppBast->images ?? [])->concat($bast->images ?? [])
             : collect($bast->images ?? []);
@@ -252,7 +251,7 @@ class GeneratedPdfCache
             $signatures->map(fn (LhppBastSignature $signature): array => [
                 $this->modelFingerprint($signature),
                 $this->fileRevision($signature->isSigned() ? SignatureImageStorage::imageSource($signature->signature_data) : null),
-                $this->fileRevision($signature->signed_document_path ? $publicDisk->path($signature->signed_document_path) : null),
+                $this->fileRevision($signature->signed_document_path ? PrivateDocumentStorage::path($signature->signed_document_path) : null),
             ])->all(),
             $images->map(fn ($image): array => [
                 is_object($image) && method_exists($image, 'getAttributes') ? $image->getAttributes() : (array) $image,
@@ -281,7 +280,6 @@ class GeneratedPdfCache
 
     public function initialWorkRevision(Order $order, InitialWork $initialWork): string
     {
-        $publicDisk = Storage::disk('public');
         $signatures = $initialWork->relationLoaded('signatures') ? $initialWork->signatures : $initialWork->signatures()->get();
 
         return hash('sha256', serialize([
@@ -296,7 +294,7 @@ class GeneratedPdfCache
                 $this->modelFingerprint($signature),
                 $this->fileRevision(
                     $signature->isSigned() && $signature->signature_path
-                        ? $publicDisk->path($signature->signature_path)
+                        ? SignatureImageStorage::imageSource($signature->signature_path)
                         : null
                 ),
             ])->all(),

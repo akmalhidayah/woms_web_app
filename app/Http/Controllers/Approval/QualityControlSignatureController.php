@@ -7,13 +7,13 @@ use App\Http\Controllers\Controller;
 use App\Models\QualityControlReport;
 use App\Models\QualityControlSignature;
 use App\Services\QualityControl\QualityControlSignatureService;
+use App\Support\PrivateDocumentStorage;
 use App\Support\RecentApprovalSignatureResolver;
 use App\Support\SignatureImageStorage;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -127,13 +127,13 @@ class QualityControlSignatureController extends Controller
                 ];
             });
         } catch (\Throwable $exception) {
-            Storage::disk('public')->delete($signaturePath);
+            PrivateDocumentStorage::delete($signaturePath);
 
             throw $exception;
         }
 
         if (! $result['processed']) {
-            Storage::disk('public')->delete($signaturePath);
+            PrivateDocumentStorage::delete($signaturePath);
 
             return redirect()
                 ->route('approval.quality-control.show', $token)

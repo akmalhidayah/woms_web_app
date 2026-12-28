@@ -8,9 +8,7 @@
     $signaturePreview = $signatureData;
 
     if ($signaturePreview && ! str_starts_with($signaturePreview, 'data:image')) {
-        $signaturePreview = \Illuminate\Support\Facades\Storage::disk('public')->exists($signaturePreview)
-            ? \Illuminate\Support\Facades\Storage::disk('public')->url($signaturePreview)
-            : '';
+        $signaturePreview = \App\Support\SignatureImageStorage::dataUri($signaturePreview) ?? '';
     }
 
     $signerName = old('signature.signer_name', $signature['signer_name'] ?? auth()->user()?->name ?? '');

@@ -18,6 +18,7 @@ class BastDiropsUploadTest extends TestCase
 
     public function test_admin_and_pkm_can_upload_the_final_pdf_for_either_termin(): void
     {
+        Storage::fake('local');
         Storage::fake('public');
         $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
         $pkm = User::factory()->create(['role' => User::ROLE_PKM]);
@@ -39,7 +40,8 @@ class BastDiropsUploadTest extends TestCase
                 $this->assertSame(LhppBast::APPROVAL_APPROVED, $bast->fresh()->approval_status);
                 $this->assertSame('final.pdf', $signature->signed_document_original_name);
                 $this->assertSame('application/pdf', $signature->signed_document_mime_type);
-                Storage::disk('public')->assertExists($signature->signed_document_path);
+                Storage::disk('local')->assertExists($signature->signed_document_path);
+                Storage::disk('public')->assertMissing($signature->signed_document_path);
 
                 $this->post(route($panel.'.lhpp.dirops-document.upload', $bast->id), [
                     'signed_document' => UploadedFile::fake()->create('another.pdf', 12, 'application/pdf'),
@@ -74,6 +76,7 @@ class BastDiropsUploadTest extends TestCase
 
     public function test_admin_native_upload_redirects_to_the_admin_bast_list(): void
     {
+        Storage::fake('local');
         Storage::fake('public');
         $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
         $bast = $this->makeBast($admin, 'NATIVE');
@@ -90,6 +93,7 @@ class BastDiropsUploadTest extends TestCase
 
     public function test_upload_enforces_panel_access_pdf_validation_and_the_active_dirops_step(): void
     {
+        Storage::fake('local');
         Storage::fake('public');
         $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
         $restrictedAdmin = User::factory()->create(['role' => User::ROLE_ADMIN, 'admin_role' => User::ADMIN_ROLE_ADMIN]);
@@ -116,6 +120,7 @@ class BastDiropsUploadTest extends TestCase
             ->assertUnprocessable()
             ->assertJsonValidationErrors('signed_document');
 
+        $this->assertSame([], Storage::disk('local')->allFiles());
         $this->assertSame([], Storage::disk('public')->allFiles());
     }
 

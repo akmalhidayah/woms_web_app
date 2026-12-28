@@ -3,9 +3,9 @@
 namespace App\Console\Commands;
 
 use App\Models\HppSignature;
+use App\Support\PrivateDocumentStorage;
 use App\Support\SignatureImageStorage;
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 class ReprocessHppSignatureImages extends Command
@@ -95,9 +95,9 @@ class ReprocessHppSignatureImages extends Command
             return 'skipped';
         }
 
-        $disk = Storage::disk('public');
+        $disk = PrivateDocumentStorage::resolveDisk($path);
 
-        if (! $disk->exists($path)) {
+        if ($disk === null) {
             $this->warn("signature {$signature->id}: skipped missing file {$path}.");
 
             return 'skipped';

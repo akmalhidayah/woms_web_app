@@ -11,13 +11,13 @@ use App\Models\LhppBast;
 use App\Models\LhppBastSignature;
 use App\Services\Pkm\BastApprovalPdfPreview;
 use App\Support\BastApprovalSignatureBuilder;
+use App\Support\PrivateDocumentStorage;
 use App\Support\RecentApprovalSignatureResolver;
 use App\Support\SignatureImageStorage;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -289,13 +289,13 @@ class BastSignatureController extends Controller
                 return ['processed' => true, 'state' => 'signed_now'];
             });
         } catch (\Throwable $exception) {
-            Storage::disk('public')->delete($signaturePath);
+            PrivateDocumentStorage::delete($signaturePath);
 
             throw $exception;
         }
 
         if (! $result['processed']) {
-            Storage::disk('public')->delete($signaturePath);
+            PrivateDocumentStorage::delete($signaturePath);
 
             return redirect()
                 ->route('approval.bast.show', $token)

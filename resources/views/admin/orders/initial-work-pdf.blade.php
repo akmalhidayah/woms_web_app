@@ -180,9 +180,7 @@
             return null;
         }
 
-        return \Illuminate\Support\Facades\Storage::disk('public')->exists($signature->signature_path)
-            ? \Illuminate\Support\Facades\Storage::disk('public')->path($signature->signature_path)
-            : null;
+        return \App\Support\SignatureImageStorage::imageSource($signature->signature_path);
     };
     $signatureDate = fn ($signature) => $signature?->signed_at
         ? \Carbon\Carbon::parse($signature->signed_at)->format('d/m/Y H:i')

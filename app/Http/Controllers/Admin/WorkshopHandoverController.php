@@ -2,18 +2,19 @@
 
 namespace App\Http\Controllers\Admin;
 
-use App\Services\Approvals\ApprovalPreviewFiles;
 use App\Http\Controllers\Controller;
 use App\Models\Order;
 use App\Models\User;
 use App\Models\WorkshopHandover;
 use App\Services\Approvals\ApprovalNotificationService;
+use App\Services\Approvals\ApprovalPreviewFiles;
 use App\Services\BengkelTasks\WorkshopHandoverQueue;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -301,6 +302,8 @@ class WorkshopHandoverController extends Controller
 
     public function pdf(WorkshopHandover $workshopHandover): Response
     {
+        Gate::authorize('viewPdf', $workshopHandover);
+
         return $this->renderPdf($workshopHandover);
     }
 

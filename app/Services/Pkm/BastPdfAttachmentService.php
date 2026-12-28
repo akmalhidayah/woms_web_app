@@ -3,8 +3,8 @@
 namespace App\Services\Pkm;
 
 use App\Models\LhppBast;
+use App\Support\PrivateDocumentStorage;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\Storage;
 use RuntimeException;
 use setasign\Fpdi\Fpdi;
 use Symfony\Component\HttpKernel\Exception\HttpException;
@@ -42,20 +42,19 @@ class BastPdfAttachmentService
             return null;
         }
 
-        $disk = Storage::disk('public');
         $path = ltrim((string) $lhpp->attachment_pdf_path, '/');
 
-        if (! $disk->exists($path)) {
+        if (! PrivateDocumentStorage::exists($path)) {
             throw new HttpException(404, 'Lampiran PDF BAST tidak ditemukan.');
         }
 
-        $mimeType = $lhpp->attachment_pdf_mime_type ?: $disk->mimeType($path);
+        $mimeType = $lhpp->attachment_pdf_mime_type ?: PrivateDocumentStorage::mimeType($path);
         if (! str_contains(strtolower((string) $mimeType), 'pdf')) {
             throw new HttpException(422, 'Lampiran BAST harus berupa PDF.');
         }
 
-        $absolutePath = $disk->path($path);
-        if (! is_file($absolutePath) || (int) @filesize($absolutePath) === 0) {
+        $absolutePath = PrivateDocumentStorage::path($path);
+        if ($absolutePath === null || ! is_file($absolutePath) || (int) @filesize($absolutePath) === 0) {
             throw new HttpException(404, 'Lampiran PDF BAST tidak dapat dibaca.');
         }
 

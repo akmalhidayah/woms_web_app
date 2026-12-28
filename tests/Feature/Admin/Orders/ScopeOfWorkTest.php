@@ -46,6 +46,7 @@ class ScopeOfWorkTest extends TestCase
 
     public function test_admin_can_store_scope_of_work_with_signature_file(): void
     {
+        Storage::fake('local');
         Storage::fake('public');
 
         $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
@@ -79,7 +80,8 @@ class ScopeOfWorkTest extends TestCase
 
         $this->assertStringStartsWith('signatures/scope-of-work-', $scopeOfWork->tanda_tangan);
         $this->assertFalse(str_starts_with($scopeOfWork->tanda_tangan, 'data:image'));
-        Storage::disk('public')->assertExists($scopeOfWork->tanda_tangan);
+        Storage::disk('local')->assertExists($scopeOfWork->tanda_tangan);
+        Storage::disk('public')->assertMissing($scopeOfWork->tanda_tangan);
 
         $this->actingAs($admin)
             ->get(route('admin.orders.scope-of-work.pdf', [$order, $scopeOfWork]))

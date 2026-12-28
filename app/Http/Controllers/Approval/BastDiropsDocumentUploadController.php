@@ -8,10 +8,10 @@ use App\Models\LhppBast;
 use App\Models\LhppBastSignature;
 use App\Support\BastApprovalSignatureBuilder;
 use App\Support\BastDisplayLabel;
+use App\Support\PrivateDocumentStorage;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Throwable;
@@ -37,11 +37,10 @@ class BastDiropsDocumentUploadController extends Controller
         }
 
         $file = $request->file('signed_document');
-        $disk = Storage::disk('public');
-        $storedPath = $file->storeAs(
+        $storedPath = PrivateDocumentStorage::storeUploadedFile(
+            $file,
             'bast/dirops-signed/'.$lhpp->nomor_order.'/'.$lhpp->termin_type,
             'dirops-signed-'.now()->format('YmdHis').'-'.Str::uuid().'.pdf',
-            'public',
         );
 
         if ($storedPath === false) {
@@ -84,13 +83,13 @@ class BastDiropsDocumentUploadController extends Controller
                 return true;
             });
         } catch (Throwable $exception) {
-            $disk->delete($storedPath);
+            PrivateDocumentStorage::delete($storedPath);
 
             throw $exception;
         }
 
         if (! $processed) {
-            $disk->delete($storedPath);
+            PrivateDocumentStorage::delete($storedPath);
         }
 
         $garansiMonths = $lhpp->termin_type === 'termin_2'

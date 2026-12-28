@@ -17,11 +17,11 @@ use App\Support\BastDisplayLabel;
 use App\Support\BastEffectiveApprovalFlowResolver;
 use App\Support\BastIndexTabs;
 use App\Support\PdfMergeService;
+use App\Support\PrivateDocumentStorage;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
@@ -366,16 +366,15 @@ class LhppController extends Controller
             $finalDocumentSignature = $lhpp->finalSignedDocumentSignature();
 
             if ($finalDocumentSignature?->hasUploadedSignedDocument()) {
-                abort_unless(
-                    Storage::disk('public')->exists($finalDocumentSignature->signed_document_path),
-                    Response::HTTP_NOT_FOUND
-                );
+                $absolutePath = PrivateDocumentStorage::path($finalDocumentSignature->signed_document_path);
+
+                abort_unless($absolutePath !== null, Response::HTTP_NOT_FOUND);
 
                 return response()->file(
-                    Storage::disk('public')->path($finalDocumentSignature->signed_document_path),
+                    $absolutePath,
                     [
                         'Content-Type' => $finalDocumentSignature->signed_document_mime_type
-                            ?: (Storage::disk('public')->mimeType($finalDocumentSignature->signed_document_path) ?: 'application/octet-stream'),
+                            ?: (PrivateDocumentStorage::mimeType($finalDocumentSignature->signed_document_path) ?: 'application/octet-stream'),
                         'Content-Disposition' => 'inline; filename="'.$this->safeFilename(
                             $finalDocumentSignature->signed_document_original_name
                                 ?: basename($finalDocumentSignature->signed_document_path)
@@ -544,12 +543,13 @@ class LhppController extends Controller
         $signature = $this->resolveDiropsSignature($lhpp);
 
         abort_unless($signature?->hasUploadedSignedDocument(), Response::HTTP_NOT_FOUND);
-        abort_unless(Storage::disk('public')->exists($signature->signed_document_path), Response::HTTP_NOT_FOUND);
+        $absolutePath = PrivateDocumentStorage::path($signature->signed_document_path);
+        abort_unless($absolutePath !== null, Response::HTTP_NOT_FOUND);
 
         return response()->file(
-            Storage::disk('public')->path($signature->signed_document_path),
+            $absolutePath,
             [
-                'Content-Type' => $signature->signed_document_mime_type ?: (Storage::disk('public')->mimeType($signature->signed_document_path) ?: 'application/octet-stream'),
+                'Content-Type' => $signature->signed_document_mime_type ?: (PrivateDocumentStorage::mimeType($signature->signed_document_path) ?: 'application/octet-stream'),
                 'Content-Disposition' => 'inline; filename="'.$this->safeFilename(
                     $signature->signed_document_original_name ?: basename($signature->signed_document_path)
                 ).'"',
@@ -568,15 +568,14 @@ class LhppController extends Controller
             return null;
         }
 
-        $disk = Storage::disk('public');
+        $path = PrivateDocumentStorage::path($finalDocumentSignature->signed_document_path);
 
-        if (! $disk->exists($finalDocumentSignature->signed_document_path)) {
+        if ($path === null) {
             return null;
         }
 
-        $path = $disk->path($finalDocumentSignature->signed_document_path);
         $mime = $finalDocumentSignature->signed_document_mime_type
-            ?: $disk->mimeType($finalDocumentSignature->signed_document_path);
+            ?: PrivateDocumentStorage::mimeType($finalDocumentSignature->signed_document_path);
         $source = app(PdfMergeService::class)->fileToMergeSource($path, $mime);
 
         abort_if(
@@ -596,15 +595,14 @@ class LhppController extends Controller
             return null;
         }
 
-        $disk = Storage::disk('public');
+        $path = PrivateDocumentStorage::path($finalDocumentSignature->signed_document_path);
 
-        if (! $disk->exists($finalDocumentSignature->signed_document_path)) {
+        if ($path === null) {
             return null;
         }
 
-        $path = $disk->path($finalDocumentSignature->signed_document_path);
         $mime = $finalDocumentSignature->signed_document_mime_type
-            ?: $disk->mimeType($finalDocumentSignature->signed_document_path);
+            ?: PrivateDocumentStorage::mimeType($finalDocumentSignature->signed_document_path);
         $pdfOutput = app(PdfMergeService::class)->fileToPdfOutput($path, $mime);
 
         abort_if(

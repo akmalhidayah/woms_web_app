@@ -6,11 +6,11 @@ use App\Models\LhppBast;
 use App\Models\LhppBastSignature;
 use App\Services\Approvals\ApprovalPreviewFiles;
 use App\Support\PdfMergeService;
+use App\Support\PrivateDocumentStorage;
 use App\Support\SignatureImageStorage;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
-use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\Response;
 
 class BastApprovalPdfPreview
@@ -51,15 +51,15 @@ class BastApprovalPdfPreview
 
     public function uploadedResponse(Request $request, LhppBastSignature $signature): Response
     {
-        $disk = Storage::disk('public');
-        abort_unless($disk->exists($signature->signed_document_path), 404);
+        $absolutePath = PrivateDocumentStorage::path($signature->signed_document_path);
+        abort_unless($absolutePath !== null, 404);
 
         return $this->files->fileResponse(
             $request,
-            $disk->path($signature->signed_document_path),
+            $absolutePath,
             $signature->signed_document_original_name ?: basename($signature->signed_document_path),
             $signature->signed_document_mime_type
-                ?: ($disk->mimeType($signature->signed_document_path) ?: 'application/octet-stream'),
+                ?: (PrivateDocumentStorage::mimeType($signature->signed_document_path) ?: 'application/octet-stream'),
         );
     }
 
@@ -82,7 +82,6 @@ class BastApprovalPdfPreview
 
     private function revision(LhppBast $bast): string
     {
-        $public = Storage::disk('public');
         $images = $bast->termin_type === 'termin_2' && $bast->parentLhppBast
             ? $bast->parentLhppBast->images->concat($bast->images)
             : $bast->images;
@@ -106,7 +105,7 @@ class BastApprovalPdfPreview
                 $image->getAttributes(),
                 $this->imageRevision((string) $image->file_path),
             ])->all(),
-            $this->files->fileRevision($bast->attachment_pdf_path ? $public->path(ltrim($bast->attachment_pdf_path, '/')) : null),
+            $this->files->fileRevision($bast->attachment_pdf_path ? PrivateDocumentStorage::path($bast->attachment_pdf_path) : null),
         ]));
     }
 

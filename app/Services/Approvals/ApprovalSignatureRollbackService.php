@@ -10,11 +10,11 @@ use App\Models\LhppBastSignature;
 use App\Models\User;
 use App\Support\BastApprovalSignatureBuilder;
 use App\Support\HppApprovalSignatureBuilder;
+use App\Support\PrivateDocumentStorage;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 
 class ApprovalSignatureRollbackService
@@ -284,7 +284,7 @@ class ApprovalSignatureRollbackService
         DB::afterCommit(function () use ($paths): void {
             foreach ($paths as $path) {
                 try {
-                    Storage::disk('public')->delete($path);
+                    PrivateDocumentStorage::delete($path);
                 } catch (\Throwable $exception) {
                     Log::warning('Approval rollback file cleanup failed.', ['path' => $path, 'error' => $exception->getMessage()]);
                 }

@@ -12,13 +12,13 @@ use App\Models\OrderDocument;
 use App\Services\Orders\OrderDocumentService;
 use App\Support\BudgetVerificationIndexTabs;
 use App\Support\PdfMergeService;
+use App\Support\PrivateDocumentStorage;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
@@ -209,7 +209,7 @@ class BudgetVerificationController extends Controller
             $finalSignature = $hpp->finalSignedDocumentSignature();
             if ($finalSignature?->hasUploadedSignedDocument()) {
                 abort_unless(
-                    Storage::disk('public')->exists($finalSignature->signed_document_path),
+                    PrivateDocumentStorage::exists($finalSignature->signed_document_path),
                     Response::HTTP_NOT_FOUND,
                     'File HPP final tidak ditemukan di storage.'
                 );
@@ -349,18 +349,18 @@ class BudgetVerificationController extends Controller
         $finalDocumentSignature = $hpp->finalSignedDocumentSignature();
 
         if ($finalDocumentSignature?->hasUploadedSignedDocument()) {
-            $disk = Storage::disk('public');
+            $absolutePath = PrivateDocumentStorage::path($finalDocumentSignature->signed_document_path);
 
             abort_unless(
-                $disk->exists($finalDocumentSignature->signed_document_path),
+                $absolutePath !== null,
                 Response::HTTP_NOT_FOUND,
                 'File HPP final tidak ditemukan di storage.'
             );
 
             $source = app(PdfMergeService::class)->fileToMergeSource(
-                $disk->path($finalDocumentSignature->signed_document_path),
+                $absolutePath,
                 $finalDocumentSignature->signed_document_mime_type
-                    ?: $disk->mimeType($finalDocumentSignature->signed_document_path),
+                    ?: PrivateDocumentStorage::mimeType($finalDocumentSignature->signed_document_path),
             );
 
             if ($source !== null) {
@@ -386,18 +386,18 @@ class BudgetVerificationController extends Controller
         $finalDocumentSignature = $hpp->finalSignedDocumentSignature();
 
         if ($finalDocumentSignature?->hasUploadedSignedDocument()) {
-            $disk = Storage::disk('public');
+            $absolutePath = PrivateDocumentStorage::path($finalDocumentSignature->signed_document_path);
 
             abort_unless(
-                $disk->exists($finalDocumentSignature->signed_document_path),
+                $absolutePath !== null,
                 Response::HTTP_NOT_FOUND,
                 'File HPP final tidak ditemukan di storage.'
             );
 
             $pdfOutput = app(PdfMergeService::class)->fileToPdfOutput(
-                $disk->path($finalDocumentSignature->signed_document_path),
+                $absolutePath,
                 $finalDocumentSignature->signed_document_mime_type
-                    ?: $disk->mimeType($finalDocumentSignature->signed_document_path),
+                    ?: PrivateDocumentStorage::mimeType($finalDocumentSignature->signed_document_path),
             );
 
             if ($pdfOutput !== null) {

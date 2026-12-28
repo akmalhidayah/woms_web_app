@@ -11,14 +11,17 @@ use App\Models\LhppBastSignature;
 use App\Models\Order;
 use App\Models\PurchaseOrder;
 use App\Models\User;
+use App\Services\Pkm\BastCalculationService;
+use App\Services\Pkm\BastFormViewModel;
 use App\Support\BastIndexTabs;
 use DOMDocument;
 use DOMXPath;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
-use ReflectionMethod;
+use Illuminate\Validation\ValidationException;
 use setasign\Fpdi\Fpdi;
 use Tests\TestCase;
 
@@ -64,8 +67,7 @@ class BastFormRegressionTest extends TestCase
             Hpp::STATUS_APPROVED => $this->makeBastEligibleOrder($admin, 'BAST-HPP-APPROVED', Hpp::STATUS_APPROVED),
         ]);
 
-        $method = new ReflectionMethod(LhppController::class, 'eligibleOrders');
-        $eligibleOrderIds = $method->invoke(app(LhppController::class))->pluck('id');
+        $eligibleOrderIds = app(BastFormViewModel::class)->eligibleOrders()->pluck('id');
 
         $this->assertFalse($eligibleOrderIds->contains($orders[Hpp::STATUS_DRAFT]->id));
         $this->assertFalse($eligibleOrderIds->contains($orders[Hpp::STATUS_IN_REVIEW]->id));
@@ -107,6 +109,7 @@ class BastFormRegressionTest extends TestCase
 
     public function test_bast_can_store_a_readable_pdf_attachment(): void
     {
+        Storage::fake('local');
         Storage::fake('public');
 
         $pkm = User::factory()->create(['role' => User::ROLE_PKM]);
@@ -133,7 +136,8 @@ class BastFormRegressionTest extends TestCase
         $this->assertSame('lampiran-bast.pdf', $lhpp->attachment_pdf_original_name);
         $this->assertSame('application/pdf', $lhpp->attachment_pdf_mime_type);
         $this->assertNotNull($lhpp->attachment_pdf_size);
-        Storage::disk('public')->assertExists($lhpp->attachment_pdf_path);
+        Storage::disk('local')->assertExists($lhpp->attachment_pdf_path);
+        Storage::disk('public')->assertMissing($lhpp->attachment_pdf_path);
     }
 
     public function test_pkm_bast_pdf_appends_the_stored_pdf_attachment(): void
@@ -196,8 +200,7 @@ class BastFormRegressionTest extends TestCase
             ]],
         ]];
 
-        $method = new ReflectionMethod(LhppController::class, 'buildRowsFromHpp');
-        $rows = $method->invoke(app(LhppController::class), $hpp, 'material');
+        $rows = app(BastFormViewModel::class)->buildRowsFromHpp($hpp, 'material');
 
         $this->assertSame('Material Utama', $rows[0]['jenis_item']);
         $this->assertSame('Plat Lama', $rows[0]['name']);
@@ -221,8 +224,7 @@ class BastFormRegressionTest extends TestCase
             ]],
         ]];
 
-        $method = new ReflectionMethod(LhppController::class, 'buildRowsFromHpp');
-        $rows = $method->invoke(app(LhppController::class), $hpp, 'service');
+        $rows = app(BastFormViewModel::class)->buildRowsFromHpp($hpp, 'service');
 
         $this->assertSame('Biaya Jasa', $rows[0]['jenis_item']);
         $this->assertSame('Mekanik', $rows[0]['kategori_item']);
@@ -792,11 +794,181 @@ class BastFormRegressionTest extends TestCase
         $this->assertSame('2026-07-10', $terminTwo->fresh()->tanggal_bast?->format('Y-m-d'));
     }
 
+    public function test_normalize_item_rows_batches_contract_queries_and_preserves_edge_cases(): void
+    {
+        $itemA = $this->makeContractItem('100000.00');
+        $itemB = $this->makeContractItem('250000.50');
+        $itemC = $this->makeContractItem('75000.25');
+
+        $rows = [
+            ['contract_item_id' => $itemB->id, 'volume' => '2'],
+            ['contract_item_id' => (string) $itemA->id, 'volume' => '1.5'],
+            ['contract_item_id' => null, 'name' => '', 'volume' => ''],
+            ['contract_item_id' => $itemB->id, 'volume' => '3'],
+            ['contract_item_id' => ' '.$itemC->id.' ', 'volume' => '4'],
+        ];
+
+        $calculationService = app(BastCalculationService::class);
+
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $normalized = $calculationService->normalizeItemRows($rows, false, 'service');
+        $queries = DB::getQueryLog();
+        DB::disableQueryLog();
+
+        $contractQueries = collect($queries)->filter(
+            static fn (array $entry): bool => str_contains(strtolower((string) ($entry['query'] ?? '')), 'fabrication_construction_contracts')
+        );
+
+        $this->assertCount(1, $contractQueries);
+        $this->assertCount(4, $normalized);
+        $this->assertSame(
+            [$itemB->id, $itemA->id, $itemB->id, $itemC->id],
+            array_column($normalized, 'contract_item_id')
+        );
+        $this->assertSame(
+            ['500001.00', '150000.00', '750001.50', '300001.00'],
+            array_column($normalized, 'amount')
+        );
+
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $emptyNormalized = $calculationService->normalizeItemRows([
+            ['contract_item_id' => '', 'name' => '', 'volume' => ''],
+        ], false, 'service');
+        $emptyQueries = DB::getQueryLog();
+        DB::disableQueryLog();
+
+        $this->assertSame([], $emptyNormalized);
+        $this->assertCount(0, collect($emptyQueries)->filter(
+            static fn (array $entry): bool => str_contains(strtolower((string) ($entry['query'] ?? '')), 'fabrication_construction_contracts')
+        ));
+
+        try {
+            $calculationService->normalizeItemRows([
+                ['contract_item_id' => 99999999, 'name' => 'Item Kontrak Hilang', 'volume' => '1'],
+            ], false, 'service');
+            $this->fail('Expected ValidationException for missing contract_item_id.');
+        } catch (ValidationException $exception) {
+            $this->assertSame(
+                ['Item Item Kontrak Hilang tidak ditemukan pada katalog kontrak. Pilih ulang item.'],
+                $exception->errors()['items'] ?? []
+            );
+        }
+    }
+
+    public function test_bcmath_half_up_rounding_threshold_boundaries_and_termin_split_accuracy(): void
+    {
+        $calculationService = app(BastCalculationService::class);
+
+        $this->assertSame('1.01', $calculationService->multiplyCurrencyDecimal('0.5', '2.01'));
+        $this->assertSame('0.01', $calculationService->multiplyCurrencyDecimal('0.19', '0.05'));
+        $this->assertSame('0.00', $calculationService->multiplyCurrencyDecimal('0.49', '0.01'));
+        $this->assertSame('-1.01', $calculationService->multiplyCurrencyDecimal('-0.5', '2.01'));
+        $this->assertSame('0.00', $calculationService->multiplyCurrencyDecimal('-0.001', '0.01'));
+
+        $this->assertSame('250000000.01', $calculationService->addCurrencyDecimals('250000000.00', '0.01'));
+        $this->assertSame('250000000.00', $calculationService->subtractCurrencyDecimals('250000000.01', '0.01'));
+        $this->assertSame('-15.50', $calculationService->subtractCurrencyDecimals('10.00', '25.50'));
+
+        $this->assertTrue($calculationService->isZeroNumericString('0.0000'));
+        $this->assertTrue($calculationService->isZeroNumericString('-0'));
+        $this->assertFalse($calculationService->isZeroNumericString('0.0001'));
+
+        $this->assertTrue($calculationService->isZeroCurrency('0'));
+        $this->assertTrue($calculationService->isZeroCurrency('-0.004'));
+        $this->assertFalse($calculationService->isZeroCurrency('0.01'));
+
+        $this->assertSame('under_250', $this->resolveThreshold('termin_1', ['termin_1_nilai' => '250000000.00'], false));
+        $this->assertSame('over_250', $this->resolveThreshold('termin_1', ['termin_1_nilai' => '250000000.01'], false));
+        $this->assertSame('under_250', $this->resolveThreshold('termin_2', ['termin_2_nilai' => '250000000.00'], false));
+        $this->assertSame('over_250', $this->resolveThreshold('termin_2', ['termin_2_nilai' => '250000000.01'], false));
+
+        foreach (['0.30', '1.01', '1.11', '19.99', '13499219.84', '250000000.01', '263157894.74'] as $price) {
+            $item = $this->makeContractItem($price);
+            $calculated = $calculationService->calculateRows([], [[
+                'contract_item_id' => $item->id,
+                'volume' => '1',
+            ]], false, false);
+            $totals = $calculated['totals'];
+
+            $this->assertSame($price, $totals['total_aktual_biaya']);
+            $this->assertSame(
+                $totals['total_aktual_biaya'],
+                $calculationService->addCurrencyDecimals($totals['termin_1_nilai'], $totals['termin_2_nilai'])
+            );
+        }
+
+        $halfCentItem = $this->makeContractItem('0.30');
+        $halfCentTotals = $calculationService->calculateRows([], [[
+            'contract_item_id' => $halfCentItem->id,
+            'volume' => '1',
+        ]], false, false)['totals'];
+        $this->assertSame('0.29', $halfCentTotals['termin_1_nilai']);
+        $this->assertSame('0.01', $halfCentTotals['termin_2_nilai']);
+    }
+
+    public function test_approval_and_public_information_routes_enforce_throttle_and_cleanup_invariants(): void
+    {
+        $this->assertFalse(Route::has('pkm.items.index'));
+
+        $publicPreviewRoute = Route::getRoutes()->getByName('public.information-upload.preview');
+        $this->assertNotNull($publicPreviewRoute);
+        $this->assertContains('throttle:60,1', $publicPreviewRoute->gatherMiddleware());
+
+        $postSignRoutes = [
+            'approval.initial-work.sign',
+            'approval.quality-control.sign',
+            'approval.hpp.sign',
+            'approval.bast.sign',
+            'approval.workshop-handover.sign',
+        ];
+
+        foreach ($postSignRoutes as $routeName) {
+            $route = Route::getRoutes()->getByName($routeName);
+            $this->assertNotNull($route, "Missing route {$routeName}");
+            $middleware = $route->gatherMiddleware();
+            $this->assertContains('auth', $middleware, "Missing auth middleware on {$routeName}");
+            $this->assertContains('throttle:20,1', $middleware, "Missing throttle:20,1 middleware on {$routeName}");
+        }
+
+        $getApprovalRoutes = [
+            'approval.initial-work.show',
+            'approval.initial-work.pdf',
+            'approval.initial-work.abnormalitas',
+            'approval.initial-work.gambar-teknik',
+            'approval.quality-control.show',
+            'approval.quality-control.pdf',
+            'approval.hpp.show',
+            'approval.hpp.pdf',
+            'approval.hpp.abnormalitas',
+            'approval.hpp.gambar-teknik',
+            'approval.bast.show',
+            'approval.bast.pdf',
+            'approval.bast.hpp',
+            'approval.bast.abnormalitas',
+            'approval.bast.termin-one',
+            'approval.workshop-handover.show',
+            'approval.workshop-handover.pdf',
+            'approval.workshop-handover.photo',
+        ];
+
+        foreach ($getApprovalRoutes as $routeName) {
+            $route = Route::getRoutes()->getByName($routeName);
+            $this->assertNotNull($route, "Missing route {$routeName}");
+            $middleware = $route->gatherMiddleware();
+            $this->assertContains('auth', $middleware, "Missing auth middleware on {$routeName}");
+            $this->assertContains('throttle:60,1', $middleware, "Missing throttle:60,1 middleware on {$routeName}");
+        }
+
+        $this->assertFalse(method_exists(LhppController::class, 'finalSignedPdfOutput'));
+        $this->assertFalse(method_exists(LhppController::class, 'mergePdfOutputs'));
+        $this->assertTrue(method_exists(BastFormViewModel::class, 'buildRowsFromHpp'));
+    }
+
     private function resolveThreshold(string $terminType, array $totals, bool $withoutWarranty): string
     {
-        $method = new ReflectionMethod(LhppController::class, 'resolveThresholdFromTotals');
-
-        return $method->invoke(app(LhppController::class), $terminType, $totals, $withoutWarranty);
+        return app(BastCalculationService::class)->resolveThresholdFromTotals($terminType, $totals, $withoutWarranty);
     }
 
     private function makeOrder(User $admin, string $nomorOrder): Order

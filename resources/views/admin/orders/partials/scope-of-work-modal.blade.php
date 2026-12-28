@@ -12,9 +12,7 @@
     $signaturePreview = $scopeOfWork?->tanda_tangan ?? '';
 
     if ($signaturePreview && ! str_starts_with($signaturePreview, 'data:image')) {
-        $signaturePreview = \Illuminate\Support\Facades\Storage::disk('public')->exists($signaturePreview)
-            ? \Illuminate\Support\Facades\Storage::disk('public')->url($signaturePreview)
-            : '';
+        $signaturePreview = \App\Support\SignatureImageStorage::dataUri($signaturePreview) ?? '';
     }
 @endphp
 

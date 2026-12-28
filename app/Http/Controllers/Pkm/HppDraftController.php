@@ -13,11 +13,12 @@ use App\Services\Approvals\BulkApprovalNotificationService;
 use App\Services\Approvals\PkmBulkResendCooldownService;
 use App\Services\Pkm\HppDraftService;
 use App\Support\HppIndexTabs;
+use App\Support\PrivateDocumentStorage;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\Response;
@@ -114,7 +115,7 @@ class HppDraftController extends Controller
 
     public function edit(Hpp $hpp): View
     {
-        abort_unless($hpp->status === Hpp::STATUS_DRAFT, Response::HTTP_FORBIDDEN);
+        Gate::authorize('editDraft', $hpp);
 
         return view('pkm.hpp.edit', ['hpp' => $hpp]);
     }
@@ -159,11 +160,12 @@ class HppDraftController extends Controller
         $finalSignature = $hpp->finalSignedDocumentSignature();
 
         if ($finalSignature?->hasUploadedSignedDocument()) {
-            abort_unless(Storage::disk('public')->exists($finalSignature->signed_document_path), Response::HTTP_NOT_FOUND);
+            $absolutePath = PrivateDocumentStorage::path($finalSignature->signed_document_path);
+            abort_unless($absolutePath !== null, Response::HTTP_NOT_FOUND);
 
-            return response()->file(Storage::disk('public')->path($finalSignature->signed_document_path), [
+            return response()->file($absolutePath, [
                 'Content-Type' => $finalSignature->signed_document_mime_type
-                    ?: (Storage::disk('public')->mimeType($finalSignature->signed_document_path) ?: 'application/octet-stream'),
+                    ?: (PrivateDocumentStorage::mimeType($finalSignature->signed_document_path) ?: 'application/octet-stream'),
                 'Content-Disposition' => 'inline; filename="'.str_replace('"', '', $finalSignature->signed_document_original_name ?: basename($finalSignature->signed_document_path)).'"',
                 ...$this->noCacheHeaders(),
             ]);

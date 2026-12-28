@@ -22,6 +22,7 @@ class SignatureImageStorageTest extends TestCase
 
     public function test_signature_png_with_visible_strokes_is_stored(): void
     {
+        Storage::fake('local');
         Storage::fake('public');
 
         $path = SignatureImageStorage::storeDataUri(
@@ -30,7 +31,8 @@ class SignatureImageStorageTest extends TestCase
             'valid'
         );
 
-        Storage::disk('public')->assertExists($path);
+        Storage::disk('local')->assertExists($path);
+        Storage::disk('public')->assertMissing($path);
     }
 
     public function test_signature_canvas_whitespace_is_trimmed_before_storage(): void
@@ -39,6 +41,7 @@ class SignatureImageStorageTest extends TestCase
             $this->markTestSkipped('GD extension is not available.');
         }
 
+        Storage::fake('local');
         Storage::fake('public');
 
         $image = imagecreatetruecolor(300, 120);
@@ -64,7 +67,7 @@ class SignatureImageStorageTest extends TestCase
             'trimmed'
         );
 
-        $stored = imagecreatefromstring(Storage::disk('public')->get($path));
+        $stored = imagecreatefromstring(Storage::disk('local')->get($path));
 
         $this->assertNotFalse($stored);
         $this->assertLessThan(300, imagesx($stored));

@@ -5,7 +5,6 @@ namespace App\Support;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\File;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -54,7 +53,7 @@ class SignatureImageStorage
 
         $binary = self::trimSignatureWhitespace($binary);
         $path = $directory.'/'.$prefix.'-'.now()->format('YmdHis').'-'.Str::uuid().'.png';
-        Storage::disk('public')->put($path, $binary);
+        PrivateDocumentStorage::put($path, $binary);
 
         return $path;
     }
@@ -86,7 +85,7 @@ class SignatureImageStorage
         $binary = self::trimSignatureWhitespace($binary);
 
         $path = $directory.'/'.$prefix.'-'.now()->format('YmdHis').'-'.Str::uuid().'.png';
-        Storage::disk('public')->put($path, $binary);
+        PrivateDocumentStorage::put($path, $binary);
 
         return $path;
     }
@@ -103,11 +102,44 @@ class SignatureImageStorage
             return $value;
         }
 
-        if (Storage::disk('public')->exists($value)) {
-            return Storage::disk('public')->path($value);
+        $storedPath = PrivateDocumentStorage::path($value);
+
+        if ($storedPath !== null) {
+            return $storedPath;
         }
 
         return File::exists($value) ? $value : null;
+    }
+
+    public static function dataUri(?string $value): ?string
+    {
+        $source = self::imageSource($value);
+
+        if ($source === null) {
+            return null;
+        }
+
+        if (str_starts_with($source, 'data:image')) {
+            return $source;
+        }
+
+        if (! File::isFile($source) || ! File::isReadable($source)) {
+            return null;
+        }
+
+        $binary = File::get($source);
+
+        if ($binary === '') {
+            return null;
+        }
+
+        $mime = File::mimeType($source) ?: 'image/png';
+
+        if (! str_starts_with($mime, 'image/')) {
+            return null;
+        }
+
+        return 'data:'.$mime.';base64,'.base64_encode($binary);
     }
 
     private static function ensureImageHasVisibleSignature(string $binary, string $errorKey): void

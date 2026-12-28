@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Approval;
 
+use App\Jobs\Approvals\SendBulkApprovalReminderJob;
 use App\Models\Hpp;
 use App\Models\HppSignature;
 use App\Models\LhppBast;
@@ -9,9 +10,12 @@ use App\Models\LhppBastSignature;
 use App\Models\Order;
 use App\Models\User;
 use App\Notifications\ApprovalRequestedNotification;
+use App\Services\Approvals\ApprovalNotificationService;
+use App\Services\Approvals\PkmBulkResendCooldownService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
 
 class BulkApprovalEmailNotificationTest extends TestCase
@@ -330,6 +334,93 @@ class BulkApprovalEmailNotificationTest extends TestCase
         $this->actingAs($user)
             ->post(route('pkm.hpp.approval.resend-all'))
             ->assertForbidden();
+    }
+
+    public function test_bulk_resend_dispatches_queued_jobs_and_releases_pkm_cooldown_when_no_reminders_queued(): void
+    {
+        Queue::fake();
+
+        $admin = $this->admin();
+        $pkm = User::factory()->create(['role' => User::ROLE_PKM]);
+        $approver = User::factory()->create(['role' => User::ROLE_APPROVER]);
+
+        $hpp = $this->hpp($admin, 'QUEUED-HPP', Hpp::STATUS_IN_REVIEW);
+        $hppSignature = $this->hppSignature($hpp, $approver, 'queued-hpp-token');
+
+        $order = $this->order($admin, 'QUEUED-BAST');
+        $bast = $this->bast($admin, $order, 'termin_1');
+        $bastSignature = $this->bastSignature($bast, $approver, 'queued-bast-token');
+
+        $this->actingAs($admin)
+            ->post(route('admin.hpp.approval.resend-all'))
+            ->assertRedirect();
+
+        $this->actingAs($admin)
+            ->post(route('admin.lhpp.approval.resend-all'))
+            ->assertRedirect();
+
+        Queue::assertPushed(
+            SendBulkApprovalReminderJob::class,
+            fn (SendBulkApprovalReminderJob $job): bool => $job->documentType === SendBulkApprovalReminderJob::TYPE_HPP
+                && $job->signatureId === $hppSignature->id
+        );
+        Queue::assertPushed(
+            SendBulkApprovalReminderJob::class,
+            fn (SendBulkApprovalReminderJob $job): bool => $job->documentType === SendBulkApprovalReminderJob::TYPE_BAST
+                && $job->signatureId === $bastSignature->id
+        );
+
+        $hppSignature->update(['status' => HppSignature::STATUS_SIGNED]);
+
+        $this->actingAs($pkm)
+            ->post(route('pkm.hpp.approval.resend-all'))
+            ->assertRedirect();
+
+        $this->assertNull(
+            app(PkmBulkResendCooldownService::class)->availableAt(PkmBulkResendCooldownService::DOCUMENT_HPP)
+        );
+    }
+
+    public function test_send_bulk_approval_reminder_job_skips_stale_dirops_or_expired_signatures(): void
+    {
+        Notification::fake();
+
+        $admin = $this->admin();
+        $approver = User::factory()->create(['role' => User::ROLE_APPROVER]);
+
+        $hpp = $this->hpp($admin, 'STALE-HPP', Hpp::STATUS_IN_REVIEW);
+        $signedHppSignature = $this->hppSignature($hpp, $approver, 'signed-hpp-token');
+        $signedHppSignature->update(['status' => HppSignature::STATUS_SIGNED]);
+
+        $expiredHppSignature = $this->hppSignature($hpp, $approver, 'expired-job-hpp-token', expiresAt: now()->subMinute());
+        $diropsHppSignature = $this->hppSignature($hpp, $approver, 'dirops-job-hpp-token', roleKey: 'dirops');
+
+        $order = $this->order($admin, 'STALE-BAST');
+        $bast = $this->bast($admin, $order, 'termin_1');
+        $expiredBastSignature = $this->bastSignature($bast, $approver, 'expired-job-bast-token', now()->subMinute());
+
+        $approvedBast = $this->bast($admin, $this->order($admin, 'APPROVED-BAST'), 'termin_1');
+        $approvedBast->update(['approval_status' => LhppBast::APPROVAL_APPROVED]);
+        $approvedBastSignature = $this->bastSignature($approvedBast, $approver, 'approved-job-bast-token');
+
+        $notificationService = app(ApprovalNotificationService::class);
+
+        $job = new SendBulkApprovalReminderJob(SendBulkApprovalReminderJob::TYPE_HPP, $signedHppSignature->id);
+        $this->assertSame(3, $job->tries);
+        $this->assertSame([30, 120, 300], $job->backoff);
+        $this->assertSame(60, $job->timeout);
+        $job->handle($notificationService);
+
+        (new SendBulkApprovalReminderJob(SendBulkApprovalReminderJob::TYPE_HPP, $expiredHppSignature->id))
+            ->handle($notificationService);
+        (new SendBulkApprovalReminderJob(SendBulkApprovalReminderJob::TYPE_HPP, $diropsHppSignature->id))
+            ->handle($notificationService);
+        (new SendBulkApprovalReminderJob(SendBulkApprovalReminderJob::TYPE_BAST, $expiredBastSignature->id))
+            ->handle($notificationService);
+        (new SendBulkApprovalReminderJob(SendBulkApprovalReminderJob::TYPE_BAST, $approvedBastSignature->id))
+            ->handle($notificationService);
+
+        Notification::assertNothingSent();
     }
 
     private function admin(): User

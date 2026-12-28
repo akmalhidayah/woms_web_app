@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\Admin\Hpp;
 
-use App\Services\Approvals\ApprovalPreviewFiles;
 use App\Domain\Orders\Enums\OrderDocumentType;
 use App\Domain\Orders\Enums\OrderUserNoteStatus;
 use App\Http\Controllers\Controller;
@@ -18,6 +17,7 @@ use App\Models\OutlineAgreement;
 use App\Models\UnitWork;
 use App\Models\User;
 use App\Services\Approvals\ApprovalNotificationService;
+use App\Services\Approvals\ApprovalPreviewFiles;
 use App\Services\Approvals\ApprovalSignatureRollbackService;
 use App\Services\Approvals\BulkApprovalNotificationService;
 use App\Services\Orders\OrderDocumentService;
@@ -27,14 +27,15 @@ use App\Support\HppDocumentNumberGenerator;
 use App\Support\HppIndexTabs;
 use App\Support\HppSignatureIdentityResolver;
 use App\Support\HppSpecialAreaPolicy;
+use App\Support\PrivateDocumentStorage;
 use App\Support\ScopeOfWorkPdfPresenter;
 use App\Support\SignatureImageStorage;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -122,7 +123,7 @@ class HppController extends Controller
 
     public function edit(Hpp $hpp): View
     {
-        abort_unless($hpp->isEditable(), 403);
+        Gate::authorize('update', $hpp);
 
         return view('admin.hpp.edit', [
             'hpp' => $hpp,
@@ -141,32 +142,29 @@ class HppController extends Controller
         $finalDocumentSignature = $hpp->finalSignedDocumentSignature();
 
         if ($finalDocumentSignature?->hasUploadedSignedDocument()) {
-            abort_unless(
-                Storage::disk('public')->exists($finalDocumentSignature->signed_document_path),
-                Response::HTTP_NOT_FOUND
-            );
+            $path = $finalDocumentSignature->signed_document_path;
+            $absolutePath = PrivateDocumentStorage::path($path);
+
+            abort_unless($absolutePath !== null, Response::HTTP_NOT_FOUND);
 
             if ($approvalPreview) {
-                $disk = Storage::disk('public');
-                $path = $finalDocumentSignature->signed_document_path;
-
                 return app(ApprovalPreviewFiles::class)->fileResponse(
                     request(),
-                    $disk->path($path),
+                    $absolutePath,
                     $finalDocumentSignature->signed_document_original_name ?: basename($path),
                     $finalDocumentSignature->signed_document_mime_type
-                        ?: ($disk->mimeType($path) ?: 'application/octet-stream'),
+                        ?: (PrivateDocumentStorage::mimeType($path) ?: 'application/octet-stream'),
                 );
             }
 
             return response()->file(
-                Storage::disk('public')->path($finalDocumentSignature->signed_document_path),
+                $absolutePath,
                 $this->pdfNoCacheHeaders([
                     'Content-Type' => $finalDocumentSignature->signed_document_mime_type
-                        ?: (Storage::disk('public')->mimeType($finalDocumentSignature->signed_document_path) ?: 'application/octet-stream'),
+                        ?: (PrivateDocumentStorage::mimeType($path) ?: 'application/octet-stream'),
                     'Content-Disposition' => 'inline; filename="'.$this->safeFilename(
                         $finalDocumentSignature->signed_document_original_name
-                            ?: basename($finalDocumentSignature->signed_document_path)
+                            ?: basename($path)
                     ).'"',
                 ]),
             );
@@ -256,12 +254,13 @@ class HppController extends Controller
     {
         $signature = $this->resolveDiropsSignature($hpp);
         abort_unless($signature?->hasUploadedSignedDocument(), Response::HTTP_NOT_FOUND);
-        abort_unless(Storage::disk('public')->exists($signature->signed_document_path), Response::HTTP_NOT_FOUND);
+        $absolutePath = PrivateDocumentStorage::path($signature->signed_document_path);
+        abort_unless($absolutePath !== null, Response::HTTP_NOT_FOUND);
 
         return response()->file(
-            Storage::disk('public')->path($signature->signed_document_path),
+            $absolutePath,
             $this->pdfNoCacheHeaders([
-                'Content-Type' => $signature->signed_document_mime_type ?: (Storage::disk('public')->mimeType($signature->signed_document_path) ?: 'application/octet-stream'),
+                'Content-Type' => $signature->signed_document_mime_type ?: (PrivateDocumentStorage::mimeType($signature->signed_document_path) ?: 'application/octet-stream'),
                 'Content-Disposition' => 'inline; filename="'.$this->safeFilename(
                     $signature->signed_document_original_name ?: basename($signature->signed_document_path)
                 ).'"',
@@ -280,10 +279,10 @@ class HppController extends Controller
         }
 
         $file = $request->file('signed_document');
-        $storedPath = $file->storeAs(
+        $storedPath = PrivateDocumentStorage::storeUploadedFile(
+            $file,
             'hpp/dirops-signed/'.$hpp->nomor_order,
             'dirops-signed-'.now()->format('YmdHis').'-'.Str::uuid().'.'.$file->getClientOriginalExtension(),
-            'public',
         );
 
         try {
@@ -321,13 +320,13 @@ class HppController extends Controller
                 return true;
             });
         } catch (\Throwable $exception) {
-            Storage::disk('public')->delete($storedPath);
+            PrivateDocumentStorage::delete($storedPath);
 
             throw $exception;
         }
 
         if (! $processed) {
-            Storage::disk('public')->delete($storedPath);
+            PrivateDocumentStorage::delete($storedPath);
 
             return redirect()
                 ->route('admin.hpp.index')
@@ -347,7 +346,7 @@ class HppController extends Controller
 
     public function replaceDiropsSignedDocument(ReplaceDiropsSignedDocumentRequest $request, Hpp $hpp): RedirectResponse
     {
-        abort_unless($request->user()?->isSuperAdmin(), Response::HTTP_FORBIDDEN);
+        Gate::authorize('replaceDiropsSignedDocument', $hpp);
 
         $file = $request->file('signed_document');
         $directory = 'hpp/dirops-signed/'.$hpp->nomor_order;
@@ -377,8 +376,8 @@ class HppController extends Controller
 
                 $oldPath = $lockedSignature->signed_document_path;
 
-                if ($file->storeAs($directory, $filename, 'public') !== $storedPath
-                    || ! Storage::disk('public')->exists($storedPath)) {
+                if (PrivateDocumentStorage::storeUploadedFile($file, $directory, $filename) !== $storedPath
+                    || ! PrivateDocumentStorage::exists($storedPath)) {
                     throw new \RuntimeException('Dokumen final DIROPS pengganti gagal disimpan.');
                 }
 
@@ -539,7 +538,7 @@ class HppController extends Controller
 
     public function update(StoreHppRequest $request, Hpp $hpp): RedirectResponse
     {
-        abort_unless($hpp->isEditable(), 403);
+        Gate::authorize('update', $hpp);
 
         $validated = $request->validated();
 
@@ -570,7 +569,7 @@ class HppController extends Controller
 
     public function destroy(Hpp $hpp): RedirectResponse
     {
-        abort_unless($hpp->isDeletable(), 403);
+        Gate::authorize('delete', $hpp);
 
         $nomorOrder = $hpp->nomor_order;
         $hpp->delete();
@@ -869,9 +868,7 @@ class HppController extends Controller
                 throw new \RuntimeException('Path dokumen final DIROPS tidak valid untuk dihapus.');
             }
 
-            $disk = Storage::disk('public');
-
-            if (! $disk->exists($path) || $disk->delete($path)) {
+            if (PrivateDocumentStorage::delete($path)) {
                 return true;
             }
         } catch (\Throwable $exception) {

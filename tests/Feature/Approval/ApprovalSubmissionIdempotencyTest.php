@@ -22,6 +22,7 @@ class ApprovalSubmissionIdempotencyTest extends TestCase
 
     public function test_repeated_signature_submission_does_not_replace_the_first_signature(): void
     {
+        Storage::fake('local');
         Storage::fake('public');
 
         $approver = User::factory()->create(['role' => User::ROLE_APPROVER]);
@@ -41,7 +42,8 @@ class ApprovalSubmissionIdempotencyTest extends TestCase
             $firstPath = $case['signature']->fresh()->{$case['path_column']};
 
             $this->assertNotNull($firstPath, $case['label']);
-            Storage::disk('public')->assertExists($firstPath);
+            Storage::disk('local')->assertExists($firstPath);
+            Storage::disk('public')->assertMissing($firstPath);
 
             $this->actingAs($approver)
                 ->post($case['url'], ['signature_data' => $this->signatureData('second')])
@@ -54,7 +56,7 @@ class ApprovalSubmissionIdempotencyTest extends TestCase
             );
             $this->assertCount(
                 1,
-                Storage::disk('public')->allFiles($case['directory']),
+                Storage::disk('local')->allFiles($case['directory']),
                 $case['label'],
             );
 

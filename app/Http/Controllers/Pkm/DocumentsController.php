@@ -11,6 +11,7 @@ use App\Services\Orders\OrderDocumentService;
 use App\Services\Pkm\BastPdfAttachmentService;
 use App\Services\Pkm\PkmDocumentQueryService;
 use App\Support\PdfMergeService;
+use App\Support\PrivateDocumentStorage;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -388,15 +389,16 @@ class DocumentsController extends Controller
             return;
         }
 
+        $path = PrivateDocumentStorage::path($finalDocumentSignature->signed_document_path);
+
         abort_unless(
-            Storage::disk('public')->exists($finalDocumentSignature->signed_document_path),
+            $path !== null,
             Response::HTTP_NOT_FOUND,
             'File HPP final tidak ditemukan.'
         );
 
-        $path = Storage::disk('public')->path($finalDocumentSignature->signed_document_path);
         $mime = $finalDocumentSignature->signed_document_mime_type
-            ?: Storage::disk('public')->mimeType($finalDocumentSignature->signed_document_path);
+            ?: PrivateDocumentStorage::mimeType($finalDocumentSignature->signed_document_path);
         $source = app(PdfMergeService::class)->fileToMergeSource($path, $mime);
 
         abort_if($source === null, Response::HTTP_UNPROCESSABLE_ENTITY, 'Dokumen HPP final harus berupa PDF.');
@@ -410,15 +412,16 @@ class DocumentsController extends Controller
         $finalDocumentSignature = $hpp->finalSignedDocumentSignature();
 
         if ($finalDocumentSignature?->hasUploadedSignedDocument()) {
+            $path = PrivateDocumentStorage::path($finalDocumentSignature->signed_document_path);
+
             abort_unless(
-                Storage::disk('public')->exists($finalDocumentSignature->signed_document_path),
+                $path !== null,
                 Response::HTTP_NOT_FOUND,
                 'File HPP final tidak ditemukan.'
             );
 
-            $path = Storage::disk('public')->path($finalDocumentSignature->signed_document_path);
             $mime = $finalDocumentSignature->signed_document_mime_type
-                ?: Storage::disk('public')->mimeType($finalDocumentSignature->signed_document_path);
+                ?: PrivateDocumentStorage::mimeType($finalDocumentSignature->signed_document_path);
             $source = app(PdfMergeService::class)->fileToMergeSource($path, $mime);
 
             abort_if($source === null, Response::HTTP_UNPROCESSABLE_ENTITY, 'Dokumen HPP final harus berupa PDF.');
@@ -448,15 +451,16 @@ class DocumentsController extends Controller
             return null;
         }
 
+        $path = PrivateDocumentStorage::path($finalDocumentSignature->signed_document_path);
+
         abort_unless(
-            Storage::disk('public')->exists($finalDocumentSignature->signed_document_path),
+            $path !== null,
             Response::HTTP_NOT_FOUND,
             'File BAST final tidak ditemukan.'
         );
 
-        $path = Storage::disk('public')->path($finalDocumentSignature->signed_document_path);
         $mime = $finalDocumentSignature->signed_document_mime_type
-            ?: Storage::disk('public')->mimeType($finalDocumentSignature->signed_document_path);
+            ?: PrivateDocumentStorage::mimeType($finalDocumentSignature->signed_document_path);
         $source = app(PdfMergeService::class)->fileToMergeSource($path, $mime);
 
         abort_if($source === null, Response::HTTP_UNPROCESSABLE_ENTITY, 'Dokumen BAST final harus berupa PDF.');

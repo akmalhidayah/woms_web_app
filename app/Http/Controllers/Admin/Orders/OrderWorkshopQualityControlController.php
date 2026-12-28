@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\Admin\Orders;
 
-use App\Services\Approvals\ApprovalPreviewFiles;
 use App\Domain\Orders\Enums\OrderUserNoteStatus;
 use App\Http\Controllers\Controller;
 use App\Models\BengkelTask;
@@ -12,10 +11,12 @@ use App\Models\QualityControlReport;
 use App\Models\QualityControlReportFile;
 use App\Models\QualityControlSignature;
 use App\Services\Approvals\ApprovalNotificationService;
+use App\Services\Approvals\ApprovalPreviewFiles;
 use App\Services\BengkelTasks\WorkshopWorkPackagePresenter;
 use App\Services\BengkelTasks\WorkshopWorkPackageService;
 use App\Services\QualityControl\QualityControlSignatureService;
 use App\Support\PdfMergeService;
+use App\Support\PrivateDocumentStorage;
 use App\Support\SignatureImageStorage;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
@@ -774,7 +775,7 @@ class OrderWorkshopQualityControlController extends Controller
             return;
         }
 
-        Storage::disk('public')->delete($path);
+        PrivateDocumentStorage::delete($path);
     }
 
     /**

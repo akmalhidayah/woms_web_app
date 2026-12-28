@@ -2,6 +2,7 @@
 
 namespace App\Services\Approvals;
 
+use App\Jobs\Approvals\SendBulkApprovalReminderJob;
 use App\Models\Hpp;
 use App\Models\HppSignature;
 use App\Models\LhppBast;
@@ -15,7 +16,6 @@ use Throwable;
 class BulkApprovalNotificationService
 {
     public function __construct(
-        private readonly ApprovalNotificationService $notificationService,
         private readonly HppApprovalSignatureBuilder $hppSignatureBuilder,
         private readonly BastApprovalSignatureBuilder $bastSignatureBuilder,
     ) {}
@@ -33,10 +33,10 @@ class BulkApprovalNotificationService
             ->whereHas('hpp', fn ($query) => $query->where('status', Hpp::STATUS_IN_REVIEW))
             ->chunkById(100, function ($signatures) use (&$result): void {
                 foreach ($signatures as $signature) {
-                    $this->resend(
+                    $this->enqueueReminder(
                         $result,
                         $signature,
-                        fn (): bool => $this->notificationService->sendHpp($signature, true),
+                        SendBulkApprovalReminderJob::TYPE_HPP,
                     );
                 }
             });
@@ -58,10 +58,10 @@ class BulkApprovalNotificationService
                 ->where('approval_status', LhppBast::APPROVAL_IN_REVIEW))
             ->chunkById(100, function ($signatures) use (&$result): void {
                 foreach ($signatures as $signature) {
-                    $this->resend(
+                    $this->enqueueReminder(
                         $result,
                         $signature,
-                        fn (): bool => $this->notificationService->sendBast($signature, true),
+                        SendBulkApprovalReminderJob::TYPE_BAST,
                     );
                 }
             });
@@ -174,7 +174,7 @@ class BulkApprovalNotificationService
     public function resultMessage(string $documentType, array $result): string
     {
         return sprintf(
-            'Resend semua approval aktif %s selesai: %d email berhasil dikirim, %d gagal, dan %d dilewati karena link tidak tersedia, kedaluwarsa, atau tahap DIROPS.',
+            'Resend semua approval aktif %s selesai: %d email berhasil dikirim melalui antrean, %d gagal, dan %d dilewati karena link tidak tersedia, kedaluwarsa, atau tahap DIROPS.',
             $documentType,
             $result['sent'],
             $result['failed'],
@@ -199,21 +199,28 @@ class BulkApprovalNotificationService
     /**
      * @param  array{sent: int, failed: int, skipped: int}  $result
      */
-    private function resend(array &$result, HppSignature|LhppBastSignature $signature, callable $send): void
+    private function enqueueReminder(array &$result, HppSignature|LhppBastSignature $signature, string $documentType): void
     {
-        if ($signature->role_key === 'dirops' || $signature->tokenExpired() || ! $signature->approvalUrl()) {
+        if ($signature->role_key === 'dirops'
+            || $signature->tokenExpired()
+            || ! $signature->approvalUrl()
+            || blank($signature->signer?->email)) {
             $result['skipped']++;
 
             return;
         }
 
-        if ($send()) {
+        try {
+            SendBulkApprovalReminderJob::dispatch($documentType, (int) $signature->getKey());
             $result['sent']++;
-
-            return;
+        } catch (Throwable $exception) {
+            $result['failed']++;
+            Log::error('Failed to enqueue bulk approval reminder job.', [
+                'document_type' => $documentType,
+                'signature_id' => $signature->getKey(),
+                'error' => $exception->getMessage(),
+            ]);
         }
-
-        $result['failed']++;
     }
 
     /**

@@ -4,9 +4,9 @@ namespace App\Services\Pkm;
 
 use App\Models\Garansi;
 use App\Models\LhppBast;
+use App\Support\PrivateDocumentStorage;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Storage;
 use Throwable;
 
 class BastDeletionService
@@ -56,7 +56,7 @@ class BastDeletionService
 
         foreach ($paths as $path) {
             try {
-                if (! Storage::disk('public')->delete($path)) {
+                if (! PrivateDocumentStorage::delete($path)) {
                     Log::warning('BAST file could not be deleted.', ['path' => $path]);
                 }
             } catch (Throwable $exception) {

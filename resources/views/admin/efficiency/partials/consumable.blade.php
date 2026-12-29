@@ -362,19 +362,26 @@
                                 @endif
                             </td>
                             <td class="whitespace-nowrap px-3.5 py-3 text-center">
-                                <div class="inline-flex items-center gap-1">
+                                <div class="inline-flex items-center gap-1.5">
                                     <button
                                         type="button"
                                         @click='openEdit(@json($editPayload), @json(route("admin.efficiency.consumable.update", $item)))'
-                                        class="rounded-md border {{ $isZeroPrice ? 'border-rose-300 bg-rose-600 text-white hover:bg-rose-700' : 'border-slate-200 bg-white text-slate-700 hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700' }} px-2.5 py-1 text-[11px] font-semibold"
+                                        class="inline-flex h-7 w-7 items-center justify-center rounded-lg border transition {{ $isZeroPrice ? 'border-rose-300 bg-rose-600 text-white hover:bg-rose-700' : 'border-slate-200 bg-white text-slate-600 hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700' }}"
+                                        title="{{ $isZeroPrice ? 'Isi Harga Consumable' : 'Edit Consumable' }}"
+                                        aria-label="{{ $isZeroPrice ? 'Isi Harga Consumable' : 'Edit Consumable' }}"
                                     >
-                                        {{ $isZeroPrice ? 'Isi Harga' : 'Edit' }}
+                                        <i data-lucide="pencil" class="h-3.5 w-3.5"></i>
                                     </button>
                                     <form method="POST" action="{{ route('admin.efficiency.consumable.destroy', $item) }}" onsubmit="return confirm('Hapus catatan consumable ini?')">
                                         @csrf
                                         @method('DELETE')
-                                        <button type="submit" class="rounded-md border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-100">
-                                            Hapus
+                                        <button
+                                            type="submit"
+                                            class="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-rose-200 bg-rose-50 text-rose-700 transition hover:bg-rose-100"
+                                            title="Hapus Consumable"
+                                            aria-label="Hapus Consumable"
+                                        >
+                                            <i data-lucide="trash-2" class="h-3.5 w-3.5"></i>
                                         </button>
                                     </form>
                                 </div>

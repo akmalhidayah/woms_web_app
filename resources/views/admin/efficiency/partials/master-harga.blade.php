@@ -160,19 +160,39 @@
                                 </span>
                             </td>
                             <td class="whitespace-nowrap px-3.5 py-2.5 text-center">
-                                <div class="inline-flex gap-1">
-                                    <button type="button" @click='openRefEdit(@json($ref), @json(route("admin.efficiency.reference-prices.update", $ref)))' class="rounded border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-700 hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700">Edit</button>
+                                <div class="inline-flex items-center gap-1.5">
+                                    <button
+                                        type="button"
+                                        @click='openRefEdit(@json($ref), @json(route("admin.efficiency.reference-prices.update", $ref)))'
+                                        class="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700"
+                                        title="Edit Harga Pembanding"
+                                        aria-label="Edit Harga Pembanding"
+                                    >
+                                        <i data-lucide="pencil" class="h-3.5 w-3.5"></i>
+                                    </button>
                                     <form method="POST" action="{{ route('admin.efficiency.reference-prices.toggle', $ref) }}">
                                         @csrf
                                         @method('PATCH')
-                                        <button type="submit" class="rounded border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 hover:bg-amber-100">
-                                            {{ $ref->is_active ? 'Nonaktifkan' : 'Aktifkan' }}
+                                        <button
+                                            type="submit"
+                                            class="inline-flex h-7 w-7 items-center justify-center rounded-lg border transition {{ $ref->is_active ? 'border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100' : 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100' }}"
+                                            title="{{ $ref->is_active ? 'Nonaktifkan' : 'Aktifkan' }}"
+                                            aria-label="{{ $ref->is_active ? 'Nonaktifkan' : 'Aktifkan' }}"
+                                        >
+                                            <i data-lucide="{{ $ref->is_active ? 'power-off' : 'power' }}" class="h-3.5 w-3.5"></i>
                                         </button>
                                     </form>
                                     <form method="POST" action="{{ route('admin.efficiency.reference-prices.destroy', $ref) }}" onsubmit="return confirm('Hapus item harga pembanding ini? Snapshot transaksi lama tetap aman.')">
                                         @csrf
                                         @method('DELETE')
-                                        <button type="submit" class="rounded border border-rose-200 bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-700 hover:bg-rose-100">Hapus</button>
+                                        <button
+                                            type="submit"
+                                            class="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-rose-200 bg-rose-50 text-rose-700 transition hover:bg-rose-100"
+                                            title="Hapus"
+                                            aria-label="Hapus"
+                                        >
+                                            <i data-lucide="trash-2" class="h-3.5 w-3.5"></i>
+                                        </button>
                                     </form>
                                 </div>
                             </td>
@@ -227,19 +247,39 @@
                                 </span>
                             </td>
                             <td class="whitespace-nowrap px-3.5 py-2.5 text-center">
-                                <div class="inline-flex gap-1">
-                                    <button type="button" @click='openConsEdit(@json($cp), @json(route("admin.efficiency.consumable-prices.update", $cp)))' class="rounded border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-700 hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700">Edit</button>
+                                <div class="inline-flex items-center gap-1.5">
+                                    <button
+                                        type="button"
+                                        @click='openConsEdit(@json($cp), @json(route("admin.efficiency.consumable-prices.update", $cp)))'
+                                        class="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700"
+                                        title="Edit Harga Consumable"
+                                        aria-label="Edit Harga Consumable"
+                                    >
+                                        <i data-lucide="pencil" class="h-3.5 w-3.5"></i>
+                                    </button>
                                     <form method="POST" action="{{ route('admin.efficiency.consumable-prices.toggle', $cp) }}">
                                         @csrf
                                         @method('PATCH')
-                                        <button type="submit" class="rounded border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 hover:bg-amber-100">
-                                            {{ $cp->is_active ? 'Nonaktifkan' : 'Aktifkan' }}
+                                        <button
+                                            type="submit"
+                                            class="inline-flex h-7 w-7 items-center justify-center rounded-lg border transition {{ $cp->is_active ? 'border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100' : 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100' }}"
+                                            title="{{ $cp->is_active ? 'Nonaktifkan' : 'Aktifkan' }}"
+                                            aria-label="{{ $cp->is_active ? 'Nonaktifkan' : 'Aktifkan' }}"
+                                        >
+                                            <i data-lucide="{{ $cp->is_active ? 'power-off' : 'power' }}" class="h-3.5 w-3.5"></i>
                                         </button>
                                     </form>
                                     <form method="POST" action="{{ route('admin.efficiency.consumable-prices.destroy', $cp) }}" onsubmit="return confirm('Hapus harga consumable ini?')">
                                         @csrf
                                         @method('DELETE')
-                                        <button type="submit" class="rounded border border-rose-200 bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-700 hover:bg-rose-100">Hapus</button>
+                                        <button
+                                            type="submit"
+                                            class="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-rose-200 bg-rose-50 text-rose-700 transition hover:bg-rose-100"
+                                            title="Hapus"
+                                            aria-label="Hapus"
+                                        >
+                                            <i data-lucide="trash-2" class="h-3.5 w-3.5"></i>
+                                        </button>
                                     </form>
                                 </div>
                             </td>

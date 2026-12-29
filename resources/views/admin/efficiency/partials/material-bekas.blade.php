@@ -457,19 +457,26 @@
                             <td class="whitespace-nowrap px-3.5 py-3 text-right text-slate-600">Rp {{ number_format((float) $item->snapshot_harga_satuan_efektif, 0, ',', '.') }}</td>
                             <td class="whitespace-nowrap px-3.5 py-3 text-right font-bold text-emerald-700">Rp {{ number_format((float) $item->total_penghematan, 0, ',', '.') }}</td>
                             <td class="whitespace-nowrap px-3.5 py-3 text-center">
-                                <div class="inline-flex items-center gap-1">
+                                <div class="inline-flex items-center gap-1.5">
                                     <button
                                         type="button"
                                         @click='openEdit(@json($editPayload), @json(route("admin.efficiency.scrap.update", $item)))'
-                                        class="rounded-md border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700"
+                                        class="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700"
+                                        title="Edit Catatan"
+                                        aria-label="Edit Catatan"
                                     >
-                                        Edit
+                                        <i data-lucide="pencil" class="h-3.5 w-3.5"></i>
                                     </button>
                                     <form method="POST" action="{{ route('admin.efficiency.scrap.destroy', $item) }}" onsubmit="return confirm('Hapus catatan material ini?')">
                                         @csrf
                                         @method('DELETE')
-                                        <button type="submit" class="rounded-md border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-100">
-                                            Hapus
+                                        <button
+                                            type="submit"
+                                            class="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-rose-200 bg-rose-50 text-rose-700 transition hover:bg-rose-100"
+                                            title="Hapus Catatan"
+                                            aria-label="Hapus Catatan"
+                                        >
+                                            <i data-lucide="trash-2" class="h-3.5 w-3.5"></i>
                                         </button>
                                     </form>
                                 </div>

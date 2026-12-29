@@ -245,7 +245,7 @@
     {{-- Baris 2: 2 Panel Grafik (50 / 50 split) --}}
     <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {{-- Left Panel: Grouped Bar Chart "TREN PENGHEMATAN VS CONSUMABLE" --}}
-        <section class="flex flex-col justify-between rounded-2xl border border-slate-200 border-t-4 border-t-teal-600 bg-white p-4 shadow-sm">
+        <section class="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
             <div>
                 <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-900">TREN PENGHEMATAN VS CONSUMABLE &amp; OS</h2>
                 <p class="mt-0.5 text-[11px] text-slate-500">Perbandingan 6 bulan terakhir (berakhir {{ $monthOptions[$month] ?? $month }} {{ $year }})</p>

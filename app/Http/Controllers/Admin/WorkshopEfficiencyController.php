@@ -714,6 +714,10 @@ class WorkshopEfficiencyController extends Controller
 
     public function destroyReferencePrice(WorkshopReferencePrice $referencePrice): RedirectResponse
     {
+        ScrapMaterialUsage::query()
+            ->where('reference_price_id', $referencePrice->id)
+            ->update(['reference_price_id' => null]);
+
         $referencePrice->delete();
 
         return redirect()
@@ -798,6 +802,10 @@ class WorkshopEfficiencyController extends Controller
 
     public function destroyConsumablePrice(WorkshopConsumablePrice $consumablePrice): RedirectResponse
     {
+        WorkshopConsumableUsage::query()
+            ->where('consumable_price_id', $consumablePrice->id)
+            ->update(['consumable_price_id' => null]);
+
         $consumablePrice->delete();
 
         return redirect()

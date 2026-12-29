@@ -266,6 +266,7 @@ class AppSheetControllerTest extends TestCase
         array $transactionStockRows = [],
     ): void {
         $google = Mockery::mock(GoogleOAuthService::class);
+        $google->shouldReceive('usesServiceAccount')->andReturnFalse();
         $google->shouldReceive('isConnected')->once()->andReturnTrue();
         $reader = Mockery::mock(GoogleSheetsReader::class);
         $reader->shouldReceive('historyConsumable')->once()->andReturn($rows);
@@ -293,6 +294,7 @@ class AppSheetControllerTest extends TestCase
     private function mockStockRows(array $rows, int $times = 1, ?string $imageUrl = null): void
     {
         $google = Mockery::mock(GoogleOAuthService::class);
+        $google->shouldReceive('usesServiceAccount')->andReturnFalse();
         $google->shouldReceive('isConnected')->times($times)->andReturnTrue();
         $reader = Mockery::mock(GoogleSheetsReader::class);
         $reader->shouldReceive('stockConsumable')->times($times)->andReturn($rows);

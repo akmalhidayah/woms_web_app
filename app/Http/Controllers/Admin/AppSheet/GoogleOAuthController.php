@@ -28,6 +28,14 @@ class GoogleOAuthController extends Controller
             default => self::HISTORY_ROUTE,
         };
 
+        if ($google->usesServiceAccount()) {
+            return $this->backToPage(
+                $returnRoute,
+                'appsheet_google_success',
+                'Koneksi Google sudah menggunakan Service Account permanen dan tidak perlu dihubungkan ulang.',
+            );
+        }
+
         try {
             $state = Str::random(64);
             $canReplaceConnection = $request->user()->isSuperAdmin();

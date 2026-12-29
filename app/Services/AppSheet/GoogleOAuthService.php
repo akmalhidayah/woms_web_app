@@ -27,6 +27,12 @@ class GoogleOAuthService
         self::DRIVE_SCOPE,
     ];
 
+    private const DEFAULT_TOKEN_URI = 'https://oauth2.googleapis.com/token';
+
+    private const SERVICE_ACCOUNT_GRANT_TYPE = 'urn:ietf:params:oauth:grant-type:jwt-bearer';
+
+    private const SERVICE_ACCOUNT_TOKEN_TTL_MINUTES = 50;
+
     private const TOKEN_PATH = 'appsheet/google/oauth-tokens.enc';
 
     /**
@@ -35,6 +41,20 @@ class GoogleOAuthService
     private ?array $cachedTokens = null;
 
     private bool $tokensLoaded = false;
+
+    private ?string $cachedServiceAccountPath = null;
+
+    /**
+     * @var array{client_email: string, private_key: string, token_uri: string}|null
+     */
+    private ?array $cachedServiceAccountCredentials = null;
+
+    private bool $serviceAccountLoaded = false;
+
+    public function usesServiceAccount(): bool
+    {
+        return $this->readServiceAccountCredentials() !== null;
+    }
 
     public function authorizationUrl(string $state, bool $canReplaceConnection = false): string
     {
@@ -77,6 +97,10 @@ class GoogleOAuthService
 
     public function isConnected(): bool
     {
+        if ($this->usesServiceAccount()) {
+            return true;
+        }
+
         try {
             $tokens = $this->readTokens();
 
@@ -93,6 +117,10 @@ class GoogleOAuthService
 
     public function hasDriveReadScope(): bool
     {
+        if ($this->usesServiceAccount()) {
+            return true;
+        }
+
         try {
             $tokens = $this->readTokens();
             $scope = is_string($tokens['scope'] ?? null) ? trim($tokens['scope']) : '';
@@ -113,6 +141,10 @@ class GoogleOAuthService
 
     public function hasSheetsWriteScope(): bool
     {
+        if ($this->usesServiceAccount()) {
+            return true;
+        }
+
         try {
             $tokens = $this->readTokens();
             $scope = is_string($tokens['scope'] ?? null) ? trim($tokens['scope']) : '';
@@ -136,6 +168,10 @@ class GoogleOAuthService
      */
     public function accessToken(): string
     {
+        if ($this->usesServiceAccount()) {
+            return $this->serviceAccountAccessToken();
+        }
+
         $cached = $this->tokensLoaded ? $this->cachedTokens : null;
         if (is_array($cached) && $cached['expires_at'] > now()->timestamp + 60) {
             return $cached['access_token'];
@@ -356,6 +392,173 @@ class GoogleOAuthService
                 throw new GoogleOAuthException('Pembersihan file sementara koneksi Google gagal. Hubungi pengelola aplikasi.');
             }
         }
+    }
+
+    private function serviceAccountAccessToken(): string
+    {
+        $credentials = $this->readServiceAccountCredentials();
+        if ($credentials === null) {
+            throw new GoogleOAuthException('Konfigurasi Google Service Account tidak tersedia atau tidak valid. Periksa file kredensial Service Account.');
+        }
+
+        $scope = $this->requestedScopes();
+        $keyHash = hash('sha256', $credentials['client_email'].'|'.$scope);
+        $cacheKey = 'appsheet:google:service_account:token:'.$keyHash;
+        $lockKey = 'appsheet:google:service_account:lock:'.$keyHash;
+
+        $cachedToken = Cache::store()->get($cacheKey);
+        if (is_string($cachedToken) && $cachedToken !== '') {
+            return $cachedToken;
+        }
+
+        try {
+            return Cache::store()->lock($lockKey, 60)->block(5, function () use ($cacheKey, $credentials, $scope): string {
+                $cachedToken = Cache::store()->get($cacheKey);
+                if (is_string($cachedToken) && $cachedToken !== '') {
+                    return $cachedToken;
+                }
+
+                $assertion = $this->buildServiceAccountJwt($credentials, $scope);
+                $response = Http::asForm()
+                    ->acceptJson()
+                    ->connectTimeout(10)
+                    ->timeout(20)
+                    ->withoutRedirecting()
+                    ->post($credentials['token_uri'], [
+                        'grant_type' => self::SERVICE_ACCOUNT_GRANT_TYPE,
+                        'assertion' => $assertion,
+                    ]);
+
+                // Jangan memakai throw(): exception HTTP dapat menyertakan isi respons token.
+                if (! $response->successful()) {
+                    throw new GoogleOAuthException('Autentikasi Google Service Account gagal. Periksa file kredensial dan izin akses Spreadsheet/Drive.');
+                }
+
+                $data = $response->json();
+                $accessToken = is_array($data) ? ($data['access_token'] ?? null) : null;
+                $tokenType = is_array($data) ? ($data['token_type'] ?? 'Bearer') : null;
+
+                if (! is_string($accessToken) || trim($accessToken) === ''
+                    || ! is_string($tokenType) || strtolower($tokenType) !== 'bearer') {
+                    throw new GoogleOAuthException('Respons token Google Service Account tidak valid. Silakan coba kembali.');
+                }
+
+                Cache::store()->put($cacheKey, $accessToken, now()->addMinutes(self::SERVICE_ACCOUNT_TOKEN_TTL_MINUTES));
+
+                return $accessToken;
+            });
+        } catch (GoogleOAuthException $exception) {
+            throw $exception;
+        } catch (LockTimeoutException) {
+            throw new GoogleOAuthException('Koneksi Google sedang diproses. Silakan coba kembali sebentar lagi.');
+        } catch (Throwable $exception) {
+            Log::warning('AppSheet Google Service Account token exchange failed.', ['exception_type' => $exception::class]);
+
+            throw new GoogleOAuthException('Koneksi Google Service Account tidak dapat diproses. Silakan coba kembali atau hubungi pengelola aplikasi.');
+        }
+    }
+
+    /**
+     * @param  array{client_email: string, private_key: string, token_uri: string}  $credentials
+     */
+    private function buildServiceAccountJwt(#[SensitiveParameter] array $credentials, string $scope): string
+    {
+        $now = now()->timestamp;
+        $header = $this->base64UrlEncode(json_encode([
+            'alg' => 'RS256',
+            'typ' => 'JWT',
+        ], JSON_THROW_ON_ERROR));
+        $claims = $this->base64UrlEncode(json_encode([
+            'iss' => $credentials['client_email'],
+            'scope' => $scope,
+            'aud' => $credentials['token_uri'],
+            'iat' => $now,
+            'exp' => $now + 3600,
+        ], JSON_THROW_ON_ERROR));
+
+        $signingInput = $header.'.'.$claims;
+        $privateKey = @openssl_pkey_get_private($credentials['private_key']);
+        if ($privateKey === false) {
+            throw new GoogleOAuthException('Kunci privat Google Service Account tidak valid atau rusak. Periksa file kredensial Service Account.');
+        }
+
+        $signature = '';
+        $signed = @openssl_sign($signingInput, $signature, $privateKey, OPENSSL_ALGO_SHA256);
+        if (! $signed || $signature === '') {
+            throw new GoogleOAuthException('Gagal menandatangani permintaan token Google Service Account.');
+        }
+
+        return $signingInput.'.'.$this->base64UrlEncode($signature);
+    }
+
+    private function base64UrlEncode(string $value): string
+    {
+        return rtrim(strtr(base64_encode($value), '+/', '-_'), '=');
+    }
+
+    /**
+     * @return array{client_email: string, private_key: string, token_uri: string}|null
+     */
+    private function readServiceAccountCredentials(): ?array
+    {
+        $resolvedPath = $this->resolveServiceAccountPath();
+
+        if ($this->serviceAccountLoaded && $this->cachedServiceAccountPath === $resolvedPath) {
+            return $this->cachedServiceAccountCredentials;
+        }
+
+        $this->cachedServiceAccountPath = $resolvedPath;
+        $this->serviceAccountLoaded = true;
+        $this->cachedServiceAccountCredentials = null;
+
+        if ($resolvedPath === null || ! is_file($resolvedPath) || ! is_readable($resolvedPath)) {
+            return null;
+        }
+
+        $contents = @file_get_contents($resolvedPath);
+        if (! is_string($contents) || trim($contents) === '') {
+            return null;
+        }
+
+        $decoded = json_decode($contents, true);
+        if (! is_array($decoded)) {
+            return null;
+        }
+
+        $clientEmail = is_string($decoded['client_email'] ?? null) ? trim($decoded['client_email']) : '';
+        $privateKey = is_string($decoded['private_key'] ?? null) ? trim($decoded['private_key']) : '';
+        $tokenUri = is_string($decoded['token_uri'] ?? null) && trim($decoded['token_uri']) !== ''
+            ? trim($decoded['token_uri'])
+            : self::DEFAULT_TOKEN_URI;
+
+        if ($clientEmail === '' || $privateKey === '') {
+            return null;
+        }
+
+        return $this->cachedServiceAccountCredentials = [
+            'client_email' => $clientEmail,
+            'private_key' => $privateKey,
+            'token_uri' => $tokenUri,
+        ];
+    }
+
+    private function resolveServiceAccountPath(): ?string
+    {
+        $configured = config('services.google.service_account_json_path');
+        if (! is_string($configured)) {
+            return null;
+        }
+
+        $trimmed = trim($configured);
+        if ($trimmed === '') {
+            return null;
+        }
+
+        if (str_starts_with($trimmed, '/') || str_starts_with($trimmed, '\\') || preg_match('/\A[A-Za-z]:[\\\\\/]/', $trimmed) === 1) {
+            return $trimmed;
+        }
+
+        return storage_path(ltrim($trimmed, '/\\'));
     }
 
     private function withTokenLock(Closure $callback): mixed

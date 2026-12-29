@@ -112,6 +112,7 @@ class StockTabsTest extends TestCase
     public function test_disconnected_stock_does_not_read_sheets_and_read_errors_keep_page_available(): void
     {
         $google = Mockery::mock(GoogleOAuthService::class);
+        $google->shouldReceive('usesServiceAccount')->andReturnFalse();
         $google->shouldReceive('isConnected')->once()->andReturnFalse();
         $this->app->instance(GoogleOAuthService::class, $google);
         $this->app->instance(GoogleSheetsReader::class, Mockery::mock(GoogleSheetsReader::class));
@@ -119,6 +120,7 @@ class StockTabsTest extends TestCase
             ->assertOk()->assertSee('Hubungkan Google');
 
         $google = Mockery::mock(GoogleOAuthService::class);
+        $google->shouldReceive('usesServiceAccount')->andReturnFalse();
         $google->shouldReceive('isConnected')->once()->andReturnTrue();
         $reader = Mockery::mock(GoogleSheetsReader::class);
         $reader->shouldReceive('stockMaterialGudang')->once()->andThrow(new GoogleSheetsException('Data Google Sheets sementara belum dapat dimuat.'));
@@ -131,6 +133,7 @@ class StockTabsTest extends TestCase
     private function mockRows(string $method, array $rows): void
     {
         $google = Mockery::mock(GoogleOAuthService::class);
+        $google->shouldReceive('usesServiceAccount')->andReturnFalse();
         $google->shouldReceive('isConnected')->once()->andReturnTrue();
         $reader = Mockery::mock(GoogleSheetsReader::class);
         $reader->shouldReceive($method)->once()->andReturn($rows);

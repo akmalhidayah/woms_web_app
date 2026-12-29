@@ -4,10 +4,13 @@ namespace Tests\Unit\AppSheet;
 
 use App\Exceptions\AppSheet\GoogleOAuthException;
 use App\Services\AppSheet\GoogleOAuthService;
+use Illuminate\Http\Client\Request as HttpClientRequest;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class GoogleOAuthServiceTest extends TestCase
@@ -16,19 +19,38 @@ class GoogleOAuthServiceTest extends TestCase
 
     private const TOKEN_PATH = 'appsheet/google/oauth-tokens.enc';
 
+    /**
+     * @var list<string>
+     */
+    private array $tempFiles = [];
+
     protected function setUp(): void
     {
         parent::setUp();
 
         config([
             'cache.stores.file' => ['driver' => 'array'],
+            'services.google.service_account_json_path' => null,
             'services.google.client_id' => 'google-client-id',
             'services.google.client_secret' => 'google-client-secret',
             'services.google.redirect_uri' => 'https://woms.test/admin/appsheet/google/callback',
         ]);
 
+        Cache::flush();
         Storage::fake('local');
         Http::preventStrayRequests();
+    }
+
+    protected function tearDown(): void
+    {
+        foreach ($this->tempFiles as $file) {
+            if (is_file($file)) {
+                @unlink($file);
+            }
+        }
+        $this->tempFiles = [];
+
+        parent::tearDown();
     }
 
     public function test_authorization_url_requests_sheets_write_and_drive_read_only_scopes(): void
@@ -184,6 +206,194 @@ class GoogleOAuthServiceTest extends TestCase
         self::assertFalse($google->hasSheetsWriteScope());
         self::assertSame(self::LEGACY_SHEETS_READ_ONLY_SCOPE, $this->storedTokens()['scope']);
         Http::assertSentCount(1);
+    }
+
+    public function test_service_account_exchanges_rs256_jwt_for_access_token_and_caches_token(): void
+    {
+        [$privateKeyPem, $publicKeyPem] = $this->generateEphemeralRsaKeyPair();
+        $clientEmail = 'woms-sheets@woms-project.iam.gserviceaccount.com';
+        $tokenUri = 'https://oauth2.googleapis.com/token';
+        $jsonPath = $this->createTempServiceAccountFile([
+            'client_email' => $clientEmail,
+            'private_key' => $privateKeyPem,
+            'token_uri' => $tokenUri,
+        ]);
+
+        config(['services.google.service_account_json_path' => $jsonPath]);
+
+        Http::fake([
+            'oauth2.googleapis.com/token' => Http::sequence()
+                ->push([
+                    'access_token' => 'sa-access-token-1',
+                    'expires_in' => 3600,
+                    'token_type' => 'Bearer',
+                ])
+                ->push([
+                    'access_token' => 'sa-access-token-2',
+                    'expires_in' => 3600,
+                    'token_type' => 'Bearer',
+                ]),
+        ]);
+
+        $google = new GoogleOAuthService;
+
+        self::assertTrue($google->usesServiceAccount());
+        self::assertTrue($google->isConnected());
+        self::assertTrue($google->hasDriveReadScope());
+        self::assertTrue($google->hasSheetsWriteScope());
+
+        self::assertSame('sa-access-token-1', $google->accessToken());
+        self::assertSame('sa-access-token-1', (new GoogleOAuthService)->accessToken());
+
+        Http::assertSentCount(1);
+        Http::assertSent(function (HttpClientRequest $request) use ($clientEmail, $tokenUri, $publicKeyPem): bool {
+            if ($request->url() !== $tokenUri) {
+                return false;
+            }
+
+            if ($request['grant_type'] !== 'urn:ietf:params:oauth:grant-type:jwt-bearer') {
+                return false;
+            }
+
+            $assertion = $request['assertion'] ?? '';
+            if (! is_string($assertion)) {
+                return false;
+            }
+
+            $segments = explode('.', $assertion);
+            if (count($segments) !== 3) {
+                return false;
+            }
+
+            [$encodedHeader, $encodedPayload, $encodedSignature] = $segments;
+            $header = json_decode($this->base64UrlDecode($encodedHeader), true, 512, JSON_THROW_ON_ERROR);
+            $claims = json_decode($this->base64UrlDecode($encodedPayload), true, 512, JSON_THROW_ON_ERROR);
+            $signature = $this->base64UrlDecode($encodedSignature);
+
+            self::assertSame(['alg' => 'RS256', 'typ' => 'JWT'], $header);
+            self::assertSame($clientEmail, $claims['iss']);
+            self::assertSame(implode(' ', GoogleOAuthService::SCOPES), $claims['scope']);
+            self::assertSame($tokenUri, $claims['aud']);
+            self::assertSame(3600, $claims['exp'] - $claims['iat']);
+            self::assertSame(
+                1,
+                openssl_verify($encodedHeader.'.'.$encodedPayload, $signature, $publicKeyPem, OPENSSL_ALGO_SHA256),
+            );
+
+            return true;
+        });
+
+        $this->travel(51)->minutes();
+        self::assertSame('sa-access-token-2', $google->accessToken());
+        Http::assertSentCount(2);
+    }
+
+    public function test_service_account_supports_relative_path_from_storage_path(): void
+    {
+        [$privateKeyPem] = $this->generateEphemeralRsaKeyPair();
+        $relativePath = 'app/private/appsheet/google/test-service-account-'.Str::uuid().'.json';
+        $fullPath = storage_path($relativePath);
+        $directory = dirname($fullPath);
+
+        if (! is_dir($directory)) {
+            mkdir($directory, 0755, true);
+        }
+
+        file_put_contents($fullPath, json_encode([
+            'client_email' => 'relative@woms-project.iam.gserviceaccount.com',
+            'private_key' => $privateKeyPem,
+        ], JSON_THROW_ON_ERROR));
+        $this->tempFiles[] = $fullPath;
+
+        config(['services.google.service_account_json_path' => $relativePath]);
+
+        $google = new GoogleOAuthService;
+
+        self::assertTrue($google->usesServiceAccount());
+        self::assertTrue($google->isConnected());
+        self::assertTrue($google->hasDriveReadScope());
+        self::assertTrue($google->hasSheetsWriteScope());
+    }
+
+    public function test_service_account_with_corrupt_private_key_throws_safe_exception_without_leaking_key(): void
+    {
+        Log::spy();
+        $secretMarker = 'SENSITIVE-BROKEN-PRIVATE-KEY-MARKER';
+        $jsonPath = $this->createTempServiceAccountFile([
+            'client_email' => 'broken@woms-project.iam.gserviceaccount.com',
+            'private_key' => "-----BEGIN PRIVATE KEY-----\n{$secretMarker}\n-----END PRIVATE KEY-----",
+        ]);
+
+        config(['services.google.service_account_json_path' => $jsonPath]);
+
+        try {
+            (new GoogleOAuthService)->accessToken();
+            self::fail('Expected a GoogleOAuthException for invalid private key.');
+        } catch (GoogleOAuthException $exception) {
+            self::assertStringNotContainsString($secretMarker, $exception->getMessage());
+            self::assertStringContainsString('Service Account', $exception->getMessage());
+        }
+
+        Http::assertNothingSent();
+        Log::shouldNotHaveReceived('warning');
+    }
+
+    public function test_empty_or_missing_service_account_path_falls_back_to_legacy_oauth(): void
+    {
+        config(['services.google.service_account_json_path' => null]);
+        $google = new GoogleOAuthService;
+
+        self::assertFalse($google->usesServiceAccount());
+        self::assertFalse($google->isConnected());
+
+        config(['services.google.service_account_json_path' => sys_get_temp_dir().'/does-not-exist-'.Str::uuid().'.json']);
+        self::assertFalse($google->usesServiceAccount());
+        self::assertFalse($google->isConnected());
+    }
+
+    /**
+     * @return array{0: string, 1: string}
+     */
+    private function generateEphemeralRsaKeyPair(): array
+    {
+        $resource = openssl_pkey_new([
+            'private_key_bits' => 2048,
+            'private_key_type' => OPENSSL_KEYTYPE_RSA,
+        ]);
+        self::assertNotFalse($resource);
+
+        $privateKeyPem = '';
+        self::assertTrue(openssl_pkey_export($resource, $privateKeyPem));
+
+        $details = openssl_pkey_get_details($resource);
+        self::assertIsArray($details);
+
+        return [$privateKeyPem, (string) $details['key']];
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    private function createTempServiceAccountFile(array $payload): string
+    {
+        $path = sys_get_temp_dir().'/woms-sa-'.Str::uuid().'.json';
+        file_put_contents($path, json_encode($payload, JSON_THROW_ON_ERROR));
+        $this->tempFiles[] = $path;
+
+        return $path;
+    }
+
+    private function base64UrlDecode(string $value): string
+    {
+        $remainder = strlen($value) % 4;
+        if ($remainder > 0) {
+            $value .= str_repeat('=', 4 - $remainder);
+        }
+
+        $decoded = base64_decode(strtr($value, '-_', '+/'), true);
+        self::assertNotFalse($decoded);
+
+        return $decoded;
     }
 
     /**

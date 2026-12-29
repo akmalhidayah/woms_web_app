@@ -261,9 +261,16 @@ class AppSheetController extends Controller
 
     private function loadSheet(GoogleOAuthService $google, Closure $read): array
     {
-        $data = ['googleConnected' => false, 'googleConnectionError' => null, 'sheetError' => null, 'sheetRows' => []];
+        $data = [
+            'googleConnected' => false,
+            'googleServiceAccount' => false,
+            'googleConnectionError' => null,
+            'sheetError' => null,
+            'sheetRows' => [],
+        ];
 
         try {
+            $data['googleServiceAccount'] = $google->usesServiceAccount();
             $data['googleConnected'] = $google->isConnected();
             if ($data['googleConnected']) {
                 $data['sheetRows'] = $read();

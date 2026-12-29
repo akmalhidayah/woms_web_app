@@ -18,17 +18,17 @@
     }
 
     .dashboard-hero {
-        --hero-blue: var(--color-blue-900, #1e3a8a);
+        --hero-blue: #0d1f38;
         display: grid;
         align-items: center;
         gap: 0.9rem 1.15rem;
         padding: var(--dashboard-padding);
-        border: 1px solid rgb(255 255 255 / 14%);
+        border: 1px solid rgb(255 255 255 / 12%);
         border-radius: 1.05rem;
         color: #fff;
         background-color: var(--hero-blue);
         background-image:
-            linear-gradient(90deg, var(--hero-blue) 0%, var(--hero-blue) 32%, rgb(41 65 132 / 95%) 68%, rgb(59 81 136 / 88%) 100%),
+            linear-gradient(90deg, #0d1f38 0%, #0f2442 35%, rgb(19 44 78 / 93%) 70%, rgb(25 56 96 / 82%) 100%),
             url('{{ asset('assets/branding/illustrations/bg-login.jpg') }}');
         background-position: center, right 40%;
         background-size: cover;
@@ -101,7 +101,7 @@
 
     .dashboard-hero-intro p {
         margin-top: 0.15rem;
-        color: #dbe7ff;
+        color: #cbd5e1;
         font-size: clamp(0.72rem, 1.03cqw, 0.9rem);
     }
 
@@ -135,7 +135,7 @@
 
     .dashboard-hero .dashboard-filter span,
     .dashboard-contract-period {
-        color: #e2ebff;
+        color: #d6e2f2;
     }
 
     .dashboard-theme .dashboard-filter select {

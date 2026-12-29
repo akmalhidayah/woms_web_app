@@ -4,7 +4,7 @@
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta name="csrf-token" content="{{ csrf_token() }}">
-        <meta name="theme-color" content="#0b4db3">
+        <meta name="theme-color" content="#0d1f38">
 
         <title>{{ $title ?? config('app.name', 'WOMS') }}</title>
         @include('partials.favicon')
@@ -20,6 +20,19 @@
             [x-cloak]{ display:none !important; }
 
             /* Rail melayang: tab aktif berlekuk. Warna #ffffff HARUS sama dengan latar body dan latar tab aktif. */
+            .woms-navy-rail {
+                background-color: #0d1f38;
+            }
+            .woms-navy-surface {
+                background-color: #163256;
+            }
+            .woms-navy-text {
+                color: #0d1f38;
+            }
+            .woms-navy-ring {
+                --tw-ring-color: #0d1f38;
+            }
+
             .sidebar-rail .nav-active::before,
             .sidebar-rail .nav-active::after {
                 content: '';
@@ -943,7 +956,7 @@
             ></div>
 
             <aside
-                class="sidebar-rail fixed inset-y-0 left-0 z-40 flex w-72 flex-col rounded-r-3xl bg-blue-900 text-white transition-all duration-300"
+                class="sidebar-rail woms-navy-rail fixed inset-y-0 left-0 z-40 flex w-72 flex-col rounded-r-3xl bg-[#0d1f38] text-white transition-all duration-300"
                 :class="[
                     mobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0',
                     sidebarOpen ? 'lg:w-72' : 'lg:w-20'
@@ -957,13 +970,13 @@
                             </div>
                             <div class="min-w-0 leading-tight" x-show="sidebarOpen" x-transition.opacity.duration.200ms>
                                 <div class="truncate text-sm font-extrabold tracking-tight text-white">WOMS</div>
-                                <div class="mt-0.5 truncate text-[11px] font-medium text-white/70">Admin Dashboard</div>
+                                <div class="mt-0.5 truncate text-[11px] font-medium text-slate-400">Admin Dashboard</div>
                             </div>
                         </div>
 
                         <button
                             @click="toggleSidebar()"
-                            class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-white/80 transition hover:bg-white/10 active:scale-[0.98]"
+                            class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-300 transition hover:bg-white/10 hover:text-white active:scale-[0.98]"
                             aria-label="Toggle Sidebar"
                         >
                             <i data-lucide="panel-left" class="h-4 w-4"></i>
@@ -972,11 +985,11 @@
 
                     <div class="px-3 pb-3" x-show="sidebarOpen" x-transition.opacity.duration.200ms>
                         <div class="relative">
-                            <i data-lucide="search" class="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-white/60"></i>
+                            <i data-lucide="search" class="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400"></i>
                             <input
                                 type="text"
                                 placeholder="Cari menu..."
-                                class="w-full rounded-xl border border-white/15 bg-white/10 py-1.5 pl-8 pr-2.5 text-xs text-white placeholder:text-white/50 focus:border-white/25 focus:outline-none focus:ring-2 focus:ring-white/20"
+                                class="w-full rounded-xl border border-white/10 bg-white/5 py-1.5 pl-8 pr-2.5 text-xs text-slate-100 placeholder:text-slate-400 focus:border-white/25 focus:bg-white/10 focus:outline-none focus:ring-2 focus:ring-white/10"
                             >
                         </div>
                     </div>
@@ -985,7 +998,7 @@
                 <div class="no-scrollbar flex-1 overflow-y-auto overflow-x-hidden px-3 pb-6 pt-2">
                     <nav class="space-y-1">
                         @if ($dashboardMenu || $appsheetMenu || $efficiencyMenu)
-                            <div x-show="sidebarOpen" x-transition.opacity.duration.200ms class="px-3 pb-1.5 pt-3 text-[10px] font-semibold uppercase tracking-[0.18em] text-white/50">Utama</div>
+                            <div x-show="sidebarOpen" x-transition.opacity.duration.200ms class="px-3 pb-1.5 pt-3 text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-400">Utama</div>
                         @endif
 
                         @if ($dashboardMenu)
@@ -1018,13 +1031,13 @@
                         @endif
 
                         @if ($orderMenu || $mainMenus !== [])
-                            <div class="mx-auto my-3 h-px w-8 bg-white/20" x-show="!sidebarOpen" x-cloak></div>
+                            <div class="mx-auto my-3 h-px w-8 bg-white/15" x-show="!sidebarOpen" x-cloak></div>
                             <button
                                 type="button"
                                 @click="mainOpen = !mainOpen; if (mainOpen) workshopOpen = false"
                                 x-show="sidebarOpen"
                                 x-transition.opacity.duration.200ms
-                                class="flex w-full items-center gap-2 px-3 pb-1.5 pt-4 text-left text-[10px] font-semibold uppercase tracking-[0.18em] text-white/50 transition hover:text-white/80"
+                                class="flex w-full items-center gap-2 px-3 pb-1.5 pt-4 text-left text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-400 transition hover:text-slate-200"
                                 :aria-expanded="mainOpen.toString()"
                             >
                                 <span class="flex-1">Pekerjaan Jasa</span>
@@ -1072,13 +1085,13 @@
                         </div>
 
                         @if ($workshopMenus !== [])
-                            <div class="mx-auto my-3 h-px w-8 bg-white/20" x-show="!sidebarOpen" x-cloak></div>
+                            <div class="mx-auto my-3 h-px w-8 bg-white/15" x-show="!sidebarOpen" x-cloak></div>
                             <button
                                 type="button"
                                 @click="workshopOpen = !workshopOpen; if (workshopOpen) mainOpen = false"
                                 x-show="sidebarOpen"
                                 x-transition.opacity.duration.200ms
-                                class="flex w-full items-center gap-2 px-3 pb-1.5 pt-4 text-left text-[10px] font-semibold uppercase tracking-[0.18em] text-white/50 transition hover:text-white/80"
+                                class="flex w-full items-center gap-2 px-3 pb-1.5 pt-4 text-left text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-400 transition hover:text-slate-200"
                                 :aria-expanded="workshopOpen.toString()"
                             >
                                 <span class="flex-1">Pekerjaan Bengkel</span>
@@ -1104,8 +1117,8 @@
                         </div>
 
                         @if ($supportMenus !== [] || $otherMenus !== [])
-                            <div class="mx-auto my-3 h-px w-8 bg-white/20" x-show="!sidebarOpen" x-cloak></div>
-                            <div x-show="sidebarOpen" x-transition.opacity.duration.200ms class="px-3 pb-1.5 pt-4 text-[10px] font-semibold uppercase tracking-[0.18em] text-white/50">Menu Pendukung</div>
+                            <div class="mx-auto my-3 h-px w-8 bg-white/15" x-show="!sidebarOpen" x-cloak></div>
+                            <div x-show="sidebarOpen" x-transition.opacity.duration.200ms class="px-3 pb-1.5 pt-4 text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-400">Menu Pendukung</div>
                         @endif
 
                         @foreach ($supportMenus as $supportMenu)
@@ -1142,7 +1155,7 @@
                 </div>
 
                 <div class="border-t border-white/10 p-3">
-                    <div class="flex items-center gap-2 rounded-xl px-3 py-1.5 text-[11px] text-white/70" :class="sidebarOpen ? '' : 'justify-center px-0'">
+                    <div class="flex items-center gap-2 rounded-xl px-3 py-1.5 text-[11px] text-slate-400" :class="sidebarOpen ? '' : 'justify-center px-0'">
                         <i data-lucide="sparkles" class="h-3.5 w-3.5 shrink-0"></i>
                         <span x-show="sidebarOpen" x-transition.opacity.duration.200ms>Workshop - Admin</span>
                     </div>
@@ -1151,7 +1164,7 @@
 
             <div class="min-h-screen transition-all duration-300" :class="sidebarOpen ? 'lg:pl-[18.375rem]' : 'lg:pl-[5.375rem]'">
                 <header
-                    class="sticky top-0 z-20 bg-blue-900 lg:rounded-bl-3xl"
+                    class="sticky top-0 z-20 border-b border-slate-200 bg-white lg:rounded-bl-3xl"
                     x-data="{
                         globalSearchUrl: @js(route('admin.global-search.index')),
                         searchQuery: '',
@@ -1289,31 +1302,31 @@
                         <div class="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
                             <button
                                 @click="toggleSidebar()"
-                                class="inline-flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-lg text-white transition hover:bg-white/10 lg:hidden"
+                                class="inline-flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 transition hover:bg-slate-50 lg:hidden"
                                 aria-label="Open Menu"
                             >
                                 <i data-lucide="menu" class="h-5 w-5"></i>
                             </button>
 
                             <div class="flex items-center gap-1 sm:gap-2">
-                                <div class="flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-lg bg-white p-1.5 shadow-sm">
+                                <div class="flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-lg border border-slate-200 bg-white p-1.5 shadow-xs">
                                     <img src="{{ $logoSig }}" alt="Logo SIG" class="max-h-full w-auto object-contain">
                                 </div>
-                                <div class="flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-lg bg-blue-800 p-1.5 ring-1 ring-white/10">
+                                <div class="flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-lg border border-slate-200 bg-white p-1 shadow-xs">
                                     <img src="{{ $logoSt }}" alt="Logo ST2" class="max-h-full w-auto object-contain">
                                 </div>
                             </div>
 
-                            <div class="hidden leading-tight text-white md:flex md:flex-col">
-                                <span class="text-sm font-extrabold tracking-tight">SECTION OF WORKSHOP</span>
-                                <span class="mt-0.5 text-[11px] text-white/80 lg:hidden xl:block">Dept. Of Project Management &amp; Main Support</span>
+                            <div class="hidden leading-tight md:flex md:flex-col">
+                                <span class="text-sm font-extrabold tracking-tight text-slate-900">SECTION OF WORKSHOP</span>
+                                <span class="mt-0.5 text-[11px] font-medium text-slate-500 lg:hidden xl:block">Dept. Of Project Management &amp; Main Support</span>
                             </div>
                         </div>
 
                         <div class="relative mx-auto hidden min-w-0 max-w-xl flex-1 px-3 lg:block" @click.outside="closeSearchResults()">
                             <label for="admin-global-search" class="sr-only">Cari pekerjaan WOMS</label>
                             <div class="relative">
-                                <i data-lucide="search" class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-blue-200"></i>
+                                <i data-lucide="search" class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"></i>
                                 <input
                                     id="admin-global-search"
                                     type="search"
@@ -1330,14 +1343,14 @@
                                     aria-controls="admin-global-search-results"
                                     :aria-expanded="searchOpen"
                                     :aria-activedescendant="activeDescendant('admin-global-search-results')"
-                                    class="h-9 w-full rounded-xl border border-white/20 bg-blue-950/35 pl-9 pr-9 text-xs font-semibold text-white outline-none transition placeholder:text-blue-200/80 focus:border-white/50 focus:bg-white focus:text-slate-900 focus:placeholder:text-slate-400 focus:ring-2 focus:ring-white/20"
+                                    class="h-9 w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-9 text-xs font-medium text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-blue-400 focus:bg-white focus:text-slate-900 focus:ring-2 focus:ring-blue-100"
                                 >
                                 <button
                                     x-show="searchQuery"
                                     x-cloak
                                     type="button"
                                     @click="searchQuery = ''; scheduleSearch()"
-                                    class="absolute right-2 top-1/2 inline-flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-md text-blue-200 hover:bg-white/10 focus:text-slate-500"
+                                    class="absolute right-2 top-1/2 inline-flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-md text-slate-400 hover:bg-slate-100 hover:text-slate-700"
                                     aria-label="Hapus pencarian"
                                 >
                                     <i data-lucide="x" class="h-3.5 w-3.5"></i>
@@ -1360,7 +1373,7 @@
                                     <button
                                         type="button"
                                         @click="openStructurePreview()"
-                                        class="inline-flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-lg text-white transition hover:bg-white/10"
+                                        class="inline-flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-lg text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
                                         title="Preview {{ $quickLink['label'] }}"
                                         aria-label="{{ $quickLink['label'] }}"
                                         data-structure-preview-trigger
@@ -1370,7 +1383,7 @@
                                 @else
                                     <a
                                         href="{{ route($quickLink['route']) }}"
-                                        class="inline-flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-lg text-white transition hover:bg-white/10"
+                                        class="inline-flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-lg text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
                                         title="{{ $quickLink['label'] }}"
                                         aria-label="{{ $quickLink['label'] }}"
                                     >
@@ -1382,7 +1395,7 @@
                             @if ($user?->isSuperAdmin())
                                 <a
                                     href="{{ route('admin.maintenance.index') }}"
-                                    class="inline-flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-lg transition {{ request()->routeIs('admin.maintenance.*') ? 'bg-white text-blue-900' : 'text-white hover:bg-white/10' }}"
+                                    class="inline-flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-lg transition {{ request()->routeIs('admin.maintenance.*') ? 'woms-navy-rail bg-[#0d1f38] text-white' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900' }}"
                                     aria-label="Maintenance Sistem"
                                     title="Maintenance Sistem"
                                 >
@@ -1394,12 +1407,12 @@
                                 <button
                                     type="button"
                                     @click="notificationsOpen ? notificationsOpen = false : openNotifications()"
-                                    class="relative inline-flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-lg text-white transition hover:bg-white/10"
+                                    class="relative inline-flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-lg text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
                                     aria-label="Notifications"
                                 >
                                     <i data-lucide="bell" class="h-5 w-5"></i>
                                     <span x-show="pendingActionCount > 0" x-cloak x-text="pendingActionCount > 9 ? '9+' : pendingActionCount" class="absolute -right-1 -top-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-bold text-white">{{ $adminNotificationBadge }}</span>
-                                    <span x-show="pendingActionCount === 0 && unreadInformationCount > 0" x-cloak class="absolute right-0 top-0 h-2.5 w-2.5 rounded-full bg-sky-300 ring-2 ring-blue-900" aria-label="Ada informasi terbaru"></span>
+                                    <span x-show="pendingActionCount === 0 && unreadInformationCount > 0" x-cloak class="absolute right-0 top-0 h-2.5 w-2.5 rounded-full bg-sky-500 ring-2 ring-white" aria-label="Ada informasi terbaru"></span>
                                 </button>
 
                                 <div
@@ -1454,16 +1467,16 @@
                                 <button
                                     @click="profileOpen = !profileOpen"
                                     aria-label="Menu profil"
-                                    class="inline-flex items-center gap-2 rounded-lg bg-white px-1 py-1 text-blue-700 shadow-sm transition hover:bg-blue-50 sm:px-2.5 sm:py-1.5"
+                                    class="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-1.5 py-1 text-slate-800 shadow-xs transition hover:border-slate-300 hover:bg-slate-50 sm:px-2.5 sm:py-1.5"
                                 >
-                                    <span class="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-blue-100 text-xs font-bold tracking-wide text-blue-700">
+                                    <span class="woms-navy-rail inline-flex h-8 w-8 items-center justify-center rounded-lg bg-[#0d1f38] text-xs font-bold tracking-wide text-white">
                                         {{ $userInitials }}
                                     </span>
                                     <span class="hidden min-w-0 text-left sm:block">
-                                        <span class="block truncate text-xs font-semibold">{{ $user?->name ?? 'Admin' }}</span>
-                                        <span class="block text-[10px] text-blue-400">{{ $roleBadge }}</span>
+                                        <span class="block truncate text-xs font-bold text-slate-900">{{ $user?->name ?? 'Admin' }}</span>
+                                        <span class="block text-[10px] font-medium text-slate-500">{{ $roleBadge }}</span>
                                     </span>
-                                    <i data-lucide="chevron-down" class="hidden h-4 w-4 text-blue-400 sm:block"></i>
+                                    <i data-lucide="chevron-down" class="hidden h-4 w-4 text-slate-400 sm:block"></i>
                                 </button>
 
                                 <div
@@ -1505,10 +1518,10 @@
                         <button
                             type="button"
                             @click="openMobileSearch()"
-                            class="flex h-9 w-full items-center gap-2 rounded-xl border border-white/15 bg-blue-950/30 px-3 text-left text-xs font-semibold text-blue-100 transition hover:bg-white/10"
+                            class="flex h-9 w-full items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 text-left text-xs font-medium text-slate-500 transition hover:bg-slate-100"
                             aria-label="Cari pekerjaan"
                         >
-                            <i data-lucide="search" class="h-4 w-4 shrink-0"></i>
+                            <i data-lucide="search" class="h-4 w-4 shrink-0 text-slate-400"></i>
                             <span class="truncate">Cari order, notifikasi SAP, atau pekerjaan…</span>
                         </button>
                     </div>

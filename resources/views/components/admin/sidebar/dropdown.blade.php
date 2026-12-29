@@ -20,12 +20,12 @@
         :aria-expanded="(open && sidebarOpen).toString()"
         @if ($menuId) aria-controls="{{ $menuId }}" @endif
         :title="sidebarOpen ? '' : @js($label)"
-        class="group relative flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left transition {{ $active ? 'bg-white/15 text-white' : 'text-white/85 hover:bg-white/10 hover:text-white' }}"
+        class="group relative flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left transition {{ $active ? 'woms-navy-surface bg-[#163256] text-white' : 'text-slate-300 hover:bg-white/10 hover:text-white' }}"
     >
-        <span class="relative inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition {{ $active ? 'bg-white text-blue-700' : 'bg-white/10 text-white group-hover:bg-white/20' }}">
+        <span class="relative inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition {{ $active ? 'woms-navy-text bg-white text-[#0d1f38]' : 'bg-white/10 text-slate-200 group-hover:bg-white/15 group-hover:text-white' }}">
             <i data-lucide="{{ $icon }}" class="h-4 w-4"></i>
             @if ($badge > 0)
-                <span x-show="!sidebarOpen" x-cloak class="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-amber-400 ring-2 ring-blue-900"></span>
+                <span x-show="!sidebarOpen" x-cloak class="woms-navy-ring absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-amber-400 ring-2 ring-[#0d1f38]"></span>
             @endif
         </span>
         <span x-show="sidebarOpen" x-transition.opacity.duration.200ms class="min-w-0 flex-1 truncate text-[13px] font-medium">{{ $label }}</span>
@@ -34,7 +34,7 @@
         @endif
         <i
             data-lucide="chevron-down"
-            class="h-4 w-4 shrink-0 text-white/70 transition"
+            class="h-4 w-4 shrink-0 text-slate-400 transition group-hover:text-slate-200"
             :class="open ? 'rotate-180' : ''"
             x-show="sidebarOpen"
             x-transition.opacity.duration.200ms
@@ -47,7 +47,7 @@
         x-show="open && sidebarOpen"
         x-transition.opacity.duration.200ms
         x-cloak
-        class="ml-7 mt-1 space-y-1 border-l border-white/15 pl-3"
+        class="ml-7 mt-1 space-y-1 border-l border-white/10 pl-3"
     >
         @foreach ($items as $item)
             @php
@@ -57,7 +57,7 @@
             <a
                 href="{{ $item['href'] }}"
                 @if ($childActive) aria-current="page" @endif
-                class="relative flex items-center gap-2 px-2.5 py-1.5 text-[12.5px] transition {{ $childActive ? 'nav-active -mr-3 rounded-l-xl bg-white font-semibold text-blue-700' : 'rounded-lg text-white/80 hover:bg-white/10 hover:text-white' }}"
+                class="relative flex items-center gap-2 px-2.5 py-1.5 text-[12.5px] transition {{ $childActive ? 'nav-active woms-navy-text -mr-3 rounded-l-xl bg-white font-semibold text-[#0d1f38]' : 'rounded-lg text-slate-300 hover:bg-white/10 hover:text-white' }}"
             >
                 <i data-lucide="{{ $item['icon'] ?? 'circle' }}" class="h-4 w-4 shrink-0"></i>
                 <span class="min-w-0 flex-1 truncate">{{ $item['label'] }}</span>

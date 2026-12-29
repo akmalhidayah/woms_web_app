@@ -29,6 +29,7 @@
         formAction: @js(route('admin.efficiency.scrap.store')),
         referencePrices: @js($referencePriceMap),
         densityPresets: @js($densityPresetList),
+        selectedDensityKey: 'mild_steel',
         profileGroups: @js($profileGroupCatalog),
         orderSearchUrl: @js(route('admin.efficiency.orders.search')),
         orderQuery: '',
@@ -97,6 +98,7 @@
             this.formAction = @js(route('admin.efficiency.scrap.store'));
             this.orderQuery = '';
             this.orderResults = [];
+            this.selectedDensityKey = 'mild_steel';
             this.form = {
                 tanggal: @js(now()->format('Y-m-d')),
                 order_id: '',
@@ -142,6 +144,8 @@
             this.form.profile_group = grp;
             this.form.profile_code = this.defaultProfileCodeForGroup(grp);
             this.form.density = prefill.density || 7.85;
+            this.selectedDensityKey = '';
+            this.syncDensityKeyFromValue(this.form.density);
             if (prefill.nomor_order || prefill.nama_pekerjaan) {
                 this.orderQuery = [prefill.nomor_order, prefill.nama_pekerjaan].filter(Boolean).join(' — ');
             }
@@ -186,6 +190,8 @@
                 berat_kg: item.berat_kg ?? '',
                 catatan: item.catatan || '',
             };
+            this.selectedDensityKey = '';
+            this.syncDensityKeyFromValue(this.form.density);
             this.modalOpen = true;
             this.$nextTick(() => window.lucide?.createIcons());
         },
@@ -220,8 +226,29 @@
             this.orderQuery = '';
             this.orderResults = [];
         },
-        setDensity(val) {
+        setDensity(val, key = '') {
             this.form.density = val;
+            this.selectedDensityKey = key;
+        },
+        syncDensityKeyFromValue(val) {
+            const numeric = Number(val);
+            if (!Number.isFinite(numeric)) {
+                this.selectedDensityKey = '';
+                return;
+            }
+            const matches = this.densityPresets.filter((p) => Number(p.density) === numeric);
+            if (matches.length === 1) {
+                this.selectedDensityKey = matches[0].key;
+                return;
+            }
+            if (matches.length > 1) {
+                const stillMatchesCurrent = matches.some((p) => p.key === this.selectedDensityKey);
+                if (!stillMatchesCurrent) {
+                    this.selectedDensityKey = '';
+                }
+                return;
+            }
+            this.selectedDensityKey = '';
         },
         computedWeightKg() {
             const qty = Math.max(1, parseFloat(this.form.qty) || 1);
@@ -691,9 +718,9 @@
                             <template x-for="preset in densityPresets" :key="preset.key">
                                 <button
                                     type="button"
-                                    @click="setDensity(preset.density)"
+                                    @click="setDensity(preset.density, preset.key)"
                                     class="efficiency-pill rounded-lg border px-3 py-1 text-xs font-semibold transition"
-                                    :class="Number(form.density) === Number(preset.density) ? 'border-blue-600 bg-blue-600 text-white shadow-xs' : 'border-slate-300 bg-white text-slate-700 hover:border-blue-300 hover:bg-blue-50'"
+                                    :class="selectedDensityKey === preset.key ? 'border-blue-600 bg-blue-600 text-white shadow-xs' : 'border-slate-300 bg-white text-slate-700 hover:border-blue-300 hover:bg-blue-50'"
                                     x-text="preset.label"
                                 ></button>
                             </template>
@@ -719,7 +746,7 @@
                             </div>
                             <div>
                                 <label class="mb-1.5 block text-xs font-semibold text-slate-600">BJ (g/cm³)</label>
-                                <input type="number" step="0.01" min="0.01" name="density" x-model="form.density" :disabled="form.bentuk_material !== 'plat'" class="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-800 shadow-xs focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none">
+                                <input type="number" step="0.01" min="0.01" name="density" x-model="form.density" @input="syncDensityKeyFromValue(form.density)" :disabled="form.bentuk_material !== 'plat'" class="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-800 shadow-xs focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none">
                             </div>
                         </div>
 
@@ -785,7 +812,7 @@
                             </div>
                             <div>
                                 <label class="mb-1.5 block text-xs font-semibold text-slate-600">BJ (g/cm³)</label>
-                                <input type="number" step="0.01" min="0.01" name="density" x-model="form.density" :disabled="form.bentuk_material !== 'pipa'" class="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-800 shadow-xs focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none">
+                                <input type="number" step="0.01" min="0.01" name="density" x-model="form.density" @input="syncDensityKeyFromValue(form.density)" :disabled="form.bentuk_material !== 'pipa'" class="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-800 shadow-xs focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none">
                             </div>
                         </div>
 
@@ -805,7 +832,7 @@
                             </div>
                             <div>
                                 <label class="mb-1.5 block text-xs font-semibold text-slate-600">BJ (g/cm³)</label>
-                                <input type="number" step="0.01" min="0.01" name="density" x-model="form.density" :disabled="form.bentuk_material !== 'round_bar'" class="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-800 shadow-xs focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none">
+                                <input type="number" step="0.01" min="0.01" name="density" x-model="form.density" @input="syncDensityKeyFromValue(form.density)" :disabled="form.bentuk_material !== 'round_bar'" class="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-800 shadow-xs focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none">
                             </div>
                         </div>
 

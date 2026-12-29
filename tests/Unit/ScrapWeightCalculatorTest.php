@@ -44,6 +44,18 @@ class ScrapWeightCalculatorTest extends TestCase
             'qty' => 1,
         ]));
 
+        // Pipa SCH 80 2" & 2 1/2": 6000 mm x 1 = 44.88 Kg & 68.46 Kg
+        $this->assertSame(44.88, $calculator->calculateWeightKg(ScrapMaterialUsage::BENTUK_PROFIL_STANDAR, [
+            'profile_code' => 'SCH80_2',
+            'panjang_mm' => 6000,
+            'qty' => 1,
+        ]));
+        $this->assertSame(68.46, $calculator->calculateWeightKg(ScrapMaterialUsage::BENTUK_PROFIL_STANDAR, [
+            'profile_code' => 'SCH80_2_1_2',
+            'panjang_mm' => 6000,
+            'qty' => 1,
+        ]));
+
         // Pipa SCH 80 5": 6000 mm x 1 = 183.0 Kg (Excel I12)
         $this->assertSame(183.0, $calculator->calculateWeightKg(ScrapMaterialUsage::BENTUK_PROFIL_STANDAR, [
             'profile_code' => 'SCH80_5',

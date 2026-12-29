@@ -67,13 +67,6 @@
                     <i data-lucide="printer" class="h-3.5 w-3.5 text-blue-600"></i>
                     Cetak PDF
                 </a>
-                <a
-                    href="{{ route('admin.efficiency.index', ['tab' => 'material-bekas', 'year' => $year, 'month' => $month, 'tipe' => $tipe, 'sumber' => $currentSumber, 'open_create' => 1]) }}"
-                    class="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-blue-700"
-                >
-                    <i data-lucide="plus" class="h-3.5 w-3.5"></i>
-                    Catat Material Bekas
-                </a>
             </div>
         </div>
     </div>

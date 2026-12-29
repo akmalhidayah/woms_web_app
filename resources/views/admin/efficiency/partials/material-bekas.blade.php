@@ -292,7 +292,7 @@
 >
     {{-- Kartu Ringkasan Clean White --}}
     <div class="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
-        <div class="rounded-2xl border border-slate-200 border-t-[3px] border-t-blue-600 bg-white p-4 shadow-sm">
+        <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
             <div class="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Total Volume Material &amp; Pekerjaan</div>
             <div class="mt-1 text-xl font-bold text-slate-900">{{ number_format($scrapSummary['total_kg'], 2, ',', '.') }} Kg</div>
             <div class="mt-1 text-[11px] text-slate-500">
@@ -300,14 +300,14 @@
                 · Fabrikasi Baru: {{ number_format($scrapSummary['new_material_kg'], 1, ',', '.') }} Kg
             </div>
         </div>
-        <div class="rounded-2xl border border-slate-200 border-t-[3px] border-t-emerald-600 bg-white p-4 shadow-sm">
+        <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
             <div class="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Total Potensi / Penghematan</div>
             <div class="mt-1 text-xl font-bold text-emerald-700">Rp {{ number_format($scrapSummary['total_savings'], 0, ',', '.') }}</div>
             <div class="mt-1 text-[11px] text-slate-500">
                 Dari Scrap Bekas: <strong class="text-slate-700">Rp {{ number_format($scrapSummary['scrap_only_rp'], 0, ',', '.') }}</strong>
             </div>
         </div>
-        <div class="rounded-2xl border border-slate-200 border-t-[3px] border-t-slate-400 bg-white p-4 shadow-sm">
+        <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
             <div class="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Jumlah Catatan Bulan Berjalan</div>
             <div class="mt-1 text-xl font-bold text-slate-900">{{ number_format($scrapSummary['count']) }} Baris</div>
             <div class="mt-1 text-[11px] text-slate-500">

@@ -84,14 +84,14 @@
 
     {{-- Ringkasan Eksekutif Periode Clean White --}}
     <div class="grid grid-cols-1 gap-3.5 sm:grid-cols-4">
-        <div class="rounded-2xl border border-slate-200 border-t-[3px] border-t-blue-600 bg-white p-4 shadow-sm">
+        <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
             <div class="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Potensi Biaya Pihak Ke-3</div>
             <div class="mt-1 text-xl font-bold text-slate-900">Rp {{ number_format($totals['scrap_total_rp'], 0, ',', '.') }}</div>
             <div class="mt-1 text-[11px] text-slate-500">
                 Scrap Bekas: Rp {{ number_format($totals['scrap_only_rp'], 0, ',', '.') }} ({{ number_format($totals['scrap_only_kg'], 1, ',', '.') }} Kg)
             </div>
         </div>
-        <div class="rounded-2xl border border-slate-200 border-t-[3px] border-t-slate-400 bg-white p-4 shadow-sm">
+        <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
             <div class="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Biaya Tenaga Kerja OS</div>
             @if ($totals['os_is_configured'])
                 <div class="mt-1 text-xl font-bold text-slate-900">Rp {{ number_format($totals['os_total_rp'], 0, ',', '.') }}</div>
@@ -101,12 +101,12 @@
                 <div class="mt-1 text-[11px] text-slate-500">Rp 0 (isi di tab Consumable &amp; Biaya OS)</div>
             @endif
         </div>
-        <div class="rounded-2xl border border-slate-200 border-t-[3px] border-t-amber-500 bg-white p-4 shadow-sm">
+        <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
             <div class="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Pemakaian Consumable Bulanan</div>
             <div class="mt-1 text-xl font-bold text-amber-700">Rp {{ number_format($totals['consumable_total_rp'], 0, ',', '.') }}</div>
             <div class="mt-1 text-[11px] text-slate-500">{{ $totals['consumable_items_count'] }} jenis barang ({{ $totals['consumable_rows_count'] }} transaksi)</div>
         </div>
-        <div class="rounded-2xl border border-slate-200 border-t-[3px] border-t-emerald-600 bg-white p-4 shadow-sm">
+        <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
             <div class="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Efisiensi Bersih</div>
             <div class="mt-1 text-xl font-bold text-emerald-700">Rp {{ number_format($totals['net_efficiency_rp'], 0, ',', '.') }}</div>
             <div class="mt-1 text-[11px] text-slate-500">Potensi &minus; (Biaya OS + Consumable)</div>

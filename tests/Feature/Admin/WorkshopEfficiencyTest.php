@@ -482,11 +482,25 @@ class WorkshopEfficiencyTest extends TestCase
             ->assertSee('PEMAKAIAN MATERIAL BEKAS TERBARU');
 
         $this->actingAs($superAdmin)
+            ->get(route('admin.efficiency.index', ['tab' => 'material-bekas', 'year' => 2026, 'month' => 12]))
+            ->assertOk()
+            ->assertSee('Order &amp; Tanggal', false)
+            ->assertSee('17051234')
+            ->assertSee('Total Periode');
+
+        $this->actingAs($superAdmin)
             ->get(route('admin.efficiency.index', ['tab' => 'rekap-pdf', 'year' => 2026, 'month' => 12]))
             ->assertOk()
+            ->assertSee('Pusat Cetak Laporan PDF')
             ->assertSee('Cetak PDF Material Bekas per Order')
             ->assertSee('Cetak PDF Consumable Bengkel Bulanan')
             ->assertSee('Cetak PDF Laporan Gabungan');
+
+        $this->actingAs($superAdmin)
+            ->get(route('admin.efficiency.index', ['tab' => 'master-harga', 'year' => 2026, 'month' => 12]))
+            ->assertOk()
+            ->assertSee('Harga Pembanding Kontrak')
+            ->assertSee('Harga Consumable');
 
         foreach ([
             route('admin.efficiency.pdf.scrap', ['year' => 2026, 'month' => 12]),

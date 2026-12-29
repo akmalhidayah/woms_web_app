@@ -1,9 +1,22 @@
 @php
     $currentMasterStatus = $masterStatus ?? 'all';
+    $requestedSection = request('master_section');
+    if ($errors->hasAny(['nama_barang', 'harga_satuan', 'uid_appsheet'])) {
+        $initialMasterSection = 'consumable';
+    } elseif ($errors->hasAny(['kode', 'nama_item', 'harga_material', 'harga_consumable', 'harga_upah'])) {
+        $initialMasterSection = 'reference';
+    } elseif (in_array($requestedSection, ['reference', 'consumable'], true)) {
+        $initialMasterSection = $requestedSection;
+    } elseif ($search !== '' && $referencePrices->isEmpty() && $consumablePrices->isNotEmpty()) {
+        $initialMasterSection = 'consumable';
+    } else {
+        $initialMasterSection = 'reference';
+    }
 @endphp
 
 <div
     x-data="{
+        masterSection: @js($initialMasterSection),
         refModalOpen: false,
         refEditMode: false,
         refAction: @js(route('admin.efficiency.reference-prices.store')),
@@ -14,6 +27,10 @@
         consAction: @js(route('admin.efficiency.consumable-prices.store')),
         consForm: { uid_appsheet: '', nama_barang: '', kategori: 'Kawat Las', satuan: 'Pcs', harga_satuan: 0, is_active: true },
 
+        setSection(section) {
+            this.masterSection = section;
+            this.$nextTick(() => window.lucide?.createIcons());
+        },
         openRefCreate() {
             this.refEditMode = false;
             this.refAction = @js(route('admin.efficiency.reference-prices.store'));
@@ -63,108 +80,168 @@
             return 'Rp ' + new Intl.NumberFormat('id-ID').format(Math.round(Number(val) || 0));
         }
     }"
-    class="space-y-4"
 >
-    {{-- Filter & Pencarian Cepat Master Harga --}}
-    <div class="rounded-2xl border border-slate-200 bg-white px-4 py-3.5 shadow-sm">
-        <div class="flex flex-wrap items-end justify-between gap-2.5">
-            <form method="GET" action="{{ route('admin.efficiency.index') }}" class="flex flex-wrap items-end gap-2">
+    {{-- Kartu Terpadu Master Harga --}}
+    <section class="eff-card shadow-xs">
+        {{-- Header Bar: Sub-Tab Segmented Switcher & Tombol Aksi --}}
+        <div class="eff-toolbar flex flex-wrap items-center justify-between gap-3 border-b border-slate-100">
+            <div class="eff-seg-group" role="tablist" aria-label="Kategori Master Harga">
+                <button
+                    type="button"
+                    role="tab"
+                    :aria-selected="masterSection === 'reference'"
+                    @click="setSection('reference')"
+                    class="eff-seg-item inline-flex items-center gap-1.5 transition"
+                    :class="masterSection === 'reference' ? 'eff-seg-active' : 'text-slate-600 hover:text-slate-900'"
+                >
+                    <span>Harga Pembanding Kontrak</span>
+                    <span
+                        class="inline-flex min-w-5 items-center justify-center rounded-full px-1.5 py-0.5 text-[10px] font-bold"
+                        :class="masterSection === 'reference' ? 'bg-white/20 text-white' : 'bg-white text-slate-600'"
+                    >
+                        {{ $referencePrices->count() }}
+                    </span>
+                </button>
+                <button
+                    type="button"
+                    role="tab"
+                    :aria-selected="masterSection === 'consumable'"
+                    @click="setSection('consumable')"
+                    class="eff-seg-item inline-flex items-center gap-1.5 transition"
+                    :class="masterSection === 'consumable' ? 'eff-seg-active' : 'text-slate-600 hover:text-slate-900'"
+                >
+                    <span>Harga Consumable</span>
+                    <span
+                        class="inline-flex min-w-5 items-center justify-center rounded-full px-1.5 py-0.5 text-[10px] font-bold"
+                        :class="masterSection === 'consumable' ? 'bg-white/20 text-white' : 'bg-white text-slate-600'"
+                    >
+                        {{ $consumablePrices->count() }}
+                    </span>
+                </button>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+                <form method="POST" action="{{ route('admin.efficiency.master-prices.seed') }}">
+                    @csrf
+                    <button type="submit" class="eff-btn-outline inline-flex items-center gap-1.5 transition">
+                        <i data-lucide="database" class="h-3.5 w-3.5 text-slate-600"></i>
+                        Muat Harga Standar
+                    </button>
+                </form>
+
+                <button
+                    type="button"
+                    x-show="masterSection === 'reference'"
+                    @click="openRefCreate()"
+                    class="eff-btn-blue inline-flex items-center gap-1.5 shadow-xs transition"
+                >
+                    <i data-lucide="plus" class="h-3.5 w-3.5"></i>
+                    Tambah Harga Pembanding
+                </button>
+
+                <button
+                    type="button"
+                    x-show="masterSection === 'consumable'"
+                    x-cloak
+                    @click="openConsCreate()"
+                    class="eff-btn-blue inline-flex items-center gap-1.5 shadow-xs transition"
+                >
+                    <i data-lucide="plus" class="h-3.5 w-3.5"></i>
+                    Tambah Harga Consumable
+                </button>
+            </div>
+        </div>
+
+        {{-- Sub-Toolbar: Pencarian & Filter Status --}}
+        <div class="eff-subtoolbar flex flex-wrap items-center justify-between gap-2.5 border-b border-slate-100">
+            <form method="GET" action="{{ route('admin.efficiency.index') }}" class="flex flex-wrap items-center gap-2">
                 <input type="hidden" name="tab" value="master-harga">
                 <input type="hidden" name="year" value="{{ $year }}">
                 <input type="hidden" name="month" value="{{ $month }}">
-                <div>
-                    <label class="mb-1 block text-[10px] font-semibold uppercase text-slate-500">Cari Master Harga</label>
+                <input type="hidden" name="tipe" value="{{ $tipe }}">
+                <input type="hidden" name="sumber" value="{{ $sumber ?? 'all' }}">
+                <input type="hidden" name="master_section" :value="masterSection">
+
+                <div class="relative">
+                    <i data-lucide="search" class="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-slate-400"></i>
                     <input
                         type="text"
                         name="search"
                         value="{{ $search }}"
-                        placeholder="Kode, kategori, UID AppSheet, atau nama barang..."
-                        class="w-64 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-700 focus:border-blue-500 focus:outline-none"
+                        placeholder="Cari kode, kategori, UID AppSheet, atau nama item..."
+                        class="eff-search-input w-64 border border-slate-200 bg-white text-slate-700 focus:border-blue-500 focus:outline-none sm:w-80"
                     >
                 </div>
-                <div>
-                    <label class="mb-1 block text-[10px] font-semibold uppercase text-slate-500">Status</label>
-                    <select name="status" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 focus:border-blue-500 focus:outline-none">
-                        <option value="all" @selected($currentMasterStatus === 'all')>Semua Status</option>
-                        <option value="active" @selected($currentMasterStatus === 'active')>Aktif Saja</option>
-                        <option value="inactive" @selected($currentMasterStatus === 'inactive')>Nonaktif Saja</option>
-                    </select>
-                </div>
-                <button type="submit" class="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-blue-700">
+
+                <select name="status" class="eff-select-input border border-slate-200 bg-white font-medium text-slate-700 focus:border-blue-500 focus:outline-none">
+                    <option value="all" @selected($currentMasterStatus === 'all')>Semua Status</option>
+                    <option value="active" @selected($currentMasterStatus === 'active')>Aktif Saja</option>
+                    <option value="inactive" @selected($currentMasterStatus === 'inactive')>Nonaktif Saja</option>
+                </select>
+
+                <button type="submit" class="eff-btn-navy inline-flex items-center gap-1.5 transition">
                     <i data-lucide="search" class="h-3.5 w-3.5"></i>
                     Cari
                 </button>
+
                 @if ($search !== '' || $currentMasterStatus !== 'all')
-                    <a href="{{ route('admin.efficiency.index', ['tab' => 'master-harga', 'year' => $year, 'month' => $month]) }}" class="inline-flex items-center rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50">
+                    <a
+                        :href="@js(route('admin.efficiency.index', ['tab' => 'master-harga', 'year' => $year, 'month' => $month])) + '&master_section=' + masterSection"
+                        class="eff-btn-outline inline-flex items-center transition"
+                    >
                         Reset
                     </a>
                 @endif
             </form>
 
-            <div class="text-[11px] text-slate-500">
-                Perubahan/penghapusan harga master <strong>tidak mengubah</strong> snapshot transaksi historis.
-            </div>
-        </div>
-    </div>
-
-    {{-- Bagian A: Master Harga Pembanding Material & Jasa --}}
-    <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50/80 px-5 py-3.5">
-            <div>
-                <h2 class="text-xs font-bold uppercase tracking-wider text-slate-800">1. Master Harga Pembanding Material &amp; Jasa (Kontrak)</h2>
-                <p class="mt-0.5 text-[11px] text-slate-500">Digunakan untuk menghitung estimasi penghematan Order Bengkel (Material + Consumable + Upah) dan Order Jasa (Material saja).</p>
-            </div>
-            <div class="flex flex-wrap items-center gap-2">
-                <form method="POST" action="{{ route('admin.efficiency.master-prices.seed') }}">
-                    @csrf
-                    <button type="submit" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700">
-                        <i data-lucide="database" class="h-3.5 w-3.5 text-blue-600"></i>
-                        Muat Harga Standar
-                    </button>
-                </form>
-                <button type="button" @click="openRefCreate()" class="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-blue-700">
-                    <i data-lucide="plus" class="h-3.5 w-3.5"></i>
-                    Tambah Harga Pembanding
-                </button>
-            </div>
+            <span class="text-[11px] italic text-slate-400">
+                Perubahan tidak mengubah snapshot transaksi historis
+            </span>
         </div>
 
-        <div class="overflow-x-auto">
-            <table class="min-w-full divide-y divide-slate-200 text-left text-[11px] text-slate-700">
-                <thead class="bg-slate-100 text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-600">
+        {{-- Tabel 1: Master Harga Pembanding Kontrak --}}
+        <div x-show="masterSection === 'reference'" class="overflow-x-auto">
+            <table class="eff-table min-w-full divide-y divide-slate-200 text-left text-slate-700">
+                <thead>
                     <tr>
-                        <th class="px-3.5 py-3">Kode</th>
-                        <th class="px-3.5 py-3">Kategori</th>
-                        <th class="px-3.5 py-3">Uraian Item</th>
-                        <th class="px-3.5 py-3 text-right">Material</th>
-                        <th class="px-3.5 py-3 text-right">Consumable</th>
-                        <th class="px-3.5 py-3 text-right">Upah Kerja</th>
-                        <th class="px-3.5 py-3 text-right">Total Otomatis / Satuan</th>
-                        <th class="px-3.5 py-3 text-center">Status</th>
-                        <th class="px-3.5 py-3 text-center">Aksi</th>
+                        <th>Kode</th>
+                        <th>Kategori</th>
+                        <th>Uraian Item</th>
+                        <th class="text-right">Material</th>
+                        <th class="text-right">Consumable</th>
+                        <th class="text-right">Upah Kerja</th>
+                        <th class="text-right">Total / Satuan</th>
+                        <th class="text-center">Status</th>
+                        <th class="text-center">Aksi</th>
                     </tr>
                 </thead>
-                <tbody class="divide-y divide-slate-200">
+                <tbody class="divide-y divide-slate-100 bg-white">
                     @forelse ($referencePrices as $ref)
-                        <tr class="hover:bg-slate-50/70">
-                            <td class="whitespace-nowrap px-3.5 py-2.5 font-bold text-slate-900">{{ $ref->kode }}</td>
-                            <td class="whitespace-nowrap px-3.5 py-2.5 text-slate-600">{{ $ref->kategori }}</td>
-                            <td class="px-3.5 py-2.5 text-slate-800">{{ $ref->nama_item }}</td>
-                            <td class="whitespace-nowrap px-3.5 py-2.5 text-right text-slate-700">Rp {{ number_format((float) $ref->harga_material, 0, ',', '.') }}</td>
-                            <td class="whitespace-nowrap px-3.5 py-2.5 text-right text-slate-600">Rp {{ number_format((float) $ref->harga_consumable, 0, ',', '.') }}</td>
-                            <td class="whitespace-nowrap px-3.5 py-2.5 text-right text-slate-600">Rp {{ number_format((float) $ref->harga_upah, 0, ',', '.') }}</td>
-                            <td class="whitespace-nowrap px-3.5 py-2.5 text-right font-bold text-blue-700">Rp {{ number_format($ref->totalCostPerUnit(), 0, ',', '.') }}/{{ $ref->satuan }}</td>
-                            <td class="whitespace-nowrap px-3.5 py-2.5 text-center">
-                                <span class="rounded-full px-2.5 py-0.5 text-[10px] font-semibold {{ $ref->is_active ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200' : 'bg-slate-100 text-slate-500' }}">
+                        <tr class="transition hover:bg-slate-50/70">
+                            <td class="whitespace-nowrap font-bold text-slate-900">{{ $ref->kode }}</td>
+                            <td class="whitespace-nowrap">
+                                <span class="inline-flex rounded-full bg-slate-100 px-2.5 py-0.5 text-[10px] font-semibold text-slate-600">
+                                    {{ $ref->kategori }}
+                                </span>
+                            </td>
+                            <td class="font-medium text-slate-800">{{ $ref->nama_item }}</td>
+                            <td class="whitespace-nowrap text-right text-slate-700 tabular-nums">Rp {{ number_format((float) $ref->harga_material, 0, ',', '.') }}</td>
+                            <td class="whitespace-nowrap text-right text-slate-600 tabular-nums">Rp {{ number_format((float) $ref->harga_consumable, 0, ',', '.') }}</td>
+                            <td class="whitespace-nowrap text-right text-slate-600 tabular-nums">Rp {{ number_format((float) $ref->harga_upah, 0, ',', '.') }}</td>
+                            <td class="whitespace-nowrap text-right font-bold text-emerald-600 tabular-nums">
+                                Rp {{ number_format($ref->totalCostPerUnit(), 0, ',', '.') }}/{{ $ref->satuan }}
+                            </td>
+                            <td class="whitespace-nowrap text-center">
+                                <span class="inline-flex rounded-full px-2.5 py-0.5 text-[10px] font-semibold {{ $ref->is_active ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200/80' : 'bg-slate-100 text-slate-500' }}">
                                     {{ $ref->is_active ? 'Aktif' : 'Nonaktif' }}
                                 </span>
                             </td>
-                            <td class="whitespace-nowrap px-3.5 py-2.5 text-center">
-                                <div class="inline-flex items-center gap-1.5">
+                            <td class="whitespace-nowrap text-center">
+                                <div class="inline-flex items-center gap-1">
                                     <button
                                         type="button"
                                         @click='openRefEdit(@json($ref), @json(route("admin.efficiency.reference-prices.update", $ref)))'
-                                        class="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700"
+                                        class="eff-icon-btn border border-slate-200 bg-white text-slate-500 transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700"
                                         title="Edit Harga Pembanding"
                                         aria-label="Edit Harga Pembanding"
                                     >
@@ -175,11 +252,11 @@
                                         @method('PATCH')
                                         <button
                                             type="submit"
-                                            class="inline-flex h-7 w-7 items-center justify-center rounded-lg border transition {{ $ref->is_active ? 'border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100' : 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100' }}"
+                                            class="eff-icon-btn border transition {{ $ref->is_active ? 'border-slate-200 bg-white text-slate-500 hover:border-amber-300 hover:bg-amber-50 hover:text-amber-700' : 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100' }}"
                                             title="{{ $ref->is_active ? 'Nonaktifkan' : 'Aktifkan' }}"
                                             aria-label="{{ $ref->is_active ? 'Nonaktifkan' : 'Aktifkan' }}"
                                         >
-                                            <i data-lucide="{{ $ref->is_active ? 'power-off' : 'power' }}" class="h-3.5 w-3.5"></i>
+                                            <i data-lucide="power" class="h-3.5 w-3.5"></i>
                                         </button>
                                     </form>
                                     <form method="POST" action="{{ route('admin.efficiency.reference-prices.destroy', $ref) }}" onsubmit="return confirm('Hapus item harga pembanding ini? Snapshot transaksi lama tetap aman.')">
@@ -187,7 +264,7 @@
                                         @method('DELETE')
                                         <button
                                             type="submit"
-                                            class="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-rose-200 bg-rose-50 text-rose-700 transition hover:bg-rose-100"
+                                            class="eff-icon-btn border border-rose-200/80 bg-rose-50/70 text-rose-600 transition hover:bg-rose-100"
                                             title="Hapus"
                                             aria-label="Hapus"
                                         >
@@ -199,59 +276,52 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="9" class="px-4 py-8 text-center text-slate-500">Belum ada data master harga pembanding.</td>
+                            <td colspan="9" class="py-10 text-center text-xs text-slate-500">Belum ada data master harga pembanding.</td>
                         </tr>
                     @endforelse
                 </tbody>
             </table>
         </div>
-    </div>
 
-    {{-- Bagian B: Master Harga Consumable Bengkel --}}
-    <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50/80 px-5 py-3.5">
-            <div>
-                <h2 class="text-xs font-bold uppercase tracking-wider text-slate-800">2. Master Harga Consumable Bengkel (Barang Habis Pakai)</h2>
-                <p class="mt-0.5 text-[11px] text-slate-500">Dipakai otomatis saat menarik data dari History Consumable maupun saat input manual (kapur, batu gerinda, kawat las, gas, dll.).</p>
-            </div>
-            <button type="button" @click="openConsCreate()" class="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-blue-700">
-                <i data-lucide="plus" class="h-3.5 w-3.5"></i>
-                Tambah Harga Consumable
-            </button>
-        </div>
-
-        <div class="overflow-x-auto">
-            <table class="min-w-full divide-y divide-slate-200 text-left text-[11px] text-slate-700">
-                <thead class="bg-slate-100 text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-600">
+        {{-- Tabel 2: Master Harga Consumable Bengkel --}}
+        <div x-show="masterSection === 'consumable'" x-cloak class="overflow-x-auto">
+            <table class="eff-table min-w-full divide-y divide-slate-200 text-left text-slate-700">
+                <thead>
                     <tr>
-                        <th class="px-3.5 py-3">UID AppSheet</th>
-                        <th class="px-3.5 py-3">Nama Barang</th>
-                        <th class="px-3.5 py-3">Kategori</th>
-                        <th class="px-3.5 py-3">Satuan</th>
-                        <th class="px-3.5 py-3 text-right">Harga Satuan</th>
-                        <th class="px-3.5 py-3 text-center">Status</th>
-                        <th class="px-3.5 py-3 text-center">Aksi</th>
+                        <th>UID AppSheet</th>
+                        <th>Kategori</th>
+                        <th>Nama Barang</th>
+                        <th>Satuan</th>
+                        <th class="text-right">Harga Satuan</th>
+                        <th class="text-center">Status</th>
+                        <th class="text-center">Aksi</th>
                     </tr>
                 </thead>
-                <tbody class="divide-y divide-slate-200">
+                <tbody class="divide-y divide-slate-100 bg-white">
                     @forelse ($consumablePrices as $cp)
-                        <tr class="hover:bg-slate-50/70">
-                            <td class="whitespace-nowrap px-3.5 py-2.5 font-mono text-[10px] text-slate-600">{{ $cp->uid_appsheet ?: '-' }}</td>
-                            <td class="px-3.5 py-2.5 font-semibold text-slate-900">{{ $cp->nama_barang }}</td>
-                            <td class="whitespace-nowrap px-3.5 py-2.5 text-slate-600">{{ $cp->kategori ?: '-' }}</td>
-                            <td class="whitespace-nowrap px-3.5 py-2.5 text-slate-600">{{ $cp->satuan }}</td>
-                            <td class="whitespace-nowrap px-3.5 py-2.5 text-right font-bold text-slate-900">Rp {{ number_format((float) $cp->harga_satuan, 0, ',', '.') }}</td>
-                            <td class="whitespace-nowrap px-3.5 py-2.5 text-center">
-                                <span class="rounded-full px-2.5 py-0.5 text-[10px] font-semibold {{ $cp->is_active ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200' : 'bg-slate-100 text-slate-500' }}">
+                        <tr class="transition hover:bg-slate-50/70">
+                            <td class="whitespace-nowrap font-mono text-xs text-slate-600">{{ $cp->uid_appsheet ?: '-' }}</td>
+                            <td class="whitespace-nowrap">
+                                <span class="inline-flex rounded-full bg-slate-100 px-2.5 py-0.5 text-[10px] font-semibold text-slate-600">
+                                    {{ $cp->kategori ?: 'Consumable' }}
+                                </span>
+                            </td>
+                            <td class="font-bold text-slate-900">{{ $cp->nama_barang }}</td>
+                            <td class="whitespace-nowrap text-slate-600">{{ $cp->satuan }}</td>
+                            <td class="whitespace-nowrap text-right font-bold text-emerald-600 tabular-nums">
+                                Rp {{ number_format((float) $cp->harga_satuan, 0, ',', '.') }}
+                            </td>
+                            <td class="whitespace-nowrap text-center">
+                                <span class="inline-flex rounded-full px-2.5 py-0.5 text-[10px] font-semibold {{ $cp->is_active ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200/80' : 'bg-slate-100 text-slate-500' }}">
                                     {{ $cp->is_active ? 'Aktif' : 'Nonaktif' }}
                                 </span>
                             </td>
-                            <td class="whitespace-nowrap px-3.5 py-2.5 text-center">
-                                <div class="inline-flex items-center gap-1.5">
+                            <td class="whitespace-nowrap text-center">
+                                <div class="inline-flex items-center gap-1">
                                     <button
                                         type="button"
                                         @click='openConsEdit(@json($cp), @json(route("admin.efficiency.consumable-prices.update", $cp)))'
-                                        class="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700"
+                                        class="eff-icon-btn border border-slate-200 bg-white text-slate-500 transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700"
                                         title="Edit Harga Consumable"
                                         aria-label="Edit Harga Consumable"
                                     >
@@ -262,11 +332,11 @@
                                         @method('PATCH')
                                         <button
                                             type="submit"
-                                            class="inline-flex h-7 w-7 items-center justify-center rounded-lg border transition {{ $cp->is_active ? 'border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100' : 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100' }}"
+                                            class="eff-icon-btn border transition {{ $cp->is_active ? 'border-slate-200 bg-white text-slate-500 hover:border-amber-300 hover:bg-amber-50 hover:text-amber-700' : 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100' }}"
                                             title="{{ $cp->is_active ? 'Nonaktifkan' : 'Aktifkan' }}"
                                             aria-label="{{ $cp->is_active ? 'Nonaktifkan' : 'Aktifkan' }}"
                                         >
-                                            <i data-lucide="{{ $cp->is_active ? 'power-off' : 'power' }}" class="h-3.5 w-3.5"></i>
+                                            <i data-lucide="power" class="h-3.5 w-3.5"></i>
                                         </button>
                                     </form>
                                     <form method="POST" action="{{ route('admin.efficiency.consumable-prices.destroy', $cp) }}" onsubmit="return confirm('Hapus harga consumable ini?')">
@@ -274,7 +344,7 @@
                                         @method('DELETE')
                                         <button
                                             type="submit"
-                                            class="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-rose-200 bg-rose-50 text-rose-700 transition hover:bg-rose-100"
+                                            class="eff-icon-btn border border-rose-200/80 bg-rose-50/70 text-rose-600 transition hover:bg-rose-100"
                                             title="Hapus"
                                             aria-label="Hapus"
                                         >
@@ -286,13 +356,13 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="7" class="px-4 py-8 text-center text-slate-500">Belum ada data master harga consumable.</td>
+                            <td colspan="7" class="py-10 text-center text-xs text-slate-500">Belum ada data master harga consumable.</td>
                         </tr>
                     @endforelse
                 </tbody>
             </table>
         </div>
-    </div>
+    </section>
 
     {{-- Modal Reference Price --}}
     <div

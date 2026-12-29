@@ -873,7 +873,7 @@ class WorkshopEfficiencyController extends Controller
         ]);
 
         return redirect()
-            ->route('admin.efficiency.index', ['tab' => 'master-harga'])
+            ->route('admin.efficiency.index', ['tab' => 'master-harga', 'master_section' => 'consumable'])
             ->with('success', 'Master harga consumable bengkel berhasil ditambahkan.');
     }
 
@@ -903,7 +903,7 @@ class WorkshopEfficiencyController extends Controller
         ]);
 
         return redirect()
-            ->route('admin.efficiency.index', ['tab' => 'master-harga'])
+            ->route('admin.efficiency.index', ['tab' => 'master-harga', 'master_section' => 'consumable'])
             ->with('success', 'Master harga consumable bengkel berhasil diperbarui.');
     }
 
@@ -914,7 +914,7 @@ class WorkshopEfficiencyController extends Controller
         ]);
 
         return redirect()
-            ->route('admin.efficiency.index', ['tab' => 'master-harga'])
+            ->route('admin.efficiency.index', ['tab' => 'master-harga', 'master_section' => 'consumable'])
             ->with('success', sprintf(
                 'Consumable %s berhasil %s.',
                 $consumablePrice->nama_barang,
@@ -931,7 +931,7 @@ class WorkshopEfficiencyController extends Controller
         $consumablePrice->delete();
 
         return redirect()
-            ->route('admin.efficiency.index', ['tab' => 'master-harga'])
+            ->route('admin.efficiency.index', ['tab' => 'master-harga', 'master_section' => 'consumable'])
             ->with('success', 'Item master harga consumable berhasil dihapus.');
     }
 

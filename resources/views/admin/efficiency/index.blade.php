@@ -219,6 +219,135 @@
         .admin-compact .eff-split-tile {
             padding: 0.85rem 1.05rem !important;
         }
+        .admin-compact .eff-card {
+            border-radius: 1.05rem !important;
+            background: #ffffff;
+            border: 1px solid #dce4ee;
+            overflow: hidden;
+        }
+        .admin-compact .eff-toolbar {
+            padding: 0.85rem 1.25rem !important;
+        }
+        .admin-compact .eff-subtoolbar {
+            padding: 0.72rem 1.25rem !important;
+            background: #fafbfd;
+        }
+        .admin-compact .eff-search-input {
+            padding: 0.46rem 0.85rem 0.46rem 2.15rem !important;
+            border-radius: 0.6rem !important;
+            font-size: 0.76rem !important;
+            min-height: 2.15rem;
+        }
+        .admin-compact .eff-select-input {
+            padding: 0.46rem 2rem 0.46rem 0.75rem !important;
+            border-radius: 0.6rem !important;
+            font-size: 0.76rem !important;
+            min-height: 2.15rem;
+        }
+        .admin-compact .eff-btn-navy {
+            border-radius: 0.6rem !important;
+            background: #102846;
+            color: #ffffff;
+            padding: 0.48rem 0.9rem !important;
+            font-size: 0.75rem !important;
+            font-weight: 600;
+            min-height: 2.15rem;
+        }
+        .admin-compact .eff-btn-navy:hover {
+            background: #193c63;
+        }
+        .admin-compact .eff-btn-blue {
+            border-radius: 0.6rem !important;
+            background: #2563eb;
+            color: #ffffff;
+            padding: 0.48rem 0.95rem !important;
+            font-size: 0.75rem !important;
+            font-weight: 600;
+            min-height: 2.15rem;
+        }
+        .admin-compact .eff-btn-blue:hover {
+            background: #1d4ed8;
+        }
+        .admin-compact .eff-btn-outline {
+            border-radius: 0.6rem !important;
+            border: 1px solid #d5dee9;
+            background: #ffffff;
+            color: #1e293b;
+            padding: 0.48rem 0.85rem !important;
+            font-size: 0.75rem !important;
+            font-weight: 600;
+            min-height: 2.15rem;
+        }
+        .admin-compact .eff-btn-outline:hover {
+            background: #f8fafc;
+            border-color: #cbd5e1;
+        }
+        .admin-compact .eff-btn-amber-outline {
+            border-radius: 0.6rem !important;
+            border: 1px solid #eed6a1;
+            background: #fdf8ec;
+            color: #422006;
+            padding: 0.48rem 0.85rem !important;
+            font-size: 0.75rem !important;
+            font-weight: 600;
+            min-height: 2.15rem;
+        }
+        .admin-compact .eff-btn-amber-outline:hover {
+            background: #faefd7;
+        }
+        .admin-compact .eff-seg-group {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.2rem;
+            border-radius: 9999px !important;
+            border: 1px solid #e2e8f0;
+            background: #f1f5f9;
+            padding: 0.2rem !important;
+        }
+        .admin-compact .eff-seg-item {
+            border-radius: 9999px !important;
+            padding: 0.35rem 0.85rem !important;
+            font-size: 0.74rem !important;
+            font-weight: 600;
+        }
+        .admin-compact .eff-seg-active {
+            background: #102846 !important;
+            color: #ffffff !important;
+            box-shadow: 0 1px 2px rgba(15, 23, 42, 0.14);
+        }
+        .admin-compact .eff-table th {
+            padding: 0.72rem 1.15rem !important;
+            font-size: 0.67rem !important;
+            font-weight: 700;
+            letter-spacing: 0.06em;
+            color: #64748b;
+            background: #f8fafc;
+        }
+        .admin-compact .eff-table td {
+            padding: 0.8rem 1.15rem !important;
+            font-size: 0.76rem !important;
+            line-height: 1.25rem;
+        }
+        .admin-compact .eff-table tfoot td {
+            padding: 0.8rem 1.15rem !important;
+            font-size: 0.74rem !important;
+            background: #f8fafc;
+        }
+        .admin-compact .eff-recap-cell {
+            padding: 1rem 1.25rem !important;
+        }
+        .admin-compact .eff-section-head {
+            padding: 0.78rem 1.25rem !important;
+        }
+        .admin-compact .eff-icon-btn {
+            padding: 0 !important;
+            width: 1.85rem !important;
+            height: 1.85rem !important;
+            border-radius: 0.5rem !important;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
 
         /* Modal Anti-Crushing Rules */
         .admin-compact .efficiency-modal-backdrop {
@@ -310,6 +439,12 @@
                         {{-- Inline Pill Filters --}}
                         <form method="GET" action="{{ route('admin.efficiency.index') }}" class="flex flex-wrap items-center gap-2">
                             <input type="hidden" name="tab" value="{{ $activeTab }}">
+                            @if ($activeTab === 'consumable' && ! empty($consumableView))
+                                <input type="hidden" name="consumable_view" value="{{ $consumableView }}">
+                            @endif
+                            @if ($activeTab === 'master-harga' && request()->filled('master_section'))
+                                <input type="hidden" name="master_section" value="{{ request('master_section') }}">
+                            @endif
                             <label class="eff-pill-filter">
                                 <span class="text-slate-500">TAHUN:</span>
                                 <select name="year" onchange="this.form.submit()">
@@ -367,13 +502,25 @@
                             <i data-lucide="file-text" class="h-3.5 w-3.5 text-slate-700"></i>
                             Cetak PDF
                         </a>
-                        <a
-                            href="{{ route('admin.efficiency.index', ['tab' => 'material-bekas', 'year' => $year, 'month' => $month, 'tipe' => $tipe, 'sumber' => $currentSumber, 'open_create' => 1]) }}"
-                            class="eff-hero-btn-primary inline-flex items-center gap-1.5 shadow-xs transition"
-                        >
-                            <i data-lucide="plus" class="h-3.5 w-3.5"></i>
-                            Catat Material
-                        </a>
+                        @if ($activeTab === 'material-bekas')
+                            <button
+                                type="button"
+                                x-data
+                                @click="$dispatch('open-scrap-create')"
+                                class="eff-hero-btn-primary inline-flex items-center gap-1.5 shadow-xs transition"
+                            >
+                                <i data-lucide="plus" class="h-3.5 w-3.5"></i>
+                                Catat Material
+                            </button>
+                        @else
+                            <a
+                                href="{{ route('admin.efficiency.index', ['tab' => 'material-bekas', 'year' => $year, 'month' => $month, 'tipe' => $tipe, 'sumber' => $currentSumber, 'open_create' => 1]) }}"
+                                class="eff-hero-btn-primary inline-flex items-center gap-1.5 shadow-xs transition"
+                            >
+                                <i data-lucide="plus" class="h-3.5 w-3.5"></i>
+                                Catat Material
+                            </a>
+                        @endif
                     </div>
                 </div>
             </div>

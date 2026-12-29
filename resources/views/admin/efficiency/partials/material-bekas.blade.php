@@ -290,26 +290,26 @@
     }"
     class="space-y-4"
 >
-    {{-- Kartu Ringkasan Agregat Bulan Berjalan --}}
-    <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <div class="rounded-xl bg-slate-900 p-4 text-white shadow-sm">
-            <div class="text-[11px] font-semibold uppercase tracking-wide text-slate-300">Total Volume Material &amp; Pekerjaan</div>
-            <div class="mt-1 text-xl font-extrabold">{{ number_format($scrapSummary['total_kg'], 2, ',', '.') }} Kg</div>
-            <div class="mt-1 text-[11px] text-slate-300">
-                Scrap Bekas: <strong class="text-emerald-300">{{ number_format($scrapSummary['scrap_only_kg'], 1, ',', '.') }} Kg</strong>
+    {{-- Kartu Ringkasan Clean White --}}
+    <div class="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
+        <div class="rounded-2xl border border-slate-200 border-t-[3px] border-t-blue-600 bg-white p-4 shadow-sm">
+            <div class="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Total Volume Material &amp; Pekerjaan</div>
+            <div class="mt-1 text-xl font-bold text-slate-900">{{ number_format($scrapSummary['total_kg'], 2, ',', '.') }} Kg</div>
+            <div class="mt-1 text-[11px] text-slate-500">
+                Scrap Bekas: <strong class="text-blue-700">{{ number_format($scrapSummary['scrap_only_kg'], 1, ',', '.') }} Kg</strong>
                 · Fabrikasi Baru: {{ number_format($scrapSummary['new_material_kg'], 1, ',', '.') }} Kg
             </div>
         </div>
-        <div class="rounded-xl bg-teal-700 p-4 text-white shadow-sm">
-            <div class="text-[11px] font-semibold uppercase tracking-wide text-teal-100">Total Potensi / Penghematan</div>
-            <div class="mt-1 text-xl font-extrabold">Rp {{ number_format($scrapSummary['total_savings'], 0, ',', '.') }}</div>
-            <div class="mt-1 text-[11px] text-teal-100">
-                Dari Scrap Bekas: <strong>Rp {{ number_format($scrapSummary['scrap_only_rp'], 0, ',', '.') }}</strong>
+        <div class="rounded-2xl border border-slate-200 border-t-[3px] border-t-emerald-600 bg-white p-4 shadow-sm">
+            <div class="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Total Potensi / Penghematan</div>
+            <div class="mt-1 text-xl font-bold text-emerald-700">Rp {{ number_format($scrapSummary['total_savings'], 0, ',', '.') }}</div>
+            <div class="mt-1 text-[11px] text-slate-500">
+                Dari Scrap Bekas: <strong class="text-slate-700">Rp {{ number_format($scrapSummary['scrap_only_rp'], 0, ',', '.') }}</strong>
             </div>
         </div>
-        <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+        <div class="rounded-2xl border border-slate-200 border-t-[3px] border-t-slate-400 bg-white p-4 shadow-sm">
             <div class="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Jumlah Catatan Bulan Berjalan</div>
-            <div class="mt-1 text-xl font-extrabold text-slate-900">{{ number_format($scrapSummary['count']) }} Baris</div>
+            <div class="mt-1 text-xl font-bold text-slate-900">{{ number_format($scrapSummary['count']) }} Baris</div>
             <div class="mt-1 text-[11px] text-slate-500">
                 Periode {{ $monthOptions[$month] ?? $month }} {{ $year }}
                 @if ($search !== '' && isset($scrapSummary['filtered_count']))
@@ -319,52 +319,52 @@
         </div>
     </div>
 
-    <div class="rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm">
+    <div class="rounded-2xl border border-slate-200 bg-white px-4 py-3.5 shadow-sm">
         <form method="GET" action="{{ route('admin.efficiency.index') }}" class="flex flex-wrap items-end justify-between gap-2.5">
             <input type="hidden" name="tab" value="material-bekas">
             <div class="flex flex-wrap items-end gap-2">
                 <div>
-                    <label class="mb-1 block text-[10px] font-bold uppercase text-slate-500">Bulan</label>
-                    <select name="month" class="rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700">
+                    <label class="mb-1 block text-[10px] font-semibold uppercase text-slate-500">Bulan</label>
+                    <select name="month" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 focus:border-blue-500 focus:outline-none">
                         @foreach ($monthOptions as $mNum => $mName)
                             <option value="{{ $mNum }}" @selected($month === $mNum)>{{ $mName }}</option>
                         @endforeach
                     </select>
                 </div>
                 <div>
-                    <label class="mb-1 block text-[10px] font-bold uppercase text-slate-500">Tahun</label>
-                    <select name="year" class="rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700">
+                    <label class="mb-1 block text-[10px] font-semibold uppercase text-slate-500">Tahun</label>
+                    <select name="year" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 focus:border-blue-500 focus:outline-none">
                         @foreach ($yearOptions as $yOpt)
                             <option value="{{ $yOpt }}" @selected($year === $yOpt)>{{ $yOpt }}</option>
                         @endforeach
                     </select>
                 </div>
                 <div>
-                    <label class="mb-1 block text-[10px] font-bold uppercase text-slate-500">Tipe Order</label>
-                    <select name="tipe" class="rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700">
+                    <label class="mb-1 block text-[10px] font-semibold uppercase text-slate-500">Tipe Order</label>
+                    <select name="tipe" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 focus:border-blue-500 focus:outline-none">
                         <option value="all" @selected($tipe === 'all')>Semua Tipe</option>
                         <option value="bengkel" @selected($tipe === 'bengkel')>Order Bengkel</option>
                         <option value="jasa" @selected($tipe === 'jasa')>Order Jasa</option>
                     </select>
                 </div>
                 <div>
-                    <label class="mb-1 block text-[10px] font-bold uppercase text-slate-500">Sumber Material</label>
-                    <select name="sumber" class="rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700">
+                    <label class="mb-1 block text-[10px] font-semibold uppercase text-slate-500">Sumber Material</label>
+                    <select name="sumber" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 focus:border-blue-500 focus:outline-none">
                         <option value="all" @selected($currentSumber === 'all')>Semua Pekerjaan</option>
                         <option value="material_bekas" @selected($currentSumber === 'material_bekas')>Khusus Material Bekas (Scrap)</option>
                         <option value="material_baru" @selected($currentSumber === 'material_baru')>Material Baru / Fabrikasi</option>
                     </select>
                 </div>
                 <div>
-                    <label class="mb-1 block text-[10px] font-bold uppercase text-slate-500">Cari</label>
-                    <input type="text" name="search" value="{{ $search }}" placeholder="No. order, pekerjaan, material..." class="w-48 rounded-lg border border-slate-300 bg-white text-xs text-slate-700">
+                    <label class="mb-1 block text-[10px] font-semibold uppercase text-slate-500">Cari</label>
+                    <input type="text" name="search" value="{{ $search }}" placeholder="No. order, pekerjaan, material..." class="w-48 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-700 focus:border-blue-500 focus:outline-none">
                 </div>
-                <button type="submit" class="inline-flex items-center gap-1.5 rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-slate-900">
+                <button type="submit" class="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-blue-700">
                     <i data-lucide="filter" class="h-3.5 w-3.5"></i>
                     Filter
                 </button>
                 @if ($search !== '' || $tipe !== 'all' || $currentSumber !== 'all')
-                    <a href="{{ route('admin.efficiency.index', ['tab' => 'material-bekas', 'year' => $year, 'month' => $month]) }}" class="inline-flex items-center rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50">
+                    <a href="{{ route('admin.efficiency.index', ['tab' => 'material-bekas', 'year' => $year, 'month' => $month]) }}" class="inline-flex items-center rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50">
                         Reset
                     </a>
                 @endif
@@ -373,31 +373,31 @@
             <button
                 type="button"
                 @click="openCreate()"
-                class="inline-flex items-center gap-1.5 rounded-lg bg-teal-700 px-3.5 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-teal-800"
+                class="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-blue-700"
             >
-                <i data-lucide="plus" class="h-3.5 w-3.5"></i>
-                + Catat Material / Pekerjaan
+                <i data-lucide="plus-circle" class="h-3.5 w-3.5"></i>
+                Catat Material / Pekerjaan
             </button>
         </form>
     </div>
 
-    <div class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+    <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
         <div class="overflow-x-auto">
-            <table class="min-w-full divide-y divide-slate-200 text-left text-xs">
-                <thead class="bg-slate-900 text-[11px] font-bold uppercase tracking-wide text-white">
+            <table class="min-w-full divide-y divide-slate-200 text-left text-[11px] text-slate-700">
+                <thead class="bg-slate-100 text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-600">
                     <tr>
-                        <th class="px-3 py-2.5">Tanggal</th>
-                        <th class="px-3 py-2.5">No. Order</th>
-                        <th class="px-3 py-2.5">Tipe</th>
-                        <th class="px-3 py-2.5">Pekerjaan &amp; Unit</th>
-                        <th class="px-3 py-2.5">Material &amp; Sumber</th>
-                        <th class="px-3 py-2.5 text-right">Volume (Kg)</th>
-                        <th class="px-3 py-2.5 text-right">Harga Efektif</th>
-                        <th class="px-3 py-2.5 text-right">Potensi / Hemat</th>
-                        <th class="px-3 py-2.5 text-center">Aksi</th>
+                        <th class="px-3.5 py-3">Tanggal</th>
+                        <th class="px-3.5 py-3">No. Order</th>
+                        <th class="px-3.5 py-3">Tipe</th>
+                        <th class="px-3.5 py-3">Pekerjaan &amp; Unit</th>
+                        <th class="px-3.5 py-3">Material &amp; Sumber</th>
+                        <th class="px-3.5 py-3 text-right">Volume (Kg)</th>
+                        <th class="px-3.5 py-3 text-right">Harga Efektif</th>
+                        <th class="px-3.5 py-3 text-right">Potensi / Hemat</th>
+                        <th class="px-3.5 py-3 text-center">Aksi</th>
                     </tr>
                 </thead>
-                <tbody class="divide-y divide-slate-100 bg-white">
+                <tbody class="divide-y divide-slate-200 bg-white">
                     @forelse ($scrapUsages as $item)
                         @php
                             $editPayload = [
@@ -421,54 +421,54 @@
                                 'catatan' => $item->catatan,
                             ];
                         @endphp
-                        <tr class="hover:bg-slate-50/80">
-                            <td class="whitespace-nowrap px-3 py-2.5 font-medium text-slate-600">{{ $item->tanggal?->format('d/m/Y') }}</td>
-                            <td class="whitespace-nowrap px-3 py-2.5 font-bold text-slate-900">{{ $item->nomor_order ?: '-' }}</td>
-                            <td class="whitespace-nowrap px-3 py-2.5">
+                        <tr class="hover:bg-slate-50/70">
+                            <td class="whitespace-nowrap px-3.5 py-3 font-medium text-slate-600">{{ $item->tanggal?->format('d/m/Y') }}</td>
+                            <td class="whitespace-nowrap px-3.5 py-3 font-bold text-slate-900">{{ $item->nomor_order ?: '-' }}</td>
+                            <td class="whitespace-nowrap px-3.5 py-3">
                                 @if ($item->tipe_order === 'jasa')
-                                    <span class="inline-flex rounded-full bg-blue-100 px-2.5 py-0.5 text-[10px] font-bold text-blue-700">Jasa</span>
+                                    <span class="inline-flex rounded-full bg-blue-50 px-2.5 py-0.5 text-[10px] font-semibold text-blue-700 ring-1 ring-blue-200">Jasa</span>
                                 @else
-                                    <span class="inline-flex rounded-full bg-orange-100 px-2.5 py-0.5 text-[10px] font-bold text-orange-700">Bengkel</span>
+                                    <span class="inline-flex rounded-full bg-amber-50 px-2.5 py-0.5 text-[10px] font-semibold text-amber-700 ring-1 ring-amber-200">Bengkel</span>
                                 @endif
                             </td>
-                            <td class="px-3 py-2.5">
+                            <td class="px-3.5 py-3">
                                 <div class="font-semibold text-slate-900">{{ $item->nama_pekerjaan }}</div>
                                 @if ($item->unit_kerja || $item->seksi)
-                                    <div class="text-[11px] text-slate-500">{{ collect([$item->unit_kerja, $item->seksi])->filter()->implode(' · ') }}</div>
+                                    <div class="text-[10px] text-slate-500">{{ collect([$item->unit_kerja, $item->seksi])->filter()->implode(' · ') }}</div>
                                 @endif
                             </td>
-                            <td class="px-3 py-2.5">
+                            <td class="px-3.5 py-3">
                                 <div class="flex flex-wrap items-center gap-1.5">
                                     <span class="font-semibold text-slate-800">{{ $item->nama_material_bekas }}</span>
                                     @if ($item->isScrapMaterial())
-                                        <span class="rounded bg-emerald-100 px-1.5 py-0.5 text-[9px] font-bold text-emerald-800">Scrap</span>
+                                        <span class="rounded bg-emerald-50 px-1.5 py-0.5 text-[9px] font-semibold text-emerald-700 ring-1 ring-emerald-200">Scrap</span>
                                     @else
-                                        <span class="rounded bg-slate-100 px-1.5 py-0.5 text-[9px] font-bold text-slate-700">Fabrikasi Baru</span>
+                                        <span class="rounded bg-slate-100 px-1.5 py-0.5 text-[9px] font-semibold text-slate-600">Fabrikasi Baru</span>
                                     @endif
                                 </div>
                                 <div class="text-[10px] text-slate-500">
                                     {{ $item->kode_harga_snapshot ?: '-' }} · {{ strtoupper($item->bentuk_material) }}
                                     @if ($item->referencePrice && ! $item->referencePrice->is_active)
-                                        <span class="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-[9px] font-bold text-amber-800">Ref Nonaktif</span>
+                                        <span class="ml-1 rounded bg-amber-50 px-1.5 py-0.5 text-[9px] font-semibold text-amber-700 ring-1 ring-amber-200">Ref Nonaktif</span>
                                     @endif
                                 </div>
                             </td>
-                            <td class="whitespace-nowrap px-3 py-2.5 text-right font-bold text-slate-800">{{ number_format((float) $item->berat_kg, 2, ',', '.') }}</td>
-                            <td class="whitespace-nowrap px-3 py-2.5 text-right text-slate-600">Rp {{ number_format((float) $item->snapshot_harga_satuan_efektif, 0, ',', '.') }}</td>
-                            <td class="whitespace-nowrap px-3 py-2.5 text-right font-extrabold text-emerald-700">Rp {{ number_format((float) $item->total_penghematan, 0, ',', '.') }}</td>
-                            <td class="whitespace-nowrap px-3 py-2.5 text-center">
+                            <td class="whitespace-nowrap px-3.5 py-3 text-right font-semibold text-slate-800">{{ number_format((float) $item->berat_kg, 2, ',', '.') }}</td>
+                            <td class="whitespace-nowrap px-3.5 py-3 text-right text-slate-600">Rp {{ number_format((float) $item->snapshot_harga_satuan_efektif, 0, ',', '.') }}</td>
+                            <td class="whitespace-nowrap px-3.5 py-3 text-right font-bold text-emerald-700">Rp {{ number_format((float) $item->total_penghematan, 0, ',', '.') }}</td>
+                            <td class="whitespace-nowrap px-3.5 py-3 text-center">
                                 <div class="inline-flex items-center gap-1">
                                     <button
                                         type="button"
                                         @click='openEdit(@json($editPayload), @json(route("admin.efficiency.scrap.update", $item)))'
-                                        class="rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100"
+                                        class="rounded-md border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700"
                                     >
                                         Edit
                                     </button>
                                     <form method="POST" action="{{ route('admin.efficiency.scrap.destroy', $item) }}" onsubmit="return confirm('Hapus catatan material ini?')">
                                         @csrf
                                         @method('DELETE')
-                                        <button type="submit" class="rounded-md border border-rose-200 bg-rose-50 px-2 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-100">
+                                        <button type="submit" class="rounded-md border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-100">
                                             Hapus
                                         </button>
                                     </form>
@@ -493,19 +493,19 @@
     </div>
 
     {{-- Modal Tambah / Edit Material Bekas & Kalkulator Profil Baja Standar --}}
-    <div x-show="modalOpen" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3" @keydown.escape.window="modalOpen = false">
+    <div x-show="modalOpen" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-3 backdrop-blur-[1px]" @keydown.escape.window="modalOpen = false">
         <div class="max-h-[93vh] w-full max-w-3xl overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-2xl" @click.outside="modalOpen = false">
-            <div class="flex items-center justify-between border-b border-slate-200 bg-slate-900 px-4 py-3 text-white">
+            <div class="flex items-center justify-between border-b border-blue-100 bg-blue-50 px-5 py-3.5">
                 <div>
-                    <h2 class="text-sm font-extrabold" x-text="editMode ? 'Edit Pemakaian Material & Pekerjaan' : 'Catat Pemakaian Material Bekas / Pekerjaan BMS per Order'"></h2>
-                    <p class="text-[11px] text-slate-300">Pilih Order WOMS atau input manual, lalu hitung berat otomatis (Plat, Siku, UNP, CNP, WF, H-Beam, Pipa SCH 40/80)</p>
+                    <h2 class="text-sm font-bold text-slate-900" x-text="editMode ? 'Edit Pemakaian Material & Pekerjaan' : 'Catat Pemakaian Material Bekas / Pekerjaan BMS'"></h2>
+                    <p class="text-[11px] text-slate-600">Pilih Order WOMS atau input manual, lalu hitung berat otomatis (Plat, Siku, UNP, CNP, WF, H-Beam, Pipa SCH 40/80)</p>
                 </div>
-                <button type="button" @click="modalOpen = false" class="rounded-lg p-1 text-slate-300 hover:bg-white/10 hover:text-white">
+                <button type="button" @click="modalOpen = false" class="rounded-lg border border-blue-200 bg-white p-1.5 text-slate-500 hover:text-slate-900">
                     <i data-lucide="x" class="h-4 w-4"></i>
                 </button>
             </div>
 
-            <form method="POST" :action="formAction" class="space-y-3.5 p-4 text-xs">
+            <form method="POST" :action="formAction" class="space-y-3.5 p-5 text-xs">
                 @csrf
                 <template x-if="editMode">
                     <input type="hidden" name="_method" value="PUT">
@@ -515,8 +515,8 @@
                 {{-- Pencarian Order WOMS --}}
                 <div class="relative rounded-xl border border-blue-100 bg-blue-50/60 p-3">
                     <div class="flex items-center justify-between">
-                        <label class="text-[11px] font-bold text-blue-950">Cari &amp; Hubungkan Order / Notifikasi WOMS (Opsional)</label>
-                        <button type="button" x-show="form.order_id" @click="clearOrderLink()" class="text-[11px] font-bold text-rose-600 hover:underline">Lepas Order</button>
+                        <label class="text-[11px] font-semibold text-blue-900">Cari &amp; Hubungkan Order / Notifikasi WOMS (Opsional)</label>
+                        <button type="button" x-show="form.order_id" @click="clearOrderLink()" class="text-[11px] font-semibold text-rose-600 hover:underline">Lepas Order</button>
                     </div>
                     <div class="mt-1.5 flex gap-2">
                         <input
@@ -525,7 +525,7 @@
                             @input.debounce.300ms="fetchOrders()"
                             @focus="fetchOrders()"
                             placeholder="Ketik nomor order, notifikasi SAP, atau nama pekerjaan..."
-                            class="w-full rounded-lg border border-blue-200 bg-white text-xs text-slate-800"
+                            class="w-full rounded-lg border border-blue-200 bg-white px-3 py-1.5 text-xs text-slate-800 focus:border-blue-500 focus:outline-none"
                         >
                     </div>
                     <div x-show="orderDropdownOpen" @click.outside="orderDropdownOpen = false" class="absolute left-3 right-3 z-20 mt-1 max-h-48 overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-lg">
@@ -534,12 +534,12 @@
                         <template x-for="ord in orderResults" :key="ord.id">
                             <button type="button" @click="selectOrder(ord)" class="flex w-full items-start justify-between gap-2 border-b border-slate-100 px-3 py-2 text-left hover:bg-blue-50">
                                 <div>
-                                    <div class="font-bold text-slate-900" x-text="ord.nomor_order + ' — ' + ord.nama_pekerjaan"></div>
+                                    <div class="font-semibold text-slate-900" x-text="ord.nomor_order + ' — ' + ord.nama_pekerjaan"></div>
                                     <div class="text-[10px] text-slate-500" x-text="[ord.unit_kerja, ord.seksi].filter(Boolean).join(' · ')"></div>
                                 </div>
                                 <span
-                                    class="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold"
-                                    :class="ord.tipe_order === 'jasa' ? 'bg-blue-100 text-blue-700' : 'bg-orange-100 text-orange-700'"
+                                    class="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold"
+                                    :class="ord.tipe_order === 'jasa' ? 'bg-blue-50 text-blue-700' : 'bg-amber-50 text-amber-700'"
                                     x-text="ord.tipe_order === 'jasa' ? 'Jasa' : 'Bengkel'"
                                 ></span>
                             </button>
@@ -549,23 +549,23 @@
 
                 <div class="grid grid-cols-1 gap-3 sm:grid-cols-4">
                     <div>
-                        <label class="mb-1 block font-bold text-slate-700">Tanggal *</label>
-                        <input type="date" name="tanggal" x-model="form.tanggal" required class="w-full rounded-lg border border-slate-300">
+                        <label class="mb-1 block font-semibold text-slate-700">Tanggal *</label>
+                        <input type="date" name="tanggal" x-model="form.tanggal" required class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 focus:border-blue-500 focus:outline-none">
                     </div>
                     <div>
-                        <label class="mb-1 block font-bold text-slate-700">No. Order / Notifikasi</label>
-                        <input type="text" name="nomor_order" x-model="form.nomor_order" placeholder="Misal: 17050612" class="w-full rounded-lg border border-slate-300">
+                        <label class="mb-1 block font-semibold text-slate-700">No. Order / Notifikasi</label>
+                        <input type="text" name="nomor_order" x-model="form.nomor_order" placeholder="Misal: 17050612" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 focus:border-blue-500 focus:outline-none">
                     </div>
                     <div>
-                        <label class="mb-1 block font-bold text-slate-700">Tipe Order *</label>
-                        <select name="tipe_order" x-model="form.tipe_order" required class="w-full rounded-lg border border-slate-300 font-semibold">
+                        <label class="mb-1 block font-semibold text-slate-700">Tipe Order *</label>
+                        <select name="tipe_order" x-model="form.tipe_order" required class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-medium focus:border-blue-500 focus:outline-none">
                             <option value="bengkel">Order Bengkel (Mat + Cons + Upah)</option>
                             <option value="jasa">Order Jasa (Hanya Material)</option>
                         </select>
                     </div>
                     <div>
-                        <label class="mb-1 block font-bold text-slate-700">Sumber Material *</label>
-                        <select name="sumber_material" x-model="form.sumber_material" class="w-full rounded-lg border border-slate-300 font-semibold">
+                        <label class="mb-1 block font-semibold text-slate-700">Sumber Material *</label>
+                        <select name="sumber_material" x-model="form.sumber_material" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-medium focus:border-blue-500 focus:outline-none">
                             <option value="material_bekas">Material Bekas (Scrap)</option>
                             <option value="material_baru">Material Baru / Fabrikasi BMS</option>
                         </select>
@@ -574,20 +574,20 @@
 
                 <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
                     <div class="sm:col-span-2">
-                        <label class="mb-1 block font-bold text-slate-700">Nama Pekerjaan *</label>
-                        <input type="text" name="nama_pekerjaan" x-model="form.nama_pekerjaan" required placeholder="Contoh: Pembuatan Chute Hopper Line 4" class="w-full rounded-lg border border-slate-300">
+                        <label class="mb-1 block font-semibold text-slate-700">Nama Pekerjaan *</label>
+                        <input type="text" name="nama_pekerjaan" x-model="form.nama_pekerjaan" required placeholder="Contoh: Pembuatan Chute Hopper Line 4" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 focus:border-blue-500 focus:outline-none">
                     </div>
                     <div>
-                        <label class="mb-1 block font-bold text-slate-700">Unit Kerja / Seksi</label>
-                        <input type="text" name="unit_kerja" x-model="form.unit_kerja" placeholder="Misal: Tonasa 4" class="w-full rounded-lg border border-slate-300">
+                        <label class="mb-1 block font-semibold text-slate-700">Unit Kerja / Seksi</label>
+                        <input type="text" name="unit_kerja" x-model="form.unit_kerja" placeholder="Misal: Tonasa 4" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 focus:border-blue-500 focus:outline-none">
                         <input type="hidden" name="seksi" x-model="form.seksi">
                     </div>
                 </div>
 
                 <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div>
-                        <label class="mb-1 block font-bold text-slate-700">Job Type / Kategori Harga Kontrak *</label>
-                        <select name="reference_price_id" x-model="form.reference_price_id" :required="!editMode || Boolean(originalRefId)" class="w-full rounded-lg border border-slate-300">
+                        <label class="mb-1 block font-semibold text-slate-700">Job Type / Kategori Harga Kontrak *</label>
+                        <select name="reference_price_id" x-model="form.reference_price_id" :required="!editMode || Boolean(originalRefId)" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 focus:border-blue-500 focus:outline-none">
                             <option
                                 value=""
                                 :disabled="!(editMode && !originalRefId)"
@@ -612,78 +612,78 @@
                         </template>
                     </div>
                     <div>
-                        <label class="mb-1 block font-bold text-slate-700">Uraian Material / Spesifikasi *</label>
-                        <input type="text" name="nama_material_bekas" x-model="form.nama_material_bekas" required placeholder="Contoh: Plat MS 10mm Bekas / Besi Siku L50" class="w-full rounded-lg border border-slate-300">
+                        <label class="mb-1 block font-semibold text-slate-700">Uraian Material / Spesifikasi *</label>
+                        <input type="text" name="nama_material_bekas" x-model="form.nama_material_bekas" required placeholder="Contoh: Plat MS 10mm Bekas / Besi Siku L50" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 focus:border-blue-500 focus:outline-none">
                     </div>
                 </div>
 
-                {{-- Kalkulator Berat Otomatis (Sheet Formula berat Excel) --}}
-                <div class="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                {{-- Kalkulator Berat Otomatis --}}
+                <div class="rounded-xl border border-slate-200 bg-slate-50 p-3.5">
                     <div class="flex flex-wrap items-center justify-between gap-2">
-                        <span class="font-bold text-slate-800">Kalkulator Berat Otomatis (Kg)</span>
+                        <span class="font-semibold text-slate-800">Kalkulator Berat Otomatis (Kg)</span>
                         <div class="flex flex-wrap gap-1.5">
-                            <label class="cursor-pointer rounded-md border px-2.5 py-1 text-[11px] font-bold" :class="form.bentuk_material === 'plat' ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-300 bg-white text-slate-600'">
+                            <label class="cursor-pointer rounded-md border px-2.5 py-1 text-[11px] font-semibold" :class="form.bentuk_material === 'plat' ? 'border-blue-600 bg-blue-600 text-white' : 'border-slate-300 bg-white text-slate-600'">
                                 <input type="radio" name="bentuk_material" value="plat" x-model="form.bentuk_material" class="sr-only"> Plat
                             </label>
-                            <label class="cursor-pointer rounded-md border px-2.5 py-1 text-[11px] font-bold" :class="form.bentuk_material === 'profil_standar' ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-300 bg-white text-slate-600'">
-                                <input type="radio" name="bentuk_material" value="profil_standar" x-model="form.bentuk_material" @change="onChangeProfileGroup()" class="sr-only"> Profil Standar (Siku/UNP/WF/H-Beam/Pipa SCH)
+                            <label class="cursor-pointer rounded-md border px-2.5 py-1 text-[11px] font-semibold" :class="form.bentuk_material === 'profil_standar' ? 'border-blue-600 bg-blue-600 text-white' : 'border-slate-300 bg-white text-slate-600'">
+                                <input type="radio" name="bentuk_material" value="profil_standar" x-model="form.bentuk_material" @change="onChangeProfileGroup()" class="sr-only"> Profil Standar
                             </label>
-                            <label class="cursor-pointer rounded-md border px-2.5 py-1 text-[11px] font-bold" :class="form.bentuk_material === 'pipa' ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-300 bg-white text-slate-600'">
-                                <input type="radio" name="bentuk_material" value="pipa" x-model="form.bentuk_material" class="sr-only"> Pipa Custom (mm)
+                            <label class="cursor-pointer rounded-md border px-2.5 py-1 text-[11px] font-semibold" :class="form.bentuk_material === 'pipa' ? 'border-blue-600 bg-blue-600 text-white' : 'border-slate-300 bg-white text-slate-600'">
+                                <input type="radio" name="bentuk_material" value="pipa" x-model="form.bentuk_material" class="sr-only"> Pipa Custom
                             </label>
-                            <label class="cursor-pointer rounded-md border px-2.5 py-1 text-[11px] font-bold" :class="form.bentuk_material === 'round_bar' ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-300 bg-white text-slate-600'">
+                            <label class="cursor-pointer rounded-md border px-2.5 py-1 text-[11px] font-semibold" :class="form.bentuk_material === 'round_bar' ? 'border-blue-600 bg-blue-600 text-white' : 'border-slate-300 bg-white text-slate-600'">
                                 <input type="radio" name="bentuk_material" value="round_bar" x-model="form.bentuk_material" class="sr-only"> Besi As
                             </label>
-                            <label class="cursor-pointer rounded-md border px-2.5 py-1 text-[11px] font-bold" :class="form.bentuk_material === 'manual' ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-300 bg-white text-slate-600'">
+                            <label class="cursor-pointer rounded-md border px-2.5 py-1 text-[11px] font-semibold" :class="form.bentuk_material === 'manual' ? 'border-blue-600 bg-blue-600 text-white' : 'border-slate-300 bg-white text-slate-600'">
                                 <input type="radio" name="bentuk_material" value="manual" x-model="form.bentuk_material" class="sr-only"> Input Kg / Jam
                             </label>
                         </div>
                     </div>
 
-                    {{-- Tombol Preset BJ (Mild Steel 7.85, Wear Plate 7.90, Stainless Steel 7.98, Overlay 7.90) --}}
+                    {{-- Preset BJ --}}
                     <div class="mt-2.5 flex flex-wrap items-center gap-1.5" x-show="['plat', 'pipa', 'round_bar'].includes(form.bentuk_material)">
-                        <span class="text-[10px] font-bold uppercase text-slate-500">Preset BJ:</span>
+                        <span class="text-[10px] font-semibold uppercase text-slate-500">Preset BJ:</span>
                         <template x-for="preset in densityPresets" :key="preset.key">
                             <button
                                 type="button"
                                 @click="setDensity(preset.density)"
-                                class="rounded-md border px-2 py-0.5 text-[10px] font-bold transition"
-                                :class="Number(form.density) === Number(preset.density) ? 'border-teal-700 bg-teal-700 text-white' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100'"
+                                class="rounded-md border px-2 py-0.5 text-[10px] font-semibold transition"
+                                :class="Number(form.density) === Number(preset.density) ? 'border-blue-600 bg-blue-600 text-white' : 'border-slate-300 bg-white text-slate-700 hover:bg-blue-50'"
                                 x-text="preset.label"
                             ></button>
                         </template>
                     </div>
 
-                    {{-- 1. Mode Plat --}}
+                    {{-- 1. Plat --}}
                     <div class="mt-2.5 grid grid-cols-2 gap-2.5 sm:grid-cols-5" x-show="form.bentuk_material === 'plat'">
                         <div>
-                            <label class="mb-0.5 block text-[10px] font-bold text-slate-600">Tebal (mm)</label>
-                            <input type="number" step="0.01" min="0" name="tebal_mm" x-model="form.tebal_mm" :disabled="form.bentuk_material !== 'plat'" class="w-full rounded-lg border border-slate-300 bg-white">
+                            <label class="mb-0.5 block text-[10px] font-semibold text-slate-600">Tebal (mm)</label>
+                            <input type="number" step="0.01" min="0" name="tebal_mm" x-model="form.tebal_mm" :disabled="form.bentuk_material !== 'plat'" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5">
                         </div>
                         <div>
-                            <label class="mb-0.5 block text-[10px] font-bold text-slate-600">Lebar (mm)</label>
-                            <input type="number" step="0.01" min="0" name="lebar_mm" x-model="form.lebar_mm" :disabled="form.bentuk_material !== 'plat'" class="w-full rounded-lg border border-slate-300 bg-white">
+                            <label class="mb-0.5 block text-[10px] font-semibold text-slate-600">Lebar (mm)</label>
+                            <input type="number" step="0.01" min="0" name="lebar_mm" x-model="form.lebar_mm" :disabled="form.bentuk_material !== 'plat'" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5">
                         </div>
                         <div>
-                            <label class="mb-0.5 block text-[10px] font-bold text-slate-600">Panjang (mm)</label>
-                            <input type="number" step="0.01" min="0" name="panjang_mm" x-model="form.panjang_mm" :disabled="form.bentuk_material !== 'plat'" class="w-full rounded-lg border border-slate-300 bg-white">
+                            <label class="mb-0.5 block text-[10px] font-semibold text-slate-600">Panjang (mm)</label>
+                            <input type="number" step="0.01" min="0" name="panjang_mm" x-model="form.panjang_mm" :disabled="form.bentuk_material !== 'plat'" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5">
                         </div>
                         <div>
-                            <label class="mb-0.5 block text-[10px] font-bold text-slate-600">Qty (EA/Lbr)</label>
-                            <input type="number" step="1" min="1" name="qty" x-model="form.qty" :disabled="form.bentuk_material !== 'plat'" class="w-full rounded-lg border border-slate-300 bg-white">
+                            <label class="mb-0.5 block text-[10px] font-semibold text-slate-600">Qty (EA/Lbr)</label>
+                            <input type="number" step="1" min="1" name="qty" x-model="form.qty" :disabled="form.bentuk_material !== 'plat'" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5">
                         </div>
                         <div>
-                            <label class="mb-0.5 block text-[10px] font-bold text-slate-600">BJ (g/cm³)</label>
-                            <input type="number" step="0.01" min="0.01" name="density" x-model="form.density" :disabled="form.bentuk_material !== 'plat'" class="w-full rounded-lg border border-slate-300 bg-white">
+                            <label class="mb-0.5 block text-[10px] font-semibold text-slate-600">BJ (g/cm³)</label>
+                            <input type="number" step="0.01" min="0.01" name="density" x-model="form.density" :disabled="form.bentuk_material !== 'plat'" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5">
                         </div>
                     </div>
 
-                    {{-- 2. Mode Profil Baja Standar (Sheet Formula berat: Siku, UNP, CNP, IWF, H-Beam, Pipa SCH 40 & 80) --}}
+                    {{-- 2. Profil Standar --}}
                     <div class="mt-2.5 space-y-2.5" x-show="form.bentuk_material === 'profil_standar'">
                         <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-4">
                             <div>
-                                <label class="mb-0.5 block text-[10px] font-bold text-slate-600">Jenis Profil Standar</label>
-                                <select name="profile_group" x-model="form.profile_group" @change="onChangeProfileGroup()" :disabled="form.bentuk_material !== 'profil_standar'" class="w-full rounded-lg border border-slate-300 bg-white font-semibold">
+                                <label class="mb-0.5 block text-[10px] font-semibold text-slate-600">Jenis Profil Standar</label>
+                                <select name="profile_group" x-model="form.profile_group" @change="onChangeProfileGroup()" :disabled="form.bentuk_material !== 'profil_standar'" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-medium">
                                     <template x-for="(grp, gKey) in profileGroups" :key="gKey">
                                         <option :value="gKey" x-text="grp.label"></option>
                                     </template>
@@ -691,10 +691,10 @@
                             </div>
                             <div class="sm:col-span-2">
                                 <div class="mb-0.5 flex items-center justify-between">
-                                    <label class="text-[10px] font-bold text-slate-600">Ukuran / Spesifikasi Profil</label>
-                                    <button type="button" @click="applyProfileNameToMaterial()" class="text-[10px] font-bold text-teal-700 hover:underline">Isi ke Nama Material</button>
+                                    <label class="text-[10px] font-semibold text-slate-600">Ukuran / Spesifikasi Profil</label>
+                                    <button type="button" @click="applyProfileNameToMaterial()" class="text-[10px] font-semibold text-blue-600 hover:underline">Isi ke Nama Material</button>
                                 </div>
-                                <select name="profile_code" x-model="form.profile_code" :disabled="form.bentuk_material !== 'profil_standar'" class="w-full rounded-lg border border-slate-300 bg-white">
+                                <select name="profile_code" x-model="form.profile_code" :disabled="form.bentuk_material !== 'profil_standar'" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5">
                                     <template x-for="(pItem, pCode) in (profileGroups[form.profile_group]?.items || {})" :key="pCode">
                                         <option :value="pCode" x-text="pItem.label"></option>
                                     </template>
@@ -702,104 +702,104 @@
                             </div>
                             <div class="grid grid-cols-2 gap-2">
                                 <div>
-                                    <label class="mb-0.5 block text-[10px] font-bold text-slate-600">Panjang (mm)</label>
-                                    <input type="number" step="0.01" min="0" name="panjang_mm" x-model="form.panjang_mm" :disabled="form.bentuk_material !== 'profil_standar'" placeholder="6000" class="w-full rounded-lg border border-slate-300 bg-white">
+                                    <label class="mb-0.5 block text-[10px] font-semibold text-slate-600">Panjang (mm)</label>
+                                    <input type="number" step="0.01" min="0" name="panjang_mm" x-model="form.panjang_mm" :disabled="form.bentuk_material !== 'profil_standar'" placeholder="6000" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5">
                                 </div>
                                 <div>
-                                    <label class="mb-0.5 block text-[10px] font-bold text-slate-600">Qty (Btg/EA)</label>
-                                    <input type="number" step="1" min="1" name="qty" x-model="form.qty" :disabled="form.bentuk_material !== 'profil_standar'" class="w-full rounded-lg border border-slate-300 bg-white">
+                                    <label class="mb-0.5 block text-[10px] font-semibold text-slate-600">Qty (Btg/EA)</label>
+                                    <input type="number" step="1" min="1" name="qty" x-model="form.qty" :disabled="form.bentuk_material !== 'profil_standar'" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5">
                                 </div>
                             </div>
                         </div>
                         <div class="flex flex-wrap items-center gap-1.5 text-[10px]">
-                            <span class="font-bold text-slate-500">Panjang cepat:</span>
-                            <button type="button" @click="form.panjang_mm = 1000" class="rounded border border-slate-300 bg-white px-2 py-0.5 font-semibold text-slate-700 hover:bg-slate-100">1.000 mm (1m)</button>
-                            <button type="button" @click="form.panjang_mm = 3000" class="rounded border border-slate-300 bg-white px-2 py-0.5 font-semibold text-slate-700 hover:bg-slate-100">3.000 mm (3m)</button>
-                            <button type="button" @click="form.panjang_mm = 6000" class="rounded border border-slate-300 bg-white px-2 py-0.5 font-semibold text-slate-700 hover:bg-slate-100">6.000 mm (6m)</button>
-                            <button type="button" @click="form.panjang_mm = 12000" class="rounded border border-slate-300 bg-white px-2 py-0.5 font-semibold text-slate-700 hover:bg-slate-100">12.000 mm (12m)</button>
+                            <span class="font-semibold text-slate-500">Panjang cepat:</span>
+                            <button type="button" @click="form.panjang_mm = 1000" class="rounded border border-slate-300 bg-white px-2 py-0.5 font-medium text-slate-700 hover:bg-blue-50">1.000 mm (1m)</button>
+                            <button type="button" @click="form.panjang_mm = 3000" class="rounded border border-slate-300 bg-white px-2 py-0.5 font-medium text-slate-700 hover:bg-blue-50">3.000 mm (3m)</button>
+                            <button type="button" @click="form.panjang_mm = 6000" class="rounded border border-slate-300 bg-white px-2 py-0.5 font-medium text-slate-700 hover:bg-blue-50">6.000 mm (6m)</button>
+                            <button type="button" @click="form.panjang_mm = 12000" class="rounded border border-slate-300 bg-white px-2 py-0.5 font-medium text-slate-700 hover:bg-blue-50">12.000 mm (12m)</button>
                         </div>
                     </div>
 
-                    {{-- 3. Mode Pipa Custom (OD & Tebal mm) --}}
+                    {{-- 3. Pipa Custom --}}
                     <div class="mt-2.5 grid grid-cols-2 gap-2.5 sm:grid-cols-5" x-show="form.bentuk_material === 'pipa'">
                         <div>
-                            <label class="mb-0.5 block text-[10px] font-bold text-slate-600">Diameter Luar (mm)</label>
-                            <input type="number" step="0.01" min="0" name="diameter_luar_mm" x-model="form.diameter_luar_mm" :disabled="form.bentuk_material !== 'pipa'" class="w-full rounded-lg border border-slate-300 bg-white">
+                            <label class="mb-0.5 block text-[10px] font-semibold text-slate-600">Diameter Luar (mm)</label>
+                            <input type="number" step="0.01" min="0" name="diameter_luar_mm" x-model="form.diameter_luar_mm" :disabled="form.bentuk_material !== 'pipa'" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5">
                         </div>
                         <div>
-                            <label class="mb-0.5 block text-[10px] font-bold text-slate-600">Tebal (mm)</label>
-                            <input type="number" step="0.01" min="0" name="tebal_mm" x-model="form.tebal_mm" :disabled="form.bentuk_material !== 'pipa'" class="w-full rounded-lg border border-slate-300 bg-white">
+                            <label class="mb-0.5 block text-[10px] font-semibold text-slate-600">Tebal (mm)</label>
+                            <input type="number" step="0.01" min="0" name="tebal_mm" x-model="form.tebal_mm" :disabled="form.bentuk_material !== 'pipa'" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5">
                         </div>
                         <div>
-                            <label class="mb-0.5 block text-[10px] font-bold text-slate-600">Panjang (mm)</label>
-                            <input type="number" step="0.01" min="0" name="panjang_mm" x-model="form.panjang_mm" :disabled="form.bentuk_material !== 'pipa'" class="w-full rounded-lg border border-slate-300 bg-white">
+                            <label class="mb-0.5 block text-[10px] font-semibold text-slate-600">Panjang (mm)</label>
+                            <input type="number" step="0.01" min="0" name="panjang_mm" x-model="form.panjang_mm" :disabled="form.bentuk_material !== 'pipa'" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5">
                         </div>
                         <div>
-                            <label class="mb-0.5 block text-[10px] font-bold text-slate-600">Qty</label>
-                            <input type="number" step="1" min="1" name="qty" x-model="form.qty" :disabled="form.bentuk_material !== 'pipa'" class="w-full rounded-lg border border-slate-300 bg-white">
+                            <label class="mb-0.5 block text-[10px] font-semibold text-slate-600">Qty</label>
+                            <input type="number" step="1" min="1" name="qty" x-model="form.qty" :disabled="form.bentuk_material !== 'pipa'" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5">
                         </div>
                         <div>
-                            <label class="mb-0.5 block text-[10px] font-bold text-slate-600">BJ (g/cm³)</label>
-                            <input type="number" step="0.01" min="0.01" name="density" x-model="form.density" :disabled="form.bentuk_material !== 'pipa'" class="w-full rounded-lg border border-slate-300 bg-white">
+                            <label class="mb-0.5 block text-[10px] font-semibold text-slate-600">BJ (g/cm³)</label>
+                            <input type="number" step="0.01" min="0.01" name="density" x-model="form.density" :disabled="form.bentuk_material !== 'pipa'" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5">
                         </div>
                     </div>
 
-                    {{-- 4. Mode Besi As (Round Bar) --}}
+                    {{-- 4. Besi As --}}
                     <div class="mt-2.5 grid grid-cols-2 gap-2.5 sm:grid-cols-4" x-show="form.bentuk_material === 'round_bar'">
                         <div>
-                            <label class="mb-0.5 block text-[10px] font-bold text-slate-600">Diameter (mm)</label>
-                            <input type="number" step="0.01" min="0" name="diameter_mm" x-model="form.diameter_mm" :disabled="form.bentuk_material !== 'round_bar'" class="w-full rounded-lg border border-slate-300 bg-white">
+                            <label class="mb-0.5 block text-[10px] font-semibold text-slate-600">Diameter (mm)</label>
+                            <input type="number" step="0.01" min="0" name="diameter_mm" x-model="form.diameter_mm" :disabled="form.bentuk_material !== 'round_bar'" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5">
                         </div>
                         <div>
-                            <label class="mb-0.5 block text-[10px] font-bold text-slate-600">Panjang (mm)</label>
-                            <input type="number" step="0.01" min="0" name="panjang_mm" x-model="form.panjang_mm" :disabled="form.bentuk_material !== 'round_bar'" class="w-full rounded-lg border border-slate-300 bg-white">
+                            <label class="mb-0.5 block text-[10px] font-semibold text-slate-600">Panjang (mm)</label>
+                            <input type="number" step="0.01" min="0" name="panjang_mm" x-model="form.panjang_mm" :disabled="form.bentuk_material !== 'round_bar'" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5">
                         </div>
                         <div>
-                            <label class="mb-0.5 block text-[10px] font-bold text-slate-600">Qty</label>
-                            <input type="number" step="1" min="1" name="qty" x-model="form.qty" :disabled="form.bentuk_material !== 'round_bar'" class="w-full rounded-lg border border-slate-300 bg-white">
+                            <label class="mb-0.5 block text-[10px] font-semibold text-slate-600">Qty</label>
+                            <input type="number" step="1" min="1" name="qty" x-model="form.qty" :disabled="form.bentuk_material !== 'round_bar'" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5">
                         </div>
                         <div>
-                            <label class="mb-0.5 block text-[10px] font-bold text-slate-600">BJ (g/cm³)</label>
-                            <input type="number" step="0.01" min="0.01" name="density" x-model="form.density" :disabled="form.bentuk_material !== 'round_bar'" class="w-full rounded-lg border border-slate-300 bg-white">
+                            <label class="mb-0.5 block text-[10px] font-semibold text-slate-600">BJ (g/cm³)</label>
+                            <input type="number" step="0.01" min="0.01" name="density" x-model="form.density" :disabled="form.bentuk_material !== 'round_bar'" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5">
                         </div>
                     </div>
 
-                    {{-- 5. Mode Input Langsung --}}
+                    {{-- 5. Input Langsung --}}
                     <div class="mt-2.5" x-show="form.bentuk_material === 'manual'">
-                        <label class="mb-0.5 block text-[10px] font-bold text-slate-600">Berat / Volume Langsung (Kg atau Jam Mesin) *</label>
-                        <input type="number" step="0.001" min="0.001" name="berat_kg" x-model="form.berat_kg" :disabled="form.bentuk_material !== 'manual'" placeholder="Contoh: 125.5" class="w-full max-w-xs rounded-lg border border-slate-300 bg-white">
+                        <label class="mb-0.5 block text-[10px] font-semibold text-slate-600">Berat / Volume Langsung (Kg atau Jam Mesin) *</label>
+                        <input type="number" step="0.001" min="0.001" name="berat_kg" x-model="form.berat_kg" :disabled="form.bentuk_material !== 'manual'" placeholder="Contoh: 125.5" class="w-full max-w-xs rounded-lg border border-slate-300 bg-white px-2.5 py-1.5">
                     </div>
 
-                    <div class="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg px-3 py-2 text-xs ring-1" :class="computedWeightKg() > 0 ? 'bg-emerald-50 ring-emerald-200' : 'bg-amber-50 ring-amber-200'">
+                    <div class="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg px-3 py-2 text-xs ring-1" :class="computedWeightKg() > 0 ? 'bg-blue-50 ring-blue-200' : 'bg-amber-50 ring-amber-200'">
                         <div>
                             <span class="text-slate-600">Volume Terhitung:</span>
-                            <span class="ml-1 font-extrabold text-slate-900" x-text="computedWeightKg().toLocaleString('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 3 }) + ' Kg'"></span>
+                            <span class="ml-1 font-bold text-slate-900" x-text="computedWeightKg().toLocaleString('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 3 }) + ' Kg'"></span>
                             <span class="mx-2 text-slate-400">|</span>
                             <span class="text-slate-600">Harga Efektif:</span>
-                            <span class="ml-1 font-bold text-slate-800" x-text="formatRupiah(effectiveUnitPrice()) + '/Kg'"></span>
+                            <span class="ml-1 font-semibold text-slate-800" x-text="formatRupiah(effectiveUnitPrice()) + '/Kg'"></span>
                         </div>
-                        <div class="text-sm font-extrabold" :class="computedWeightKg() > 0 ? 'text-emerald-700' : 'text-amber-800'" x-text="computedWeightKg() > 0 ? ('Estimasi Potensi / Hemat: ' + formatRupiah(previewSavings())) : 'Lengkapi dimensi / berat (> 0 Kg)'"></div>
+                        <div class="text-sm font-bold" :class="computedWeightKg() > 0 ? 'text-blue-700' : 'text-amber-800'" x-text="computedWeightKg() > 0 ? ('Estimasi Potensi / Hemat: ' + formatRupiah(previewSavings())) : 'Lengkapi dimensi / berat (> 0 Kg)'"></div>
                     </div>
                 </div>
 
                 <div>
-                    <label class="mb-1 block font-bold text-slate-700">Catatan (Opsional)</label>
-                    <textarea name="catatan" x-model="form.catatan" rows="2" placeholder="Keterangan tambahan lokasi scrap atau detail ukuran pekerjaan..." class="w-full rounded-lg border border-slate-300"></textarea>
+                    <label class="mb-1 block font-semibold text-slate-700">Catatan (Opsional)</label>
+                    <textarea name="catatan" x-model="form.catatan" rows="2" placeholder="Keterangan tambahan lokasi scrap atau detail ukuran pekerjaan..." class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 focus:border-blue-500 focus:outline-none"></textarea>
                 </div>
 
                 <div class="flex flex-wrap items-center justify-end gap-2 border-t border-slate-200 pt-3">
-                    <button type="button" @click="modalOpen = false" class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50">Batal</button>
+                    <button type="button" @click="modalOpen = false" class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">Batal</button>
                     <template x-if="!editMode">
                         <button
                             type="submit"
                             name="save_and_add_more"
                             value="1"
-                            class="rounded-lg border border-teal-700 bg-teal-50 px-3.5 py-2 text-xs font-bold text-teal-800 shadow-sm hover:bg-teal-100"
+                            class="rounded-lg border border-blue-600 bg-blue-50 px-3.5 py-2 text-xs font-semibold text-blue-700 transition hover:bg-blue-100"
                         >
                             Simpan &amp; Tambah Baris Lagi untuk Order Ini
                         </button>
                     </template>
-                    <button type="submit" class="rounded-lg bg-teal-700 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-teal-800" x-text="editMode ? 'Simpan Perubahan' : 'Simpan Catatan'"></button>
+                    <button type="submit" class="rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-blue-700" x-text="editMode ? 'Simpan Perubahan' : 'Simpan Catatan'"></button>
                 </div>
             </form>
         </div>

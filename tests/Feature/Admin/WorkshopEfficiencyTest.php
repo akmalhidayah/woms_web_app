@@ -49,7 +49,7 @@ class WorkshopEfficiencyTest extends TestCase
         $this->actingAs($superAdmin)
             ->get(route('admin.efficiency.index'))
             ->assertOk()
-            ->assertSee('EFISIENSI &amp; MATERIAL BEKAS', false);
+            ->assertSee('Efisiensi &amp; Material Bekas', false);
 
         $this->actingAs($regularAdmin)
             ->get(route('admin.efficiency.index'))

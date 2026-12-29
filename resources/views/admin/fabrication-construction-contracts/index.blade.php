@@ -1,55 +1,63 @@
 <x-layouts.admin title="Kontrak Jasa Fabrikasi Konstruksi">
-    <div class="other-menu-compact space-y-4">
+    <div class="other-menu-compact woms-exec-page space-y-3.5">
         @if (session('status'))
             <div class="rounded-2xl border border-emerald-200 bg-emerald-50 px-5 py-4 text-[13px] text-emerald-700">
                 {{ session('status') }}
             </div>
         @endif
 
-        <section class="rounded-[1.75rem] border border-slate-200 bg-white px-6 py-6 shadow-sm">
-            <div class="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
-                <div class="flex items-start gap-4">
-                    <span class="inline-flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-orange-50 text-orange-600 ring-1 ring-orange-100">
-                        <i data-lucide="file-stack" class="h-6 w-6"></i>
+        <section class="woms-exec-hero" aria-label="Header & Filter Kontrak Jasa Fabrikasi Konstruksi">
+            <div class="flex flex-col gap-3.5 xl:flex-row xl:items-center xl:justify-between">
+                <div class="flex items-center gap-3.5">
+                    <span class="woms-exec-hero-icon inline-flex shrink-0 items-center justify-center">
+                        <i data-lucide="file-stack" class="h-5 w-5"></i>
                     </span>
-                    <div>
-                        <h1 class="text-[1.3rem] font-bold leading-none tracking-tight text-slate-900">Kontrak Jasa Fabrikasi Konstruksi</h1>
+                    <div class="min-w-0 space-y-2">
+                        <h1 class="text-base font-extrabold uppercase tracking-tight text-white sm:text-lg">Kontrak Jasa Fabrikasi Konstruksi</h1>
+
+                        <form method="GET" action="{{ route('admin.fabrication-construction-contracts.index') }}" class="flex flex-wrap items-center gap-2">
+                            <label class="woms-exec-search-pill">
+                                <i data-lucide="search" class="h-3.5 w-3.5 shrink-0 text-slate-400"></i>
+                                <input
+                                    type="text"
+                                    name="search"
+                                    value="{{ $search }}"
+                                    placeholder="Cari jenis, sub jenis, kategori, nama item, atau satuan..."
+                                >
+                            </label>
+
+                            <label class="woms-exec-pill">
+                                <span class="uppercase text-slate-500">Tahun:</span>
+                                <select name="tahun" onchange="this.form.submit()">
+                                    <option value="">Semua tahun</option>
+                                    @foreach ($availableYears as $yearOption)
+                                        <option value="{{ $yearOption }}" @selected($tahun === (string) $yearOption)>{{ $yearOption }}</option>
+                                    @endforeach
+                                </select>
+                            </label>
+
+                            <button type="submit" class="woms-exec-pill-submit transition">
+                                <i data-lucide="filter" class="h-3 w-3"></i>
+                                Filter
+                            </button>
+
+                            @if ($search !== '' || $tahun !== '')
+                                <a href="{{ route('admin.fabrication-construction-contracts.index') }}" class="woms-exec-pill-reset transition">
+                                    <i data-lucide="rotate-ccw" class="h-3 w-3"></i>
+                                    Reset
+                                </a>
+                            @endif
+                        </form>
                     </div>
                 </div>
 
-                <a href="{{ route('admin.fabrication-construction-contracts.create') }}" class="inline-flex items-center gap-2 rounded-2xl bg-orange-600 px-4 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-orange-700">
-                    <i data-lucide="plus-circle" class="h-4 w-4"></i>
-                    Tambah Item
-                </a>
+                <div class="flex flex-wrap items-center justify-end gap-2 border-t border-white/10 pt-3 xl:border-t-0 xl:pt-0">
+                    <a href="{{ route('admin.fabrication-construction-contracts.create') }}" class="woms-exec-btn-primary inline-flex items-center gap-1.5 shadow-xs transition">
+                        <i data-lucide="plus-circle" class="h-3.5 w-3.5"></i>
+                        Tambah Item
+                    </a>
+                </div>
             </div>
-        </section>
-
-        <section class="rounded-[1.5rem] border border-slate-200 bg-white p-5 shadow-sm">
-            <form method="GET" action="{{ route('admin.fabrication-construction-contracts.index') }}" class="grid gap-3 md:grid-cols-[1.2fr_220px_auto_auto] md:items-end">
-                <div>
-                    <label class="mb-2 block text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">Pencarian</label>
-                    <input type="text" name="search" value="{{ $search }}" placeholder="Cari jenis, sub jenis, kategori, nama item, atau satuan..." class="w-full rounded-2xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-700 focus:border-orange-500 focus:outline-none">
-                </div>
-
-                <div>
-                    <label class="mb-2 block text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">Tahun</label>
-                    <select name="tahun" class="w-full rounded-2xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-700 focus:border-orange-500 focus:outline-none">
-                        <option value="">Semua tahun</option>
-                        @foreach ($availableYears as $yearOption)
-                            <option value="{{ $yearOption }}" @selected($tahun === (string) $yearOption)>{{ $yearOption }}</option>
-                        @endforeach
-                    </select>
-                </div>
-
-                <button type="submit" class="inline-flex items-center justify-center gap-2 rounded-2xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white transition hover:bg-slate-800">
-                    <i data-lucide="filter" class="h-4 w-4"></i>
-                    Filter
-                </button>
-
-                <a href="{{ route('admin.fabrication-construction-contracts.index') }}" class="inline-flex items-center justify-center rounded-2xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-600 transition hover:bg-slate-50">
-                    Reset
-                </a>
-            </form>
         </section>
 
         <section class="space-y-6">

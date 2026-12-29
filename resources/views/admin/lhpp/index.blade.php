@@ -15,30 +15,66 @@
         <div id="admin-bast-status-alert" data-message="{{ session('status') }}" class="hidden"></div>
     @endif
 
-    <div class="order-list-compact space-y-4">
-        <section class="order-list-hero rounded-[1.35rem] border border-blue-100 px-5 py-4 shadow-sm" style="background: linear-gradient(135deg, #eef4ff 0%, #f8fbff 48%, #e6f1ff 100%);">
-            <div class="flex items-center gap-4">
-                <span class="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-white text-blue-600 shadow-sm ring-1 ring-blue-200">
-                    <i data-lucide="file-text" class="h-[18px] w-[18px]"></i>
-                </span>
-                <div>
-                    <h1 class="text-[1.3rem] font-bold leading-none tracking-tight text-slate-900">BAST</h1>
+    <div class="order-list-compact woms-exec-page space-y-3.5">
+        <section class="woms-exec-hero" aria-label="Header & Filter BAST">
+            <div class="flex flex-col gap-3.5 xl:flex-row xl:items-center xl:justify-between">
+                <div class="flex items-center gap-3.5">
+                    <span class="woms-exec-hero-icon inline-flex shrink-0 items-center justify-center">
+                        <i data-lucide="file-text" class="h-5 w-5"></i>
+                    </span>
+                    <div class="min-w-0 space-y-2">
+                        <h1 class="text-base font-extrabold uppercase tracking-tight text-white sm:text-lg">BAST</h1>
+
+                        <form method="GET" action="{{ route('admin.lhpp.index') }}" class="flex flex-wrap items-center gap-2">
+                            <input type="hidden" name="tab" value="{{ $activeTab }}">
+                            <label class="woms-exec-search-pill">
+                                <i data-lucide="search" class="h-3.5 w-3.5 shrink-0 text-slate-400"></i>
+                                <input
+                                    type="text"
+                                    name="search"
+                                    value="{{ $search }}"
+                                    placeholder="Cari nomor order, pekerjaan, area..."
+                                >
+                            </label>
+
+                            <button type="submit" class="woms-exec-pill-submit transition">
+                                <i data-lucide="search" class="h-3 w-3"></i>
+                                Cari
+                            </button>
+
+                            @if (trim((string) $search) !== '')
+                                <a href="{{ route('admin.lhpp.index', ['tab' => $activeTab]) }}" class="woms-exec-pill-reset transition">
+                                    <i data-lucide="rotate-ccw" class="h-3 w-3"></i>
+                                    Reset
+                                </a>
+                            @endif
+                        </form>
+                    </div>
                 </div>
             </div>
         </section>
 
-        <section class="order-list-panel overflow-hidden rounded-[1.35rem] border border-slate-200 bg-white shadow-sm">
-            <div class="space-y-3 border-b border-slate-200 px-5 py-4">
-                <x-bast.index-tabs route-name="admin.lhpp.index" :active-tab="$activeTab" :tab-options="$tabOptions" :tab-counts="$tabCounts" :search="$search" />
+        <nav class="woms-exec-tab-track no-scrollbar" aria-label="Status BAST">
+            @foreach ($tabOptions as $tabKey => $tabLabel)
+                @php
+                    $isActive = $activeTab === $tabKey;
+                    $query = ['tab' => $tabKey];
 
-                <form method="GET" action="{{ route('admin.lhpp.index') }}">
-                    <input type="hidden" name="tab" value="{{ $activeTab }}">
-                    <div class="relative min-w-0 flex-1">
-                        <i data-lucide="search" class="pointer-events-none absolute left-3 top-1/2 h-[12px] w-[12px] -translate-y-1/2 text-slate-400"></i>
-                        <input type="text" name="search" value="{{ $search }}" placeholder="Cari nomor order / pekerjaan / area..." class="w-full rounded-lg border border-slate-300 px-8 py-1.5 text-[10px] text-slate-700 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none">
-                    </div>
-                </form>
-            </div>
+                    if (trim((string) $search) !== '') {
+                        $query['search'] = $search;
+                    }
+                @endphp
+                <a
+                    href="{{ route('admin.lhpp.index', $query) }}"
+                    @if ($isActive) aria-current="page" @endif
+                    class="woms-exec-tab-item transition {{ $isActive ? 'woms-exec-tab-item-active' : '' }}"
+                >
+                    {{ $tabLabel }}
+                </a>
+            @endforeach
+        </nav>
+
+        <section class="order-list-panel overflow-hidden rounded-[1.35rem] border border-slate-200 bg-white shadow-sm">
 
             <div class="overflow-x-auto">
                 <table class="min-w-full table-fixed bg-white text-[11px] text-slate-700">

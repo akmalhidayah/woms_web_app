@@ -7,7 +7,7 @@
                 store: @js(route('admin.user-panel.store')),
             }
         })"
-        class="other-menu-compact space-y-4"
+        class="other-menu-compact woms-exec-page space-y-3.5"
     >
         @if (session('success'))
             <div id="user-panel-success" data-message="{{ session('success') }}" class="hidden"></div>
@@ -17,29 +17,70 @@
             <div id="user-panel-error" data-message="{{ session('error') }}" class="hidden"></div>
         @endif
 
-        <section
-            class="rounded-[1.5rem] border border-blue-100 px-6 py-5 shadow-sm"
-            style="background: linear-gradient(135deg, #eef4ff 0%, #f8fbff 48%, #e6f1ff 100%);"
-        >
-            <div class="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
-                <div class="flex items-center gap-4">
-                    <span class="inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-white text-blue-600 shadow-sm ring-1 ring-blue-200">
-                        <i data-lucide="users" class="h-6 w-6"></i>
+        <section class="woms-exec-hero" aria-label="Header & Filter User Panel">
+            <div class="flex flex-col gap-3.5 xl:flex-row xl:items-center xl:justify-between">
+                <div class="flex items-center gap-3.5">
+                    <span class="woms-exec-hero-icon inline-flex shrink-0 items-center justify-center">
+                        <i data-lucide="users" class="h-5 w-5"></i>
                     </span>
-                    <div>
-                        <h1 class="text-[1.3rem] font-bold leading-none tracking-tight text-slate-900">User Panel</h1>
+                    <div class="min-w-0 space-y-2">
+                        <h1 class="text-base font-extrabold uppercase tracking-tight text-white sm:text-lg">User Panel</h1>
+
+                        <form id="user-search-form" method="GET" action="{{ route('admin.user-panel.index') }}" class="flex flex-wrap items-center gap-2">
+                            <input type="hidden" name="role" value="{{ $role }}">
+                            <label for="searchUsers" class="woms-exec-search-pill">
+                                <i data-lucide="search" class="h-3.5 w-3.5 shrink-0 text-slate-400"></i>
+                                <input
+                                    id="searchUsers"
+                                    type="text"
+                                    name="search"
+                                    value="{{ $search }}"
+                                    placeholder="Cari nama, email, nomor HP..."
+                                >
+                            </label>
+
+                            <button type="submit" class="woms-exec-pill-submit transition">
+                                <i data-lucide="search" class="h-3 w-3"></i>
+                                Cari
+                            </button>
+
+                            @if ($search !== '')
+                                <a href="{{ route('admin.user-panel.index', ['role' => $role]) }}" class="woms-exec-pill-reset transition">
+                                    <i data-lucide="rotate-ccw" class="h-3 w-3"></i>
+                                    Reset
+                                </a>
+                            @endif
+                        </form>
+                    </div>
                 </div>
 
-                <button
-                    type="button"
-                    @click="openCreate()"
-                    class="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700"
-                >
-                    <i data-lucide="user-plus" class="h-4 w-4"></i>
-                    Tambah User
-                </button>
+                <div class="flex flex-wrap items-center justify-end gap-2 border-t border-white/10 pt-3 xl:border-t-0 xl:pt-0">
+                    <button
+                        type="button"
+                        @click="openCreate()"
+                        class="woms-exec-btn-primary inline-flex items-center gap-1.5 shadow-xs transition"
+                    >
+                        <i data-lucide="user-plus" class="h-3.5 w-3.5"></i>
+                        Tambah User
+                    </button>
+                </div>
             </div>
         </section>
+
+        <nav class="woms-exec-tab-track no-scrollbar" aria-label="Kategori Role User">
+            @foreach ($roleLabels as $roleKey => $label)
+                @php
+                    $isActiveRoleTab = $role === $roleKey;
+                @endphp
+                <a
+                    href="{{ route('admin.user-panel.index', array_filter(['role' => $roleKey, 'search' => $search ?: null])) }}"
+                    @if ($isActiveRoleTab) aria-current="page" @endif
+                    class="woms-exec-tab-item transition {{ $isActiveRoleTab ? 'woms-exec-tab-item-active' : '' }}"
+                >
+                    {{ $label }}
+                </a>
+            @endforeach
+        </nav>
 
         <section class="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
             @foreach ($roleLabels as $roleKey => $label)
@@ -56,42 +97,6 @@
 
         <section class="rounded-[1.5rem] border border-slate-200 bg-white p-5 shadow-sm">
             <div class="flex flex-col gap-4">
-                <div class="flex flex-wrap items-center justify-between gap-3">
-                    <div class="inline-flex flex-wrap gap-2 rounded-2xl border border-slate-200 bg-slate-50 p-1">
-                        @foreach ($roleLabels as $roleKey => $label)
-                            <a
-                                href="{{ route('admin.user-panel.index', array_filter(['role' => $roleKey, 'search' => $search ?: null])) }}"
-                                class="rounded-xl px-4 py-2 text-sm font-semibold transition {{ $role === $roleKey ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-600 hover:bg-white' }}"
-                            >
-                                {{ $label }}
-                            </a>
-                        @endforeach
-                    </div>
-
-                    <form id="user-search-form" method="GET" action="{{ route('admin.user-panel.index') }}" class="flex flex-wrap items-center gap-2">
-                        <input type="hidden" name="role" value="{{ $role }}">
-                        <div class="relative">
-                            <i data-lucide="search" class="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"></i>
-                            <input
-                                id="searchUsers"
-                                type="text"
-                                name="search"
-                                value="{{ $search }}"
-                                placeholder="Cari nama, email, nomor HP..."
-                                class="w-72 rounded-xl border border-slate-300 bg-white py-2.5 pl-9 pr-3 text-sm text-slate-700 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none"
-                            >
-                        </div>
-                        <button type="submit" class="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700">
-                            <i data-lucide="search" class="h-4 w-4"></i>
-                            Cari
-                        </button>
-                        <a href="{{ route('admin.user-panel.index', ['role' => $role]) }}" class="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50">
-                            <i data-lucide="rotate-ccw" class="h-4 w-4"></i>
-                            Reset
-                        </a>
-                    </form>
-                </div>
-
                 <div class="overflow-hidden rounded-[1.25rem] border border-slate-200">
                     <div class="overflow-x-auto">
                         <table class="min-w-full text-sm">

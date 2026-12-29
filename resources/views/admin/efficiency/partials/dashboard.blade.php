@@ -46,7 +46,6 @@
     <section class="eff-panel shadow-sm">
         <div class="mb-3 flex items-center justify-between gap-2">
             <h2 class="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-slate-900">
-                <span class="h-4 w-1 rounded-full bg-[#102846]"></span>
                 <i data-lucide="wallet-cards" class="h-4 w-4 text-[#102846]"></i>
                 <span>GENERAL EFISIENSI &amp; MATERIAL BEKAS</span>
             </h2>
@@ -87,7 +86,7 @@
                     x-show="activeInfo === 'potensi'"
                     x-cloak
                     x-transition.opacity.duration.150ms
-                    class="eff-info-popover absolute left-0 right-0 top-full z-30 mt-2 border border-slate-200 bg-white text-xs text-slate-700 shadow-xl sm:left-auto sm:w-72"
+                    class="eff-info-popover absolute left-0 right-0 top-full z-10 mt-2 border border-slate-200 bg-white text-xs text-slate-700 shadow-xl sm:left-auto sm:w-72"
                 >
                     <div class="mb-2 flex items-center justify-between border-b border-slate-100 pb-1.5">
                         <span class="font-extrabold uppercase tracking-wider text-[#102846]">Rincian Potensi Pihak Ke-3</span>
@@ -147,7 +146,7 @@
                     x-show="activeInfo === 'efisiensi'"
                     x-cloak
                     x-transition.opacity.duration.150ms
-                    class="eff-info-popover absolute left-0 right-0 top-full z-30 mt-2 border border-slate-200 bg-white text-xs text-slate-700 shadow-xl sm:left-auto sm:w-80"
+                    class="eff-info-popover absolute left-0 right-0 top-full z-10 mt-2 border border-slate-200 bg-white text-xs text-slate-700 shadow-xl sm:left-auto sm:w-80"
                 >
                     <div class="mb-2 flex items-center justify-between border-b border-slate-100 pb-1.5">
                         <span class="font-extrabold uppercase tracking-wider text-[#106f72]">PENGHEMATAN BIAYA</span>
@@ -206,7 +205,7 @@
                     x-show="activeInfo === 'scrap'"
                     x-cloak
                     x-transition.opacity.duration.150ms
-                    class="eff-info-popover absolute left-0 right-0 top-full z-30 mt-2 border border-slate-200 bg-white text-xs text-slate-700 shadow-xl sm:right-0 sm:left-auto sm:w-72"
+                    class="eff-info-popover absolute left-0 right-0 top-full z-10 mt-2 border border-slate-200 bg-white text-xs text-slate-700 shadow-xl sm:right-0 sm:left-auto sm:w-72"
                 >
                     <div class="mb-2 flex items-center justify-between border-b border-slate-100 pb-1.5">
                         <span class="font-extrabold uppercase tracking-wider text-[#1c3b5b]">MATERIAL BEKAS (SCRAP)</span>
@@ -265,7 +264,7 @@
                     x-show="activeInfo === 'operasional'"
                     x-cloak
                     x-transition.opacity.duration.150ms
-                    class="eff-info-popover absolute right-0 top-full z-30 mt-2 w-full border border-slate-200 bg-white text-xs text-slate-700 shadow-xl sm:w-80"
+                    class="eff-info-popover absolute right-0 top-full z-10 mt-2 w-full border border-slate-200 bg-white text-xs text-slate-700 shadow-xl sm:w-80"
                 >
                     <div class="mb-2 flex items-center justify-between border-b border-slate-100 pb-1.5">
                         <span class="font-extrabold uppercase tracking-wider text-[#88500c]">CONSUMABLE BULANAN</span>
@@ -327,7 +326,7 @@
                 x-show="activeInfo === 'komposisi'"
                 x-cloak
                 x-transition.opacity.duration.150ms
-                class="eff-info-popover absolute right-4 top-12 z-30 w-80 border border-slate-200 bg-white text-xs text-slate-700 shadow-xl"
+                class="eff-info-popover absolute right-4 top-12 z-10 w-80 border border-slate-200 bg-white text-xs text-slate-700 shadow-xl"
             >
                 <div class="mb-1.5 flex items-center justify-between border-b border-slate-100 pb-1">
                     <span class="font-extrabold uppercase text-[#106f72]">Rumus Perhitungan Efisiensi</span>
@@ -421,7 +420,7 @@
                     x-show="activeInfo === 'tren'"
                     x-cloak
                     x-transition.opacity.duration.150ms
-                    class="eff-info-popover absolute right-4 top-11 z-30 w-72 border border-slate-200 bg-white text-xs text-slate-700 shadow-xl"
+                    class="eff-info-popover absolute right-4 top-11 z-10 w-72 border border-slate-200 bg-white text-xs text-slate-700 shadow-xl"
                 >
                     <div class="mb-1 flex items-center justify-between border-b border-slate-100 pb-1">
                         <span class="font-extrabold uppercase text-slate-800">Info Tren 6 Bulan</span>
@@ -555,7 +554,6 @@
     <section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
         <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-5 py-3.5">
             <div class="flex flex-wrap items-center gap-2">
-                <span class="h-3.5 w-1 rounded-full bg-[#102846]"></span>
                 <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-900">PEMAKAIAN MATERIAL BEKAS TERBARU</h2>
                 <span class="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-[10px] font-bold text-slate-700">
                     {{ number_format($kpi['scrap_orders_count']) }} Order Bulan Ini

@@ -21,29 +21,76 @@
         <div role="alert" class="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-[11px] text-amber-800">{{ session('warning') }}</div>
     @endif
 
-    <div class="order-list-compact space-y-4">
-        <section class="order-list-hero rounded-[1.35rem] border border-blue-100 bg-blue-50 px-5 py-4 shadow-sm">
-            <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-                <div class="flex items-center gap-4">
-                    <span class="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-white text-blue-600 shadow-sm ring-1 ring-blue-200">
-                        <i data-lucide="file-text" class="h-[18px] w-[18px]"></i>
+    <div class="order-list-compact woms-exec-page space-y-3.5">
+        <section class="woms-exec-hero" aria-label="Header & Filter Create HPP">
+            <div class="flex flex-col gap-3.5 xl:flex-row xl:items-center xl:justify-between">
+                <div class="flex items-center gap-3.5">
+                    <span class="woms-exec-hero-icon inline-flex shrink-0 items-center justify-center">
+                        <i data-lucide="pencil" class="h-5 w-5"></i>
                     </span>
-                    <div>
-                        <h1 class="text-[1.3rem] font-bold leading-none tracking-tight text-slate-900">Create HPP</h1>
+                    <div class="min-w-0 space-y-2">
+                        <h1 class="text-base font-extrabold uppercase tracking-tight text-white sm:text-lg">Create HPP</h1>
+
+                        <form method="GET" action="{{ route('admin.hpp.index') }}" class="flex flex-wrap items-center gap-2">
+                            <input type="hidden" name="tab" value="{{ $activeTab }}">
+                            <label for="hpp-index-search-admin" class="woms-exec-search-pill">
+                                <i data-lucide="search" class="h-3.5 w-3.5 shrink-0 text-slate-400"></i>
+                                <input
+                                    id="hpp-index-search-admin"
+                                    name="search"
+                                    type="search"
+                                    value="{{ $search }}"
+                                    placeholder="Cari nomor order, notifikasi, pekerjaan, area..."
+                                >
+                            </label>
+
+                            <button type="submit" class="woms-exec-pill-submit transition">
+                                <i data-lucide="search" class="h-3 w-3"></i>
+                                Cari
+                            </button>
+
+                            @if ($search !== '')
+                                <a href="{{ route('admin.hpp.index', ['tab' => $activeTab]) }}" class="woms-exec-pill-reset transition">
+                                    <i data-lucide="rotate-ccw" class="h-3 w-3"></i>
+                                    Reset
+                                </a>
+                            @endif
+                        </form>
                     </div>
                 </div>
 
-                <a href="{{ route('admin.hpp.create') }}" class="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2 text-[11px] font-semibold text-white transition hover:bg-blue-700">
-                    <i data-lucide="plus-circle" class="h-[13px] w-[13px]"></i>
-                    Buat HPP
-                </a>
+                <div class="flex flex-wrap items-center justify-end gap-2 border-t border-white/10 pt-3 xl:border-t-0 xl:pt-0">
+                    <a href="{{ route('admin.hpp.create') }}" class="woms-exec-btn-primary inline-flex items-center gap-1.5 shadow-xs transition">
+                        <i data-lucide="plus" class="h-3.5 w-3.5"></i>
+                        Buat HPP
+                    </a>
+                </div>
             </div>
         </section>
 
+        <nav class="woms-exec-tab-track no-scrollbar" aria-label="Status HPP">
+            @foreach ($tabOptions as $tabKey => $tabLabel)
+                @php
+                    $isActive = $activeTab === $tabKey;
+                    $tabUrl = route('admin.hpp.index', array_filter([
+                        'tab' => $tabKey,
+                        'search' => $search,
+                    ], fn ($value): bool => $value !== null && $value !== ''));
+                @endphp
+                <a
+                    href="{{ $tabUrl }}"
+                    @if ($isActive) aria-current="page" @endif
+                    class="woms-exec-tab-item transition {{ $isActive ? 'woms-exec-tab-item-active' : '' }}"
+                >
+                    {{ $tabLabel }}
+                </a>
+            @endforeach
+        </nav>
+
         <section class="order-list-panel overflow-hidden rounded-[1.5rem] border border-slate-200 bg-white shadow-sm">
-            <div class="border-b border-slate-200 px-5 py-4">
-                @if ($pendingHppOrders->isNotEmpty())
-                    <div class="mb-3 border-b border-blue-100 pb-2.5 text-slate-700">
+            @if ($pendingHppOrders->isNotEmpty())
+                <div class="border-b border-slate-200 px-5 py-3.5">
+                    <div class="text-slate-700">
                         <div class="flex flex-wrap items-center gap-1.5 text-[10px]">
                             <i data-lucide="triangle-alert" class="h-3 w-3 text-blue-600"></i>
                             <span class="font-bold text-blue-900">Order belum dibuatkan HPP</span>
@@ -60,16 +107,8 @@
                             @endforeach
                         </div>
                     </div>
-                @endif
-
-                <x-hpp.index-tabs
-                    route-name="admin.hpp.index"
-                    :active-tab="$activeTab"
-                    :tab-options="$tabOptions"
-                    :tab-counts="$tabCounts"
-                    :search="$search"
-                />
-            </div>
+                </div>
+            @endif
 
             <div class="overflow-x-auto">
                 <table class="min-w-full table-fixed divide-y divide-slate-200 text-[11px] text-slate-700">

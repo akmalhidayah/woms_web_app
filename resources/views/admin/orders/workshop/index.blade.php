@@ -218,70 +218,46 @@
         }
     </style>
 
-    <div class="order-list-compact space-y-4">
-        <section class="order-list-hero rounded-[1.35rem] border border-blue-100 px-5 py-4 shadow-sm" style="background: linear-gradient(135deg, #eef4ff 0%, #f8fbff 48%, #e6f1ff 100%);">
-            <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-                <div class="flex items-center gap-4">
-                    <span class="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-white text-blue-600 shadow-sm ring-1 ring-blue-200">
+    @php
+        $reguToggleOptions = [
+            '' => 'Semua Regu',
+            \App\Models\Order::WORKSHOP_REGU_FABRIKASI => 'Regu Fabrikasi',
+            \App\Models\Order::WORKSHOP_REGU_REFURBISH => 'Refurbish',
+            \App\Models\Order::WORKSHOP_REGU_ESTIMATOR => 'Estimator',
+        ];
+        $hasWorkshopOrderFilter = $search !== ''
+            || $selectedRegu !== ''
+            || ($activeTab === 'action' && $selectedProgress !== '');
+    @endphp
+
+    <div class="order-list-compact woms-exec-page space-y-3.5">
+        <section class="woms-exec-hero" aria-label="Header & Filter Order Pekerjaan Bengkel">
+            <div class="flex flex-col gap-3.5 xl:flex-row xl:items-center xl:justify-between">
+                <div class="flex items-center gap-3.5">
+                    <span class="woms-exec-hero-icon inline-flex shrink-0 items-center justify-center">
                         <i data-lucide="factory" class="h-5 w-5"></i>
                     </span>
-                    <div>
-                        <h1 class="text-sm font-bold leading-none tracking-tight text-slate-900">Order Pekerjaan Bengkel</h1>
-                    </div>
-                </div>
+                    <div class="min-w-0 space-y-2">
+                        <h1 class="text-base font-extrabold uppercase tracking-tight text-white sm:text-lg">Order Pekerjaan Bengkel</h1>
 
-                <button
-                    type="button"
-                    id="openCreateOrderModal"
-                    class="inline-flex w-fit items-center gap-2 rounded-xl bg-blue-500 px-4 py-2 text-[13px] font-semibold text-white transition hover:bg-blue-600"
-                >
-                    <i data-lucide="rocket" class="h-[13px] w-[13px]"></i>
-                    Buat Order
-                </button>
-            </div>
-        </section>
+                        <form method="GET" action="{{ route('admin.orders.workshop.index') }}" class="flex flex-wrap items-center gap-2">
+                            <input type="hidden" name="tab" value="{{ $activeTab }}">
 
-        <section class="order-list-panel overflow-visible">
-            <div class="border-b border-slate-200 bg-white px-5 py-4">
-                @php
-                    $reguToggleOptions = [
-                        '' => 'Semua Regu',
-                        \App\Models\Order::WORKSHOP_REGU_FABRIKASI => 'Regu Fabrikasi',
-                        \App\Models\Order::WORKSHOP_REGU_REFURBISH => 'Refurbish',
-                        \App\Models\Order::WORKSHOP_REGU_ESTIMATOR => 'Estimator',
-                    ];
-                @endphp
-                <nav class="mb-3 flex gap-2 overflow-x-auto pb-1" aria-label="Status order pekerjaan bengkel">
-                    @foreach ([
-                        'action' => 'Perlu Tindakan',
-                        'history' => 'Riwayat',
-                    ] as $tabKey => $tabLabel)
-                        <a
-                            href="{{ route('admin.orders.workshop.index', array_filter(['tab' => $tabKey, 'search' => $search, 'regu' => $selectedRegu])) }}"
-                            @if ($activeTab === $tabKey) aria-current="page" @endif
-                            class="inline-flex shrink-0 items-center gap-2 rounded-xl border px-3 py-2 text-[11px] font-semibold transition {{ $activeTab === $tabKey ? 'border-blue-600 bg-blue-600 text-white shadow-sm' : 'border-slate-200 bg-white text-slate-600 hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700' }}"
-                        >
-                            {{ $tabLabel }}
-                            <span class="inline-flex min-w-5 items-center justify-center rounded-full px-1.5 py-0.5 text-[9px] {{ $activeTab === $tabKey ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600' }}">
-                                {{ $tabCounts[$tabKey] ?? 0 }}
-                            </span>
-                        </a>
-                    @endforeach
-                </nav>
-                <form method="GET" action="{{ route('admin.orders.workshop.index') }}" class="space-y-2.5">
-                    <input type="hidden" name="tab" value="{{ $activeTab }}">
-                    <input type="hidden" id="reguToggleInput" name="regu" value="{{ $selectedRegu }}">
+                            <label for="search" class="woms-exec-search-pill">
+                                <i data-lucide="search" class="h-3.5 w-3.5 shrink-0 text-slate-400"></i>
+                                <input
+                                    id="search"
+                                    name="search"
+                                    type="text"
+                                    value="{{ $search }}"
+                                    placeholder="Cari nomor, pekerjaan, unit..."
+                                >
+                            </label>
 
-                    <div class="flex flex-col gap-2.5 md:flex-row md:items-end">
-                        <div class="grid min-w-0 flex-1 gap-2.5 {{ $activeTab === 'action' ? 'md:grid-cols-2' : '' }}">
-                            <div class="flex flex-col">
-                                <label for="search" class="mb-1.5 text-[10px] font-semibold text-slate-700">Pencarian</label>
-                                <input id="search" name="search" type="text" value="{{ $search }}" placeholder="Cari nomor / pekerjaan / unit..." class="rounded-lg border border-blue-300 bg-white px-3 py-2 text-[13px] text-slate-900 placeholder:text-slate-500 shadow-sm focus:border-blue-500 focus:outline-none">
-                            </div>
                             @if ($activeTab === 'action')
-                                <div class="flex flex-col">
-                                    <label for="progress" class="mb-1.5 text-[10px] font-semibold text-slate-700">Progress</label>
-                                    <select id="progress" name="progress" class="rounded-lg border border-blue-300 bg-white px-3 py-2 text-[13px] font-medium text-slate-900 shadow-sm focus:border-blue-500 focus:outline-none">
+                                <label for="progress" class="woms-exec-pill">
+                                    <span class="uppercase text-slate-500">Progress:</span>
+                                    <select id="progress" name="progress" onchange="this.form.submit()">
                                         <option value="">Semua Progress</option>
                                         @foreach ($progressOptions as $value => $label)
                                             @if ($value !== \App\Models\OrderWorkshop::PROGRESS_DONE)
@@ -289,34 +265,65 @@
                                             @endif
                                         @endforeach
                                     </select>
-                                </div>
+                                </label>
                             @endif
-                        </div>
 
-                        <div class="flex flex-wrap items-center gap-1.5">
-                            <div class="inline-flex w-full rounded-xl border border-slate-200 bg-slate-50 p-1 shadow-sm sm:w-auto">
-                                @foreach ($reguToggleOptions as $value => $label)
-                                    <button
-                                        type="button"
-                                        data-regu-toggle="{{ $value }}"
-                                        class="inline-flex flex-1 items-center justify-center rounded-lg px-3 py-1.5 text-[11px] font-semibold transition sm:flex-none {{ $selectedRegu === $value ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-600 hover:bg-white hover:text-blue-700' }}"
-                                    >
-                                        {{ $label }}
-                                    </button>
-                                @endforeach
-                            </div>
-                            <button type="submit" class="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-3 text-[11px] font-semibold text-white shadow-sm transition hover:bg-blue-500" title="Cari dan filter">
-                                <i data-lucide="search" class="h-[13px] w-[13px]"></i>
+                            <label for="reguToggleInput" class="woms-exec-pill">
+                                <span class="uppercase text-slate-500">Regu:</span>
+                                <select id="reguToggleInput" name="regu" onchange="this.form.submit()">
+                                    @foreach ($reguToggleOptions as $value => $label)
+                                        <option value="{{ $value }}" @selected($selectedRegu === $value)>{{ $label }}</option>
+                                    @endforeach
+                                </select>
+                            </label>
+
+                            <button type="submit" class="woms-exec-pill-submit transition" title="Cari dan filter">
+                                <i data-lucide="search" class="h-3 w-3"></i>
                                 Cari
                             </button>
-                            <a href="{{ route('admin.orders.workshop.index', ['tab' => $activeTab]) }}" class="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 transition hover:bg-slate-50" title="Reset">
-                                <i data-lucide="rotate-ccw" class="h-[13px] w-[13px]"></i>
-                            </a>
-                        </div>
-                    </div>
-                </form>
-            </div>
 
+                            @if ($hasWorkshopOrderFilter)
+                                <a href="{{ route('admin.orders.workshop.index', ['tab' => $activeTab]) }}" class="woms-exec-pill-reset transition" title="Reset">
+                                    <i data-lucide="rotate-ccw" class="h-3 w-3"></i>
+                                    Reset
+                                </a>
+                            @endif
+                        </form>
+                    </div>
+                </div>
+
+                <div class="flex flex-wrap items-center justify-end gap-2 border-t border-white/10 pt-3 xl:border-t-0 xl:pt-0">
+                    <button
+                        type="button"
+                        id="openCreateOrderModal"
+                        class="woms-exec-btn-primary inline-flex w-fit items-center gap-1.5 shadow-xs transition"
+                    >
+                        <i data-lucide="plus" class="h-3.5 w-3.5"></i>
+                        Buat Order
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <nav class="woms-exec-tab-track no-scrollbar" aria-label="Status order pekerjaan bengkel">
+            @foreach ([
+                'action' => 'Perlu Tindakan',
+                'history' => 'Riwayat',
+            ] as $tabKey => $tabLabel)
+                @php
+                    $isActiveWorkshopTab = $activeTab === $tabKey;
+                @endphp
+                <a
+                    href="{{ route('admin.orders.workshop.index', array_filter(['tab' => $tabKey, 'search' => $search, 'regu' => $selectedRegu])) }}"
+                    @if ($isActiveWorkshopTab) aria-current="page" @endif
+                    class="woms-exec-tab-item transition {{ $isActiveWorkshopTab ? 'woms-exec-tab-item-active' : '' }}"
+                >
+                    {{ $tabLabel }}
+                </a>
+            @endforeach
+        </nav>
+
+        <section class="order-list-panel overflow-visible rounded-[1.35rem] border border-slate-200 bg-white shadow-sm">
             <div class="overflow-x-auto">
                 <table class="min-w-full divide-y divide-slate-200 text-[10px] text-slate-700 order-workshop-table">
                     <thead class="border-y border-slate-200 bg-slate-200 text-slate-600">

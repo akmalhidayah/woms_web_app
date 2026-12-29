@@ -1,6 +1,11 @@
 <x-layouts.admin title="STOCK">
+    @php
+        $hasStockConsumableFilter = filled($filters['search'] ?? null)
+            || filled($filters['jenis'] ?? null)
+            || filled($filters['status'] ?? null);
+    @endphp
     <div
-        class="min-w-0 space-y-5"
+        class="woms-exec-page min-w-0 space-y-3.5"
         x-data="{
             previewImageUrl: '',
             previewImageAlt: '',
@@ -27,54 +32,65 @@
         }"
         x-on:keydown.escape.window="closeImagePreview()"
     >
-        @include('admin.appsheet.partials.stock-header')
+        @php
+            ob_start();
+        @endphp
+        <form method="GET" action="{{ route('admin.appsheet.stock-consumable.index') }}" class="flex flex-wrap items-center gap-2">
+            <label for="stock-consumable-search" class="woms-exec-search-pill">
+                <i data-lucide="search" class="h-3.5 w-3.5 shrink-0 text-slate-400" aria-hidden="true"></i>
+                <input
+                    id="stock-consumable-search"
+                    name="search"
+                    value="{{ $filters['search'] }}"
+                    type="search"
+                    placeholder="UID, nama, ukuran, jenis, lokasi..."
+                    autocomplete="off"
+                    x-on:input.debounce.500ms="$el.form.requestSubmit()"
+                >
+            </label>
+
+            <label for="stock-consumable-type" class="woms-exec-pill">
+                <span class="uppercase text-slate-500">Jenis:</span>
+                <select id="stock-consumable-type" name="jenis" onchange="this.form.submit()">
+                    <option value="">Semua</option>
+                    @foreach ($subCategories as $subCategory)
+                        <option value="{{ $subCategory }}" @selected($filters['jenis'] === $subCategory)>{{ $subCategory }}</option>
+                    @endforeach
+                </select>
+            </label>
+
+            <label for="stock-consumable-status" class="woms-exec-pill">
+                <span class="uppercase text-slate-500">Status:</span>
+                <select id="stock-consumable-status" name="status" onchange="this.form.submit()">
+                    <option value="">Semua</option>
+                    <option value="habis" @selected($filters['status'] === 'habis')>Habis</option>
+                    <option value="tersedia" @selected($filters['status'] === 'tersedia')>Tersedia</option>
+                </select>
+            </label>
+
+            <button type="submit" class="woms-exec-pill-submit transition">
+                <i data-lucide="search" class="h-3 w-3" aria-hidden="true"></i>
+                Filter
+            </button>
+
+            @if ($hasStockConsumableFilter)
+                <a href="{{ route('admin.appsheet.stock-consumable.index') }}" class="woms-exec-pill-reset transition">
+                    <i data-lucide="rotate-ccw" class="h-3 w-3" aria-hidden="true"></i>
+                    Reset
+                </a>
+            @endif
+        </form>
+        @php
+            $stockFilterHtml = ob_get_clean();
+        @endphp
+
+        @include('admin.appsheet.partials.stock-header', ['stockFilterHtml' => $stockFilterHtml])
+
+        @include('admin.appsheet.partials.stock-tabs')
 
         @include('admin.appsheet.partials.google-messages')
 
-        <section class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm" aria-label="Filter Stock Consumable">
-            <div class="mb-3 flex items-center gap-2 text-xs font-bold text-slate-700">
-                <i data-lucide="sliders-horizontal" class="h-4 w-4 text-blue-600" aria-hidden="true"></i>
-                Filter persediaan
-            </div>
-            <form method="GET" action="{{ route('admin.appsheet.stock-consumable.index') }}" class="appsheet-stock-filters">
-                <div class="appsheet-stock-filter-field appsheet-stock-filter-search">
-                    <label for="stock-consumable-search" class="mb-1.5 block text-[11px] font-semibold text-slate-600">Search</label>
-                    <input id="stock-consumable-search" name="search" value="{{ $filters['search'] }}" type="search" placeholder="UID, nama, ukuran, jenis, lokasi..." autocomplete="off" x-on:input.debounce.500ms="$el.form.requestSubmit()" class="block h-10 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 text-xs text-slate-700 outline-none transition focus:border-blue-400 focus:bg-white focus:ring-2 focus:ring-blue-100">
-                </div>
-                <div class="appsheet-stock-filter-field">
-                    <label for="stock-consumable-type" class="mb-1.5 block text-[11px] font-semibold text-slate-600">Jenis Consumable</label>
-                    <select id="stock-consumable-type" name="jenis" class="block h-10 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 text-xs text-slate-700 outline-none focus:border-blue-400 focus:bg-white focus:ring-2 focus:ring-blue-100">
-                        <option value="">Semua jenis consumable</option>
-                        @foreach ($subCategories as $subCategory)
-                            <option value="{{ $subCategory }}" @selected($filters['jenis'] === $subCategory)>{{ $subCategory }}</option>
-                        @endforeach
-                    </select>
-                </div>
-                <div class="appsheet-stock-filter-field">
-                    <label for="stock-consumable-status" class="mb-1.5 block text-[11px] font-semibold text-slate-600">Status Stok</label>
-                    <select id="stock-consumable-status" name="status" class="block h-10 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 text-xs text-slate-700 outline-none focus:border-blue-400 focus:bg-white focus:ring-2 focus:ring-blue-100">
-                        <option value="">Semua status stok</option>
-                        <option value="habis" @selected($filters['status'] === 'habis')>Habis</option>
-                        <option value="tersedia" @selected($filters['status'] === 'tersedia')>Tersedia</option>
-                    </select>
-                </div>
-                <div class="appsheet-stock-filter-actions">
-                    <button type="submit" class="inline-flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-xl bg-blue-600 px-4 text-xs font-semibold text-white shadow-sm transition hover:bg-blue-700">
-                        <i data-lucide="search" class="h-3.5 w-3.5" aria-hidden="true"></i>
-                        Terapkan Filter
-                    </button>
-                    <a href="{{ route('admin.appsheet.stock-consumable.index') }}" class="inline-flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-xs font-semibold text-slate-500 transition hover:bg-slate-100 hover:text-blue-600">
-                        <i data-lucide="rotate-ccw" class="h-3.5 w-3.5" aria-hidden="true"></i>
-                        Reset
-                    </a>
-                </div>
-            </form>
-        </section>
-
         <section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-            <div class="border-b border-slate-200 px-2 py-2 sm:px-3">
-                @include('admin.appsheet.partials.stock-tabs')
-            </div>
             <div class="overflow-x-auto">
                 <table class="w-full min-w-[1080px] text-xs">
                     <caption class="sr-only">Stock Consumable</caption>

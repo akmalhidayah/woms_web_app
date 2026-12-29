@@ -3,17 +3,15 @@
         <div id="information-upload-success" data-message="{{ session('success') }}" class="hidden"></div>
     @endif
 
-    <div class="other-menu-compact space-y-4">
-        <section
-            class="rounded-[1.5rem] border border-blue-100 px-6 py-5 shadow-sm"
-            style="background: linear-gradient(135deg, #eef4ff 0%, #f8fbff 48%, #e6f1ff 100%);"
-        >
-            <div class="flex items-center gap-4">
-                <span class="inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-white text-blue-600 shadow-sm ring-1 ring-blue-200">
-                    <i data-lucide="upload" class="h-6 w-6"></i>
+    <div class="other-menu-compact woms-exec-page space-y-3.5">
+        <section class="woms-exec-hero" aria-label="Header Upload Informasi">
+            <div class="flex items-center gap-3.5">
+                <span class="woms-exec-hero-icon inline-flex shrink-0 items-center justify-center">
+                    <i data-lucide="upload" class="h-5 w-5"></i>
                 </span>
-                <div>
-                    <h1 class="text-[1.3rem] font-bold leading-none tracking-tight text-slate-900">Upload Informasi</h1>
+                <div class="min-w-0">
+                    <h1 class="text-base font-extrabold uppercase tracking-tight text-white sm:text-lg">Upload Informasi</h1>
+                </div>
             </div>
         </section>
 

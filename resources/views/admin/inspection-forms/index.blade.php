@@ -1,29 +1,62 @@
 <x-layouts.admin title="Master Peralatan — WOMS">
     <div
-        class="space-y-4"
+        class="woms-exec-page space-y-3.5"
         x-data="{ qrModal: @js((int) old('qr_form_id', 0)), copiedQr: null, imagePreview: null }"
         @keydown.escape.window="qrModal = null; imagePreview = null"
     >
-        <section class="flex flex-col gap-4 rounded-2xl border border-blue-100 bg-blue-50 p-5 shadow-sm sm:flex-row sm:items-center sm:justify-between">
-            <div class="flex items-center gap-3">
-                <span class="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-white text-blue-700 ring-1 ring-blue-200"><i data-lucide="list-checks" class="h-5 w-5"></i></span>
-                <h1 class="text-lg font-bold text-slate-900">Master Peralatan</h1>
-            </div>
-            <div class="flex flex-col gap-2 sm:flex-row">
-                <a href="{{ route('admin.inspection-units.labels.active') }}" target="_blank" rel="noopener" class="inline-flex items-center justify-center gap-2 rounded-xl border border-blue-200 bg-white px-4 py-2.5 text-sm font-semibold text-blue-700"><i data-lucide="printer" class="h-4 w-4"></i> Cetak Semua QR Aktif</a>
-                <a href="{{ route('admin.inspection-forms.create') }}" class="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white"><i data-lucide="plus" class="h-4 w-4"></i> Tambah Peralatan</a>
+        <section class="woms-exec-hero" aria-label="Header & Filter Master Peralatan">
+            <div class="flex flex-col gap-3.5 xl:flex-row xl:items-center xl:justify-between">
+                <div class="flex items-center gap-3.5">
+                    <span class="woms-exec-hero-icon inline-flex shrink-0 items-center justify-center">
+                        <i data-lucide="list-checks" class="h-5 w-5"></i>
+                    </span>
+                    <div class="min-w-0 space-y-2">
+                        <h1 class="text-base font-extrabold uppercase tracking-tight text-white sm:text-lg">Master Peralatan</h1>
+
+                        <form method="GET" action="{{ route('admin.inspection-forms.index') }}" class="flex flex-wrap items-center gap-2">
+                            <label for="master-form-search" class="sr-only">Cari nama peralatan</label>
+                            <div class="woms-exec-search-pill">
+                                <i data-lucide="search" class="h-3.5 w-3.5 shrink-0 text-slate-400"></i>
+                                <input
+                                    id="master-form-search"
+                                    name="search"
+                                    type="search"
+                                    value="{{ $filters['search'] ?? '' }}"
+                                    placeholder="Cari nama peralatan..."
+                                >
+                            </div>
+
+                            <button type="submit" class="woms-exec-pill-submit transition">
+                                <i data-lucide="search" class="h-3 w-3"></i>
+                                Cari
+                            </button>
+
+                            @if (filled($filters['search'] ?? null))
+                                <a href="{{ route('admin.inspection-forms.index') }}" class="woms-exec-pill-reset transition">
+                                    <i data-lucide="rotate-ccw" class="h-3 w-3"></i>
+                                    Reset
+                                </a>
+                            @endif
+                        </form>
+                    </div>
+                </div>
+
+                <div class="flex flex-wrap items-center justify-end gap-2 border-t border-white/10 pt-3 xl:border-t-0 xl:pt-0">
+                    <a href="{{ route('admin.inspection-units.labels.active') }}" target="_blank" rel="noopener" class="woms-exec-btn-light inline-flex items-center justify-center gap-1.5 shadow-xs transition">
+                        <i data-lucide="printer" class="h-3.5 w-3.5"></i>
+                        Cetak Semua QR Aktif
+                    </a>
+                    <a href="{{ route('admin.inspection-forms.create') }}" class="woms-exec-btn-primary inline-flex items-center justify-center gap-1.5 shadow-xs transition">
+                        <i data-lucide="plus" class="h-3.5 w-3.5"></i>
+                        Tambah Peralatan
+                    </a>
+                </div>
             </div>
         </section>
 
         <x-inspections.sweet-alerts :success="session('success')" :error-messages="$errors->all()" />
 
         <section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-            <form method="GET" action="{{ route('admin.inspection-forms.index') }}" class="flex flex-col gap-2 border-b border-slate-200 p-4 sm:flex-row">
-                <label for="master-form-search" class="sr-only">Cari nama peralatan</label>
-                <input id="master-form-search" name="search" type="search" value="{{ $filters['search'] ?? '' }}" placeholder="Cari nama peralatan..." class="min-w-0 flex-1 rounded-xl border border-slate-300 px-3 py-2.5 text-sm">
-                <button class="rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white">Cari</button>
-                @if (filled($filters['search'] ?? null))<a href="{{ route('admin.inspection-forms.index') }}" class="rounded-xl border border-slate-300 px-4 py-2.5 text-center text-sm font-semibold">Reset</a>@endif
-            </form>
             <div class="overflow-x-auto">
                 <table class="w-full min-w-[720px] text-left text-sm">
                     <thead class="bg-slate-100 text-xs uppercase tracking-wide text-slate-600"><tr><th class="px-4 py-3">Peralatan</th><th class="px-4 py-3">Item</th><th class="px-4 py-3">Status</th><th class="px-4 py-3 text-center">Aksi</th></tr></thead>

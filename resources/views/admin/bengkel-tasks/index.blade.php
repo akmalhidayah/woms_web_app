@@ -44,75 +44,79 @@
         <div id="bengkel-task-error-alert" data-message="{{ implode(' | ', $errors->all()) }}" class="hidden"></div>
     @endif
 
-    <div x-data="{ runningTextModal: {{ ($errors->has('ticker_text') || $errors->has('ticker_speed_seconds')) ? 'true' : 'false' }} }" class="order-list-compact bengkel-compact space-y-3 sm:space-y-4">
-        <section class="order-list-hero rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-sm sm:px-5">
-            <div class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-                <div class="flex items-start gap-3 sm:items-center">
-                    <span class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-900 text-white shadow-sm">
-                        <i data-lucide="monitor" class="h-4 w-4"></i>
+    <div x-data="{ runningTextModal: {{ ($errors->has('ticker_text') || $errors->has('ticker_speed_seconds')) ? 'true' : 'false' }} }" class="order-list-compact bengkel-compact woms-exec-page space-y-3.5">
+        <section class="woms-exec-hero" aria-label="Header & Filter Display Pekerjaan Bengkel">
+            <div class="flex flex-col gap-3.5 xl:flex-row xl:items-center xl:justify-between">
+                <div class="flex items-center gap-3.5">
+                    <span class="woms-exec-hero-icon inline-flex shrink-0 items-center justify-center">
+                        <i data-lucide="monitor" class="h-5 w-5"></i>
                     </span>
-                    <div class="min-w-0">
-                        <h1 class="text-[1.05rem] font-bold leading-tight text-slate-900 sm:text-[1.18rem]">Display Pekerjaan Bengkel</h1>
-                        <p class="mt-1 max-w-2xl text-[11px] leading-4 text-slate-500">Kelola pekerjaan yang ditampilkan pada layar monitor bengkel.</p>
+                    <div class="min-w-0 space-y-2">
+                        <h1 class="text-base font-extrabold uppercase tracking-tight text-white sm:text-lg">Display Pekerjaan Bengkel</h1>
+
+                        <form method="GET" action="{{ route('admin.bengkel-tasks.index') }}" class="flex flex-wrap items-center gap-2">
+                            <label class="woms-exec-search-pill">
+                                <i data-lucide="search" class="h-3.5 w-3.5 shrink-0 text-slate-400"></i>
+                                <input
+                                    type="text"
+                                    name="q"
+                                    value="{{ $q }}"
+                                    placeholder="Nama pekerjaan, nomor order, unit, seksi..."
+                                >
+                            </label>
+
+                            <label class="woms-exec-pill">
+                                <span class="uppercase text-slate-500">Regu:</span>
+                                <select name="regu" onchange="this.form.submit()">
+                                    <option value="" @selected($regu === '')>Semua Regu</option>
+                                    <option value="fabrikasi" @selected($regu === 'fabrikasi')>Regu Fabrikasi</option>
+                                    <option value="refurbish" @selected($regu === 'refurbish')>Regu Bengkel (Refurbish)</option>
+                                </select>
+                            </label>
+
+                            <label class="woms-exec-pill">
+                                <span class="uppercase text-slate-500">Baris:</span>
+                                <select name="per_page" onchange="this.form.submit()">
+                                    @foreach ([10, 25, 50] as $option)
+                                        <option value="{{ $option }}" @selected((int) $perPage === $option)>{{ $option }}</option>
+                                    @endforeach
+                                </select>
+                            </label>
+
+                            <button type="submit" class="woms-exec-pill-submit transition">
+                                <i data-lucide="filter" class="h-3 w-3"></i>
+                                Terapkan
+                            </button>
+
+                            @if ($q !== '' || $regu !== '' || (int) $perPage !== 10)
+                                <a href="{{ route('admin.bengkel-tasks.index') }}" class="woms-exec-pill-reset transition">
+                                    <i data-lucide="rotate-ccw" class="h-3 w-3"></i>
+                                    Reset
+                                </a>
+                            @endif
+                        </form>
                     </div>
                 </div>
 
-                <div class="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
-                    <a href="{{ route('display.bengkel') }}" target="_blank" rel="noopener" class="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 text-[11px] font-semibold text-slate-700 transition hover:bg-slate-50">
+                <div class="flex flex-wrap items-center justify-end gap-2 border-t border-white/10 pt-3 xl:border-t-0 xl:pt-0">
+                    <a href="{{ route('display.bengkel') }}" target="_blank" rel="noopener" class="woms-exec-btn-light inline-flex items-center justify-center gap-1.5 shadow-xs transition">
                         <i data-lucide="external-link" class="h-3.5 w-3.5"></i>
                         Buka Display
                     </a>
-                    <button type="button" @click="runningTextModal = true" class="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 text-[11px] font-semibold text-slate-700 transition hover:bg-slate-50">
+                    <button type="button" @click="runningTextModal = true" class="woms-exec-btn-light inline-flex items-center justify-center gap-1.5 shadow-xs transition">
                         <i data-lucide="settings-2" class="h-3.5 w-3.5"></i>
                         Running Text
                     </button>
-                    <a href="{{ route('admin.bengkel-pics.index') }}" class="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 text-[11px] font-semibold text-slate-700 transition hover:bg-slate-50">
+                    <a href="{{ route('admin.bengkel-pics.index') }}" class="woms-exec-btn-light inline-flex items-center justify-center gap-1.5 shadow-xs transition">
                         <i data-lucide="user-round-cog" class="h-3.5 w-3.5"></i>
                         Master PIC
                     </a>
-                    <a href="{{ route('admin.bengkel-tasks.create') }}" class="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-blue-900 px-3 text-[11px] font-semibold text-white transition hover:bg-blue-800">
+                    <a href="{{ route('admin.bengkel-tasks.create') }}" class="woms-exec-btn-primary inline-flex items-center justify-center gap-1.5 shadow-xs transition">
                         <i data-lucide="plus" class="h-3.5 w-3.5"></i>
                         Tambah Pekerjaan
                     </a>
                 </div>
             </div>
-        </section>
-
-        <section class="order-list-panel rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:p-4">
-            <form method="GET" action="{{ route('admin.bengkel-tasks.index') }}" class="grid grid-cols-1 gap-3 md:grid-cols-12 md:items-end">
-                <div class="md:col-span-5">
-                    <label class="mb-1.5 block text-[11px] font-semibold leading-none text-slate-700">Cari</label>
-                    <input type="text" name="q" value="{{ $q }}" placeholder="Nama pekerjaan, nomor order, unit, atau seksi" class="h-9 w-full rounded-lg border border-slate-300 px-3 text-xs text-slate-700 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none">
-                </div>
-
-                <div class="md:col-span-3">
-                    <label class="mb-1.5 block text-[11px] font-semibold leading-none text-slate-700">Filter Regu</label>
-                    <select name="regu" class="h-9 w-full rounded-lg border border-slate-300 bg-white px-3 text-xs text-slate-700 focus:border-blue-500 focus:outline-none">
-                        <option value="" @selected($regu === '')>Semua Regu</option>
-                        <option value="fabrikasi" @selected($regu === 'fabrikasi')>Regu Fabrikasi</option>
-                        <option value="refurbish" @selected($regu === 'refurbish')>Regu Bengkel (Refurbish)</option>
-                    </select>
-                </div>
-
-                <div class="md:col-span-2">
-                    <label class="mb-1.5 block text-[11px] font-semibold leading-none text-slate-700">Per Halaman</label>
-                    <select name="per_page" class="h-9 w-full rounded-lg border border-slate-300 bg-white px-3 text-xs text-slate-700 focus:border-blue-500 focus:outline-none">
-                        @foreach ([10, 25, 50] as $option)
-                            <option value="{{ $option }}" @selected((int) $perPage === $option)>{{ $option }}</option>
-                        @endforeach
-                    </select>
-                </div>
-
-                <div class="grid grid-cols-2 gap-2 md:col-span-2">
-                    <a href="{{ route('admin.bengkel-tasks.index') }}" class="inline-flex h-9 items-center justify-center rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 transition hover:bg-slate-50">
-                        Reset
-                    </a>
-                    <button type="submit" class="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-blue-900 px-3 text-xs font-semibold text-white transition hover:bg-slate-800">
-                        <i data-lucide="filter" class="h-3.5 w-3.5"></i>
-                        Terapkan
-                    </button>
-                </div>
-            </form>
         </section>
 
         @include('admin.bengkel-tasks.partials.tasks-table', [

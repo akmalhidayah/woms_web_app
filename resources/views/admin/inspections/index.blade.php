@@ -1,5 +1,5 @@
 <x-layouts.admin title="Monitoring Inspeksi Peralatan">
-    <div class="order-list-compact space-y-4" x-data="{
+    <div class="order-list-compact woms-exec-page space-y-3.5" x-data="{
         remarks: null, loading: false, error: '', requestId: 0,
         approvalModalOpen: false, approvalProgress: null, approvalLoading: false, approvalError: '', approvalRequestId: 0,
         async openApproval(url) {
@@ -37,38 +37,83 @@
             finally { if (id === this.requestId) this.loading = false; }
         }
     }">
-        <section class="order-list-hero rounded-[1.35rem] border border-blue-100 px-5 py-4 shadow-sm" style="background: linear-gradient(135deg, #eef4ff 0%, #f8fbff 48%, #e6f1ff 100%);">
-            <div class="flex items-center gap-4">
-                <span class="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-white text-blue-600 shadow-sm ring-1 ring-blue-200">
-                    <i data-lucide="clipboard-check" class="h-[18px] w-[18px]" aria-hidden="true"></i>
-                </span>
-                <h1 class="text-[1.3rem] font-bold leading-none tracking-tight text-slate-900">Monitoring Inspeksi Peralatan</h1>
-            </div>
-        </section>
+        <section class="woms-exec-hero" aria-label="Header & Filter Monitoring Inspeksi Peralatan">
+            <div class="flex flex-col gap-3.5 xl:flex-row xl:items-center xl:justify-between">
+                <div class="flex items-center gap-3.5">
+                    <span class="woms-exec-hero-icon inline-flex shrink-0 items-center justify-center">
+                        <i data-lucide="clipboard-check" class="h-5 w-5" aria-hidden="true"></i>
+                    </span>
+                    <div class="min-w-0 space-y-2">
+                        <h1 class="text-base font-extrabold uppercase tracking-tight text-white sm:text-lg">Monitoring Inspeksi Peralatan</h1>
 
-        <x-inspections.sweet-alerts :success="session('success')" :error-messages="$errors->all()" />
-        <section class="order-list-panel overflow-hidden rounded-[1.35rem] border border-slate-200 bg-white shadow-sm">
-            <div class="border-b border-slate-200 px-5 py-4">
-                <x-inspections.index-tabs route-name="admin.inspections.index" :tab="$tab" :counts="$counts" :search="$filters['search'] ?? ''" />
+                        <form method="GET" action="{{ route('admin.inspections.index') }}" class="flex flex-wrap items-center gap-2">
+                            <input type="hidden" name="tab" value="{{ $tab }}">
+                            <label for="inspection-search" class="sr-only">Cari nomor dokumen, peralatan, atau inspektor</label>
+                            <div class="woms-exec-search-pill">
+                                <i data-lucide="search" class="h-3.5 w-3.5 shrink-0 text-slate-400" aria-hidden="true"></i>
+                                <input
+                                    id="inspection-search"
+                                    name="search"
+                                    type="search"
+                                    value="{{ $filters['search'] ?? '' }}"
+                                    placeholder="Cari nomor dokumen / peralatan / inspektor..."
+                                >
+                            </div>
+
+                            <button type="submit" class="woms-exec-pill-submit transition">
+                                <i data-lucide="search" class="h-3 w-3"></i>
+                                Cari
+                            </button>
+
+                            @if (filled($filters['search'] ?? null))
+                                <a href="{{ route('admin.inspections.index', ['tab' => $tab]) }}" class="woms-exec-pill-reset transition">
+                                    <i data-lucide="rotate-ccw" class="h-3 w-3"></i>
+                                    Reset
+                                </a>
+                            @endif
+                        </form>
+                    </div>
+                </div>
+
                 @if ($tab === 'approval')
-                    <div class="mt-3 flex flex-wrap justify-end gap-1.5">
+                    <div class="flex flex-wrap items-center justify-end gap-2 border-t border-white/10 pt-3 xl:border-t-0 xl:pt-0">
                         <form method="POST" action="{{ route('admin.inspections.approvals.regenerate-expired-all') }}" class="js-regenerate-expired-approval-form" data-approval-document="Inspeksi Peralatan">
                             @csrf
-                            <button type="submit" class="inline-flex items-center gap-1 rounded-md bg-amber-500 px-2 py-1 text-[9px] font-bold text-white shadow-sm transition hover:bg-amber-600">
-                                <i data-lucide="refresh-cw" class="h-2.5 w-2.5"></i>
+                            <button type="submit" class="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-3 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-amber-600">
+                                <i data-lucide="refresh-cw" class="h-3.5 w-3.5"></i>
                                 Regenerate Expired
                             </button>
                         </form>
                         <form method="POST" action="{{ route('admin.inspections.approvals.resend-all') }}" class="js-resend-all-approval-form" data-approval-document="Inspeksi Peralatan">
                             @csrf
-                            <button type="submit" class="inline-flex items-center gap-1 rounded-md bg-blue-600 px-2 py-1 text-[9px] font-bold text-white shadow-sm transition hover:bg-blue-700">
-                                <i data-lucide="send" class="h-2.5 w-2.5"></i>
+                            <button type="submit" class="woms-exec-btn-primary inline-flex items-center gap-1.5 shadow-xs transition">
+                                <i data-lucide="send" class="h-3.5 w-3.5"></i>
                                 Resend Semua
                             </button>
                         </form>
                     </div>
                 @endif
             </div>
+        </section>
+
+        <x-inspections.sweet-alerts :success="session('success')" :error-messages="$errors->all()" />
+
+        <nav class="woms-exec-tab-track no-scrollbar" aria-label="Status inspeksi">
+            @foreach (\App\Support\Inspector\EquipmentInspectionIndexTabs::options() as $key => $label)
+                @php
+                    $active = $tab === $key;
+                @endphp
+                <a
+                    href="{{ route('admin.inspections.index', array_filter(['tab' => $key, 'search' => $filters['search'] ?? ''])) }}"
+                    @if ($active) aria-current="page" @endif
+                    class="woms-exec-tab-item transition {{ $active ? 'woms-exec-tab-item-active' : '' }}"
+                >
+                    {{ $label }}
+                </a>
+            @endforeach
+        </nav>
+
+        <section class="order-list-panel overflow-hidden rounded-[1.35rem] border border-slate-200 bg-white shadow-sm">
             <div class="overflow-x-auto">
                 <table class="w-full min-w-[1100px] table-fixed bg-white text-left text-[11px] text-slate-700">
                     <colgroup>

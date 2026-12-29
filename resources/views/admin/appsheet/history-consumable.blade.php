@@ -1,6 +1,12 @@
 <x-layouts.admin title="History Consumable">
+    @php
+        $hasHistoryFilter = filled($filters['search'] ?? null)
+            || filled($filters['input_type'] ?? null)
+            || filled($filters['category'] ?? null)
+            || filled($filters['date'] ?? null);
+    @endphp
     <div
-        class="min-w-0 space-y-5"
+        class="woms-exec-page min-w-0 space-y-3.5"
         x-data="{
             previewImageUrl: '',
             previewImageAlt: '',
@@ -15,73 +21,85 @@
         }"
         x-on:keydown.escape.window="closeImagePreview()"
     >
-        <section class="overflow-hidden rounded-[1.35rem] border border-blue-100 bg-gradient-to-r from-blue-50 via-white to-indigo-50 px-5 py-5 shadow-sm">
-            <div class="flex flex-wrap items-center gap-4">
-                <span class="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-blue-600 text-white shadow-lg shadow-blue-200/70">
-                    <i data-lucide="history" class="h-5 w-5" aria-hidden="true"></i>
-                </span>
-                <div class="min-w-0">
-                    <h1 class="text-[1.3rem] font-bold leading-tight tracking-tight text-slate-900">History Consumable</h1>
+        <section class="woms-exec-hero" aria-label="Header & Filter History Consumable">
+            <div class="flex flex-col gap-3.5 xl:flex-row xl:items-center xl:justify-between">
+                <div class="flex items-center gap-3.5">
+                    <span class="woms-exec-hero-icon inline-flex shrink-0 items-center justify-center">
+                        <i data-lucide="history" class="h-5 w-5" aria-hidden="true"></i>
+                    </span>
+                    <div class="min-w-0 space-y-2">
+                        <h1 class="text-base font-extrabold uppercase tracking-tight text-white sm:text-lg">History Consumable</h1>
+
+                        <form method="GET" action="{{ route('admin.appsheet.history-consumable.index') }}" class="flex flex-wrap items-center gap-2">
+                            <label for="history-consumable-search" class="woms-exec-search-pill">
+                                <i data-lucide="search" class="h-3.5 w-3.5 shrink-0 text-slate-400" aria-hidden="true"></i>
+                                <input
+                                    id="history-consumable-search"
+                                    name="search"
+                                    value="{{ $filters['search'] }}"
+                                    type="search"
+                                    placeholder="UID, consumable, requester, tujuan..."
+                                    autocomplete="off"
+                                    x-on:input.debounce.500ms="$el.form.requestSubmit()"
+                                >
+                            </label>
+
+                            <label for="history-consumable-type" class="woms-exec-pill">
+                                <span class="uppercase text-slate-500">Tipe:</span>
+                                <select id="history-consumable-type" name="input_type" onchange="this.form.submit()">
+                                    <option value="">Semua</option>
+                                    <option value="STOCK IN" @selected($filters['input_type'] === 'STOCK IN')>STOCK IN</option>
+                                    <option value="STOCK OUT" @selected($filters['input_type'] === 'STOCK OUT')>STOCK OUT</option>
+                                </select>
+                            </label>
+
+                            <label for="history-consumable-category" class="woms-exec-pill">
+                                <span class="uppercase text-slate-500">Kategori:</span>
+                                <select id="history-consumable-category" name="category" onchange="this.form.submit()">
+                                    <option value="">Semua</option>
+                                    @foreach ($categories as $category)
+                                        <option value="{{ $category }}" @selected($filters['category'] === $category)>{{ $category }}</option>
+                                    @endforeach
+                                </select>
+                            </label>
+
+                            <label for="history-consumable-date" class="woms-exec-pill">
+                                <span class="uppercase text-slate-500">Tanggal:</span>
+                                <input id="history-consumable-date" name="date" value="{{ $filters['date'] }}" type="date" onchange="this.form.submit()">
+                            </label>
+
+                            <button type="submit" class="woms-exec-pill-submit transition">
+                                <i data-lucide="search" class="h-3 w-3" aria-hidden="true"></i>
+                                Filter
+                            </button>
+
+                            @if ($hasHistoryFilter)
+                                <a href="{{ route('admin.appsheet.history-consumable.index') }}" class="woms-exec-pill-reset transition">
+                                    <i data-lucide="rotate-ccw" class="h-3 w-3" aria-hidden="true"></i>
+                                    Reset
+                                </a>
+                            @endif
+                        </form>
+                    </div>
                 </div>
-                @include('admin.appsheet.partials.google-connection', ['googleReturnTo' => 'history'])
-                <button
-                    type="button"
-                    @disabled($transactionItems->isEmpty())
-                    x-on:click="$dispatch('open-consumable-transaction')"
-                    class="inline-flex h-9 items-center gap-1.5 rounded-lg bg-blue-600 px-3 text-xs font-semibold text-white shadow-sm transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-300"
-                    title="{{ $transactionItems->isEmpty() ? ($transactionStockError ?: 'Daftar consumable belum tersedia') : 'Tambah transaksi consumable' }}"
-                >
-                    <i data-lucide="plus" class="h-4 w-4" aria-hidden="true"></i>
-                    Tambah Transaksi
-                </button>
+
+                <div class="flex flex-wrap items-center justify-end gap-2 border-t border-white/10 pt-3 xl:border-t-0 xl:pt-0">
+                    @include('admin.appsheet.partials.google-connection', ['googleReturnTo' => 'history'])
+                    <button
+                        type="button"
+                        @disabled($transactionItems->isEmpty())
+                        x-on:click="$dispatch('open-consumable-transaction')"
+                        class="woms-exec-btn-primary inline-flex items-center gap-1.5 shadow-xs transition"
+                        title="{{ $transactionItems->isEmpty() ? ($transactionStockError ?: 'Daftar consumable belum tersedia') : 'Tambah transaksi consumable' }}"
+                    >
+                        <i data-lucide="plus" class="h-3.5 w-3.5" aria-hidden="true"></i>
+                        Tambah Transaksi
+                    </button>
+                </div>
             </div>
         </section>
 
         @include('admin.appsheet.partials.google-messages')
-
-        <section class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm" aria-label="Filter History Consumable">
-            <div class="mb-3 flex items-center gap-2 text-xs font-bold text-slate-700">
-                <i data-lucide="sliders-horizontal" class="h-4 w-4 text-blue-600" aria-hidden="true"></i>
-                Filter transaksi
-            </div>
-            <form method="GET" action="{{ route('admin.appsheet.history-consumable.index') }}" class="grid gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(260px,2fr)_minmax(130px,0.8fr)_minmax(150px,1fr)_minmax(150px,0.9fr)_auto] xl:items-end">
-                <div>
-                    <label for="history-consumable-search" class="mb-1.5 block text-[11px] font-semibold text-slate-600">Search</label>
-                    <input id="history-consumable-search" name="search" value="{{ $filters['search'] }}" type="search" placeholder="UID, consumable, requester, tujuan..." autocomplete="off" x-on:input.debounce.500ms="$el.form.requestSubmit()" class="block h-10 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 text-xs text-slate-700 outline-none transition focus:border-blue-400 focus:bg-white focus:ring-2 focus:ring-blue-100">
-                </div>
-                <div>
-                    <label for="history-consumable-type" class="mb-1.5 block text-[11px] font-semibold text-slate-600">Input Type</label>
-                    <select id="history-consumable-type" name="input_type" class="block h-10 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 text-xs text-slate-700 outline-none focus:border-blue-400 focus:bg-white focus:ring-2 focus:ring-blue-100">
-                        <option value="">Semua tipe transaksi</option>
-                        <option value="STOCK IN" @selected($filters['input_type'] === 'STOCK IN')>STOCK IN</option>
-                        <option value="STOCK OUT" @selected($filters['input_type'] === 'STOCK OUT')>STOCK OUT</option>
-                    </select>
-                </div>
-                <div>
-                    <label for="history-consumable-category" class="mb-1.5 block text-[11px] font-semibold text-slate-600">Category</label>
-                    <select id="history-consumable-category" name="category" class="block h-10 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 text-xs text-slate-700 outline-none focus:border-blue-400 focus:bg-white focus:ring-2 focus:ring-blue-100">
-                        <option value="">Semua category</option>
-                        @foreach ($categories as $category)
-                            <option value="{{ $category }}" @selected($filters['category'] === $category)>{{ $category }}</option>
-                        @endforeach
-                    </select>
-                </div>
-                <div>
-                    <label for="history-consumable-date" class="mb-1.5 block text-[11px] font-semibold text-slate-600">Tanggal</label>
-                    <input id="history-consumable-date" name="date" value="{{ $filters['date'] }}" type="date" class="block h-10 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 text-xs text-slate-700 outline-none focus:border-blue-400 focus:bg-white focus:ring-2 focus:ring-blue-100">
-                </div>
-                <div class="flex h-10 items-center gap-2 sm:col-span-2 xl:col-span-1">
-                    <button type="submit" class="inline-flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-xl bg-blue-600 px-4 text-xs font-semibold text-white shadow-sm transition hover:bg-blue-700">
-                        <i data-lucide="search" class="h-3.5 w-3.5" aria-hidden="true"></i>
-                        Terapkan Filter
-                    </button>
-                    <a href="{{ route('admin.appsheet.history-consumable.index') }}" class="inline-flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-xs font-semibold text-slate-500 transition hover:bg-slate-100 hover:text-blue-600">
-                        <i data-lucide="rotate-ccw" class="h-3.5 w-3.5" aria-hidden="true"></i>
-                        Reset
-                    </a>
-                </div>
-            </form>
-        </section>
 
         <section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
             <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-4 py-3.5 sm:px-5">

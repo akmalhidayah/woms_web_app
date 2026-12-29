@@ -1,6 +1,9 @@
 <x-layouts.admin title="Laporan Harian">
+    @php
+        $hasDailyReportFilter = collect($filters ?? [])->contains(fn ($val): bool => trim((string) $val) !== '');
+    @endphp
     <div
-        class="min-w-0 space-y-4 sm:space-y-5"
+        class="woms-exec-page min-w-0 space-y-3.5"
         x-data="{
             filterMobileOpen: false,
             kpiOpen: false,
@@ -37,68 +40,79 @@
         }"
         x-on:keydown.escape.window="closePhoto(); filterMobileOpen = false; kpiOpen = false"
     >
-        <section class="overflow-hidden rounded-[1.35rem] border border-blue-100 bg-gradient-to-r from-blue-50 via-white to-cyan-50 px-4 py-4 shadow-sm sm:px-5 sm:py-5">
-            <div class="flex flex-wrap items-center gap-3 sm:gap-4">
-                <span class="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-blue-600 text-white shadow-lg shadow-blue-200/70">
-                    <i data-lucide="clipboard-list" class="h-5 w-5" aria-hidden="true"></i>
-                </span>
-                <div class="min-w-0">
-                    <h1 class="text-[1.3rem] font-bold leading-tight tracking-tight text-slate-900">Laporan Harian</h1>
+        <section class="woms-exec-hero" aria-label="Header & Filter Laporan Harian">
+            <div class="flex flex-col gap-3.5 xl:flex-row xl:items-center xl:justify-between">
+                <div class="flex items-center gap-3.5">
+                    <span class="woms-exec-hero-icon inline-flex shrink-0 items-center justify-center">
+                        <i data-lucide="clipboard-list" class="h-5 w-5" aria-hidden="true"></i>
+                    </span>
+                    <div class="min-w-0 space-y-2">
+                        <h1 class="text-base font-extrabold uppercase tracking-tight text-white sm:text-lg">Laporan Harian</h1>
+
+                        <form method="GET" action="{{ route('admin.daily-report.index') }}" class="hidden flex-wrap items-center gap-2 lg:flex">
+                            <label for="daily-report-search" class="woms-exec-search-pill">
+                                <i data-lucide="search" class="h-3.5 w-3.5 shrink-0 text-slate-400" aria-hidden="true"></i>
+                                <input
+                                    id="daily-report-search"
+                                    name="search"
+                                    value="{{ $filters['search'] }}"
+                                    type="search"
+                                    placeholder="Nomor order, pekerjaan, progress, PIC..."
+                                    autocomplete="off"
+                                >
+                            </label>
+
+                            <label for="daily-report-pic" class="woms-exec-pill">
+                                <span class="uppercase text-slate-500">PIC:</span>
+                                <select id="daily-report-pic" name="pic" onchange="this.form.submit()">
+                                    <option value="">Semua PIC</option>
+                                    @foreach ($picOptions as $pic)
+                                        <option value="{{ $pic }}" @selected($filters['pic'] === $pic)>{{ $pic }}</option>
+                                    @endforeach
+                                </select>
+                            </label>
+
+                            <label for="daily-report-year" class="woms-exec-pill">
+                                <span class="uppercase text-slate-500">Tahun:</span>
+                                <select id="daily-report-year" name="year" onchange="this.form.submit()">
+                                    <option value="">Semua Tahun</option>
+                                    @foreach ($years as $year)
+                                        <option value="{{ $year }}" @selected($filters['year'] === $year)>{{ $year }}</option>
+                                    @endforeach
+                                </select>
+                            </label>
+
+                            <label for="daily-report-date" class="woms-exec-pill">
+                                <span class="uppercase text-slate-500">Tanggal:</span>
+                                <input id="daily-report-date" name="date" value="{{ $filters['date'] }}" type="date" onchange="this.form.submit()">
+                            </label>
+
+                            <button type="submit" class="woms-exec-pill-submit transition">
+                                <i data-lucide="search" class="h-3 w-3" aria-hidden="true"></i>
+                                Filter
+                            </button>
+
+                            @if ($hasDailyReportFilter)
+                                <a href="{{ route('admin.daily-report.index') }}" class="woms-exec-pill-reset transition">
+                                    <i data-lucide="rotate-ccw" class="h-3 w-3" aria-hidden="true"></i>
+                                    Reset
+                                </a>
+                            @endif
+                        </form>
+                    </div>
                 </div>
-                @include('admin.appsheet.partials.google-connection', [
-                    'googleReturnTo' => 'daily-report',
-                    'googleConnectionIconOnly' => true,
-                    'hideGoogleReconnect' => true,
-                ])
+
+                <div class="flex flex-wrap items-center justify-end gap-2">
+                    @include('admin.appsheet.partials.google-connection', [
+                        'googleReturnTo' => 'daily-report',
+                        'googleConnectionIconOnly' => true,
+                        'hideGoogleReconnect' => true,
+                    ])
+                </div>
             </div>
         </section>
 
         @include('admin.appsheet.partials.google-messages')
-
-        <section class="hidden rounded-2xl border border-slate-200 bg-white p-4 shadow-sm lg:block" aria-label="Filter Laporan Harian">
-            <div class="mb-3 flex items-center gap-2 text-xs font-bold text-slate-700">
-                <i data-lucide="sliders-horizontal" class="h-4 w-4 text-blue-600" aria-hidden="true"></i>
-                Filter laporan
-            </div>
-            <form method="GET" action="{{ route('admin.daily-report.index') }}" class="grid gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(230px,2fr)_minmax(150px,1fr)_minmax(105px,0.65fr)_minmax(145px,0.9fr)_auto] xl:items-end">
-                <div>
-                    <label for="daily-report-search" class="mb-1.5 block text-[11px] font-semibold text-slate-600">Search</label>
-                    <input id="daily-report-search" name="search" value="{{ $filters['search'] }}" type="search" placeholder="Nomor order, pekerjaan, progress, PIC..." autocomplete="off" class="block h-10 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 text-xs text-slate-700 outline-none transition focus:border-blue-400 focus:bg-white focus:ring-2 focus:ring-blue-100">
-                </div>
-                <div>
-                    <label for="daily-report-pic" class="mb-1.5 block text-[11px] font-semibold text-slate-600">PIC</label>
-                    <select id="daily-report-pic" name="pic" class="block h-10 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 text-xs text-slate-700 outline-none focus:border-blue-400 focus:bg-white focus:ring-2 focus:ring-blue-100">
-                        <option value="">Semua PIC</option>
-                        @foreach ($picOptions as $pic)
-                            <option value="{{ $pic }}" @selected($filters['pic'] === $pic)>{{ $pic }}</option>
-                        @endforeach
-                    </select>
-                </div>
-                <div>
-                    <label for="daily-report-year" class="mb-1.5 block text-[11px] font-semibold text-slate-600">Tahun</label>
-                    <select id="daily-report-year" name="year" class="block h-10 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 text-xs text-slate-700 outline-none focus:border-blue-400 focus:bg-white focus:ring-2 focus:ring-blue-100">
-                        <option value="">Semua Tahun</option>
-                        @foreach ($years as $year)
-                            <option value="{{ $year }}" @selected($filters['year'] === $year)>{{ $year }}</option>
-                        @endforeach
-                    </select>
-                </div>
-                <div>
-                    <label for="daily-report-date" class="mb-1.5 block text-[11px] font-semibold text-slate-600">Tanggal</label>
-                    <input id="daily-report-date" name="date" value="{{ $filters['date'] }}" type="date" class="block h-10 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 text-xs text-slate-700 outline-none focus:border-blue-400 focus:bg-white focus:ring-2 focus:ring-blue-100">
-                </div>
-                <div class="flex h-10 items-center gap-2 sm:col-span-2 xl:col-span-1">
-                    <button type="submit" class="inline-flex h-10 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-blue-600 px-4 text-xs font-semibold text-white shadow-sm transition hover:bg-blue-700 sm:flex-none">
-                        <i data-lucide="search" class="h-3.5 w-3.5" aria-hidden="true"></i>
-                        Terapkan Filter
-                    </button>
-                    <a href="{{ route('admin.daily-report.index') }}" class="inline-flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-xs font-semibold text-slate-500 transition hover:bg-slate-100 hover:text-blue-600">
-                        <i data-lucide="rotate-ccw" class="h-3.5 w-3.5" aria-hidden="true"></i>
-                        Reset
-                    </a>
-                </div>
-            </form>
-        </section>
 
         <section class="lg:overflow-hidden lg:rounded-2xl lg:border lg:border-slate-200 lg:bg-white lg:shadow-sm">
             <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3.5 shadow-sm lg:rounded-none lg:border-x-0 lg:border-t-0 lg:shadow-none lg:px-5">

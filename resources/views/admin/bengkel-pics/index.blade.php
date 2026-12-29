@@ -7,26 +7,25 @@
         <div id="bengkel-pic-status-alert" data-message="{{ session('status') }}" class="hidden"></div>
     @endif
 
-    <div class="space-y-6">
-        <section class="rounded-[1.35rem] border border-blue-100 px-5 py-4 shadow-sm" style="background: linear-gradient(135deg, #eef4ff 0%, #f8fbff 48%, #e6f1ff 100%);">
-            <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-                <div class="flex items-center gap-4">
-                    <span class="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-white text-blue-600 shadow-sm ring-1 ring-blue-200">
+    <div class="woms-exec-page space-y-3.5">
+        <section class="woms-exec-hero" aria-label="Header Master PIC Bengkel">
+            <div class="flex flex-col gap-3.5 xl:flex-row xl:items-center xl:justify-between">
+                <div class="flex items-center gap-3.5">
+                    <span class="woms-exec-hero-icon inline-flex shrink-0 items-center justify-center">
                         <i data-lucide="users" class="h-5 w-5"></i>
                     </span>
-                    <div>
-                        <h1 class="text-[1.3rem] font-bold leading-none tracking-tight text-slate-900">Master PIC Bengkel</h1>
-                        <p class="mt-1.5 text-[12px] text-slate-500">Kelola daftar PIC yang akan dipakai di display pekerjaan bengkel.</p>
+                    <div class="min-w-0">
+                        <h1 class="text-base font-extrabold uppercase tracking-tight text-white sm:text-lg">Master PIC Bengkel</h1>
                     </div>
                 </div>
 
-                <div class="flex flex-wrap items-center gap-2">
-                    <a href="{{ route('admin.bengkel-tasks.index') }}" class="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50">
-                        <i data-lucide="monitor" class="h-4 w-4"></i>
+                <div class="flex flex-wrap items-center justify-end gap-2 border-t border-white/10 pt-3 xl:border-t-0 xl:pt-0">
+                    <a href="{{ route('admin.bengkel-tasks.index') }}" class="woms-exec-btn-light inline-flex items-center gap-1.5 shadow-xs transition">
+                        <i data-lucide="monitor" class="h-3.5 w-3.5"></i>
                         Daftar Pekerjaan
                     </a>
-                    <a href="{{ route('admin.bengkel-pics.create', $pageQuery) }}" class="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700">
-                        <i data-lucide="plus" class="h-4 w-4"></i>
+                    <a href="{{ route('admin.bengkel-pics.create', $pageQuery) }}" class="woms-exec-btn-primary inline-flex items-center gap-1.5 shadow-xs transition">
+                        <i data-lucide="plus" class="h-3.5 w-3.5"></i>
                         Tambah PIC
                     </a>
                 </div>

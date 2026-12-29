@@ -9,32 +9,75 @@
         ];
     @endphp
 
-    <div class="space-y-4">
-        <section class="rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-sm sm:px-5">
-            <div class="flex items-center gap-3">
-                <span class="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-blue-900 text-white"><i data-lucide="clipboard-check" class="h-5 w-5"></i></span>
-                <div><h1 class="text-lg font-bold text-slate-900">Quality Control</h1><p class="mt-0.5 text-xs text-slate-500">Monitoring pemeriksaan kualitas pekerjaan bengkel.</p></div>
+    <div class="woms-exec-page space-y-3.5">
+        <section class="woms-exec-hero" aria-label="Header & Filter Quality Control">
+            <div class="flex flex-col gap-3.5 xl:flex-row xl:items-center xl:justify-between">
+                <div class="flex items-center gap-3.5">
+                    <span class="woms-exec-hero-icon inline-flex shrink-0 items-center justify-center">
+                        <i data-lucide="clipboard-check" class="h-5 w-5"></i>
+                    </span>
+                    <div class="min-w-0 space-y-2">
+                        <h1 class="text-base font-extrabold uppercase tracking-tight text-white sm:text-lg">Quality Control</h1>
+                        <p class="sr-only">Monitoring pemeriksaan kualitas pekerjaan bengkel.</p>
+
+                        <form method="GET" action="{{ route('admin.workshop-quality-control.index') }}" class="flex flex-wrap items-center gap-2">
+                            <input type="hidden" name="tab" value="{{ $tab }}">
+
+                            <label class="woms-exec-search-pill">
+                                <i data-lucide="search" class="h-3.5 w-3.5 shrink-0 text-slate-400"></i>
+                                <input
+                                    name="search"
+                                    value="{{ $search }}"
+                                    placeholder="Cari nomor order, pekerjaan, unit..."
+                                >
+                            </label>
+
+                            <label class="woms-exec-pill">
+                                <span class="uppercase text-slate-500">Jenis QC:</span>
+                                <select name="type" onchange="this.form.submit()">
+                                    <option value="">Semua Jenis</option>
+                                    <option value="fabrication" @selected($selectedType === 'fabrication')>Fabrikasi</option>
+                                    <option value="refurbish" @selected($selectedType === 'refurbish')>Refurbish</option>
+                                </select>
+                            </label>
+
+                            <button type="submit" class="woms-exec-pill-submit transition">
+                                <i data-lucide="filter" class="h-3 w-3"></i>
+                                Terapkan
+                            </button>
+
+                            @if ($search !== '' || $selectedType !== '')
+                                <a href="{{ route('admin.workshop-quality-control.index', ['tab' => $tab]) }}" class="woms-exec-pill-reset transition">
+                                    <i data-lucide="rotate-ccw" class="h-3 w-3"></i>
+                                    Reset
+                                </a>
+                            @endif
+                        </form>
+                    </div>
+                </div>
             </div>
         </section>
 
+        <nav class="woms-exec-tab-track no-scrollbar" aria-label="Status Quality Control">
+            @foreach ([
+                'action' => 'Perlu Tindakan',
+                'process' => 'Dalam Proses',
+                'history' => 'Riwayat',
+            ] as $key => $label)
+                @php
+                    $isActiveQcTab = $tab === $key;
+                @endphp
+                <a
+                    href="{{ request()->fullUrlWithQuery(['tab' => $key, 'page' => null]) }}"
+                    @if ($isActiveQcTab) aria-current="page" @endif
+                    class="woms-exec-tab-item transition {{ $isActiveQcTab ? 'woms-exec-tab-item-active' : '' }}"
+                >
+                    {{ $label }}
+                </a>
+            @endforeach
+        </nav>
+
         <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-            <div class="flex flex-wrap gap-2 border-b border-slate-200 px-4 pt-4">
-                @foreach ([
-                    'action' => 'Perlu Tindakan',
-                    'process' => 'Dalam Proses',
-                    'history' => 'Riwayat',
-                ] as $key => $label)
-                    <a href="{{ request()->fullUrlWithQuery(['tab' => $key, 'page' => null]) }}" class="rounded-lg px-3 py-2 text-xs font-semibold {{ $tab === $key ? 'bg-blue-700 text-white' : 'border border-slate-200 text-slate-600 hover:bg-slate-50' }}">
-                        {{ $label }} <span class="ml-1 rounded-full bg-white/20 px-1.5 py-0.5">{{ $tabCounts[$key] ?? 0 }}</span>
-                    </a>
-                @endforeach
-            </div>
-            <form method="GET" class="grid grid-cols-1 gap-3 border-b border-slate-200 p-4 sm:grid-cols-12 sm:items-end">
-                <input type="hidden" name="tab" value="{{ $tab }}">
-                <div class="sm:col-span-5"><label class="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-slate-500">Pencarian</label><input name="search" value="{{ $search }}" placeholder="Cari nomor order / pekerjaan / unit..." class="h-10 w-full rounded-lg border border-slate-300 px-3 text-xs"></div>
-                <div class="sm:col-span-2"><label class="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-slate-500">Jenis QC</label><select name="type" class="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-xs"><option value="">Semua Jenis</option><option value="fabrication" @selected($selectedType === 'fabrication')>Fabrikasi</option><option value="refurbish" @selected($selectedType === 'refurbish')>Refurbish</option></select></div>
-                <button class="h-10 rounded-lg bg-blue-700 px-4 text-xs font-semibold text-white">Terapkan</button>
-            </form>
             <div class="overflow-x-auto"><table class="min-w-[1100px] w-full text-left text-xs"><thead class="bg-slate-100 text-[10px] uppercase tracking-wider text-slate-600"><tr><th class="px-4 py-3">Order</th><th class="px-4 py-3">Detail Pekerjaan</th><th class="px-4 py-3">Jenis QC</th><th class="px-4 py-3">Report</th><th class="px-4 py-3">Progress Approval</th><th class="px-4 py-3 text-center">Aksi</th></tr></thead><tbody class="divide-y divide-slate-200">
                 @forelse ($orders as $order)
                     @php

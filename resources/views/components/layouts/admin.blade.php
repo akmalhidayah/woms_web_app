@@ -128,6 +128,236 @@
                 line-height: 1.35rem !important;
             }
 
+            /* Shared Executive Sticky Hero, Pill Filters, & Full-Width Segmented Tabs */
+            main:has(.woms-exec-page) {
+                background: #f2f5fa;
+            }
+
+            .admin-compact .woms-exec-hero {
+                padding: 0.95rem 1.3rem !important;
+                border-radius: 1.05rem !important;
+                border: 1px solid rgba(255, 255, 255, 0.12);
+                color: #ffffff;
+                background-color: #0d1f38;
+                background-image:
+                    linear-gradient(90deg, #0d1f38 0%, #102645 38%, rgba(19, 44, 78, 0.94) 72%, rgba(25, 56, 96, 0.85) 100%),
+                    url('{{ asset('assets/branding/illustrations/bg-login.jpg') }}');
+                background-position: center, right 40%;
+                background-size: cover;
+                box-shadow: 0 6px 18px -10px rgba(13, 31, 56, 0.42);
+            }
+
+            @media (min-width: 48rem) and (max-width: 63.99rem) {
+                .admin-compact .woms-exec-hero {
+                    position: sticky;
+                    top: 5.9rem;
+                    z-index: 15;
+                }
+            }
+
+            @media (min-width: 64rem) {
+                .admin-compact .woms-exec-hero {
+                    position: sticky;
+                    top: 3.75rem;
+                    z-index: 15;
+                }
+            }
+
+            .admin-compact .woms-exec-hero-icon {
+                width: 2.75rem !important;
+                height: 2.75rem !important;
+                border-radius: 0.75rem !important;
+                border: 1px solid rgba(255, 255, 255, 0.16);
+                background: rgba(255, 255, 255, 0.1);
+                color: #62e9da;
+            }
+
+            .admin-compact .woms-exec-pill {
+                display: inline-flex;
+                align-items: center;
+                gap: 0.25rem;
+                border-radius: 999px !important;
+                background: #ffffff;
+                padding: 0.25rem 0.7rem !important;
+                color: #0f172a;
+                font-size: 0.7rem !important;
+                font-weight: 700;
+                box-shadow: 0 1px 2px rgba(15, 23, 42, 0.12);
+            }
+
+            .admin-compact .woms-exec-pill select {
+                border: 0 !important;
+                background: transparent !important;
+                padding: 0 1.15rem 0 0.15rem !important;
+                min-height: 1.25rem !important;
+                height: 1.25rem !important;
+                font-size: 0.7rem !important;
+                font-weight: 700 !important;
+                color: #0f172a !important;
+                cursor: pointer;
+                max-width: 12.5rem;
+            }
+
+            .admin-compact .woms-exec-pill input[type="date"] {
+                border: 0 !important;
+                background: transparent !important;
+                padding: 0 0.1rem !important;
+                min-height: 1.25rem !important;
+                height: 1.25rem !important;
+                font-size: 0.7rem !important;
+                font-weight: 700 !important;
+                color: #0f172a !important;
+                cursor: pointer;
+            }
+
+            .admin-compact .woms-exec-pill select:focus,
+            .admin-compact .woms-exec-pill input[type="date"]:focus {
+                outline: none !important;
+                box-shadow: none !important;
+            }
+
+            .admin-compact .woms-exec-search-pill {
+                display: inline-flex;
+                align-items: center;
+                gap: 0.35rem;
+                border-radius: 999px !important;
+                background: #ffffff;
+                padding: 0.25rem 0.75rem !important;
+                color: #0f172a;
+                box-shadow: 0 1px 2px rgba(15, 23, 42, 0.12);
+            }
+
+            .admin-compact .woms-exec-search-pill input {
+                border: 0 !important;
+                background: transparent !important;
+                padding: 0 !important;
+                min-height: 1.25rem !important;
+                height: 1.25rem !important;
+                font-size: 0.72rem !important;
+                font-weight: 600 !important;
+                color: #0f172a !important;
+                width: 14.5rem;
+                max-width: 55vw;
+            }
+
+            .admin-compact .woms-exec-search-pill input::placeholder {
+                color: #64748b;
+                font-weight: 500;
+            }
+
+            .admin-compact .woms-exec-search-pill input:focus {
+                outline: none !important;
+                box-shadow: none !important;
+            }
+
+            .admin-compact .woms-exec-pill-submit {
+                display: inline-flex;
+                align-items: center;
+                gap: 0.3rem;
+                border-radius: 999px !important;
+                background: #3b82f6;
+                color: #ffffff;
+                padding: 0.28rem 0.75rem !important;
+                font-size: 0.7rem !important;
+                font-weight: 700;
+                line-height: 1.2rem;
+                box-shadow: 0 1px 2px rgba(15, 23, 42, 0.16);
+            }
+
+            .admin-compact .woms-exec-pill-submit:hover {
+                background: #2563eb;
+            }
+
+            .admin-compact .woms-exec-pill-reset {
+                display: inline-flex;
+                align-items: center;
+                gap: 0.25rem;
+                border-radius: 999px !important;
+                border: 1px solid rgba(255, 255, 255, 0.22);
+                background: rgba(255, 255, 255, 0.12);
+                color: #f1f5f9;
+                padding: 0.26rem 0.7rem !important;
+                font-size: 0.7rem !important;
+                font-weight: 600;
+                line-height: 1.2rem;
+            }
+
+            .admin-compact .woms-exec-pill-reset:hover {
+                background: rgba(255, 255, 255, 0.22);
+                color: #ffffff;
+            }
+
+            .admin-compact .woms-exec-btn-primary {
+                border-radius: 0.65rem !important;
+                background: #3b82f6;
+                color: #ffffff;
+                padding: 0.5rem 0.95rem !important;
+                font-size: 0.75rem !important;
+                font-weight: 700;
+            }
+
+            .admin-compact .woms-exec-btn-primary:hover:not(:disabled) {
+                background: #2563eb;
+            }
+
+            .admin-compact .woms-exec-btn-primary:disabled {
+                opacity: 0.55;
+                cursor: not-allowed;
+            }
+
+            .admin-compact .woms-exec-btn-light {
+                border-radius: 0.65rem !important;
+                background: #ffffff;
+                color: #0f172a;
+                padding: 0.5rem 0.9rem !important;
+                font-size: 0.75rem !important;
+                font-weight: 700;
+            }
+
+            .admin-compact .woms-exec-btn-light:hover {
+                background: #f1f5f9;
+            }
+
+            .admin-compact .woms-exec-tab-track {
+                display: flex;
+                align-items: center;
+                gap: 0.35rem;
+                width: 100%;
+                overflow-x: auto;
+                border-radius: 0.8rem !important;
+                border: 1px solid #dbe4ef;
+                background: #eef3f9;
+                padding: 0.3rem !important;
+            }
+
+            .admin-compact .woms-exec-tab-item {
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                gap: 0.4rem;
+                min-width: 9rem;
+                white-space: nowrap;
+                border-radius: 0.55rem !important;
+                padding: 0.52rem 1.25rem !important;
+                font-size: 0.76rem !important;
+                font-weight: 700;
+                color: #163052;
+                background: transparent;
+                border: 0 !important;
+            }
+
+            .admin-compact .woms-exec-tab-item:hover {
+                background: rgba(255, 255, 255, 0.65);
+                color: #0d1f38;
+            }
+
+            .admin-compact .woms-exec-tab-item-active,
+            .admin-compact .woms-exec-tab-item-active:hover {
+                background-color: #0d1f38 !important;
+                color: #ffffff !important;
+                box-shadow: 0 1px 3px rgba(13, 31, 56, 0.2);
+            }
+
             .order-list-compact {
                 font-size: 0.75rem;
             }
@@ -729,13 +959,13 @@
 
             .structure-chart-scrollbar::-webkit-scrollbar-track {
                 background: #e2e8f0;
-                border-radius: 9999px;
+                border-radius: 999px;
             }
 
             .structure-chart-scrollbar::-webkit-scrollbar-thumb {
                 background: #60a5fa;
                 border: 3px solid #e2e8f0;
-                border-radius: 9999px;
+                border-radius: 999px;
             }
 
             .structure-chart-scrollbar::-webkit-scrollbar-thumb:hover {

@@ -107,74 +107,71 @@
         <div id="flash-error" data-message="{{ implode(' • ', $errors->all()) }}" class="hidden"></div>
     @endif
 
-    <div class="order-list-compact orders-index-compact space-y-4">
-        <div class="space-y-4">
-            <section
-                class="order-list-hero rounded-[1.35rem] border border-blue-100 px-5 py-4 shadow-sm"
-                style="background: linear-gradient(135deg, #eef4ff 0%, #f8fbff 48%, #e6f1ff 100%);"
-            >
-                <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-                    <div class="flex items-center gap-4">
-                        <span class="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-white text-blue-600 shadow-sm ring-1 ring-blue-200">
-                            <i data-lucide="inbox" class="h-5 w-5"></i>
+    <div class="order-list-compact orders-index-compact woms-exec-page space-y-3.5">
+        <div class="space-y-3.5">
+            <section class="woms-exec-hero" aria-label="Header & Filter Order Pekerjaan Jasa">
+                <div class="flex flex-col gap-3.5 xl:flex-row xl:items-center xl:justify-between">
+                    <div class="flex items-center gap-3.5">
+                        <span class="woms-exec-hero-icon inline-flex shrink-0 items-center justify-center">
+                            <i data-lucide="briefcase-business" class="h-5 w-5"></i>
                         </span>
-                        <div>
-                            <h1 class="text-[1.3rem] font-bold leading-none tracking-tight text-slate-900">Order Pekerjaan Jasa</h1>
+                        <div class="min-w-0 space-y-2">
+                            <h1 class="text-base font-extrabold uppercase tracking-tight text-white sm:text-lg">Order Pekerjaan Jasa</h1>
+
+                            <form method="GET" action="{{ route('admin.orders.index') }}" class="flex flex-wrap items-center gap-2">
+                                <label for="search" class="woms-exec-search-pill">
+                                    <i data-lucide="search" class="h-3.5 w-3.5 shrink-0 text-slate-400"></i>
+                                    <input
+                                        id="search"
+                                        name="search"
+                                        type="text"
+                                        value="{{ $search }}"
+                                        placeholder="Cari nomor order atau pekerjaan..."
+                                    >
+                                </label>
+
+                                <label for="document_status" class="woms-exec-pill">
+                                    <span class="uppercase text-slate-500">Kelengkapan Dokumen:</span>
+                                    <select
+                                        id="document_status"
+                                        name="document_status"
+                                        onchange="this.form.submit()"
+                                    >
+                                        <option value="">Semua Dokumen</option>
+                                        <option value="complete" @selected($selectedDocumentStatus === 'complete')>Dokumen Lengkap</option>
+                                        <option value="incomplete" @selected($selectedDocumentStatus === 'incomplete')>Dokumen Belum Lengkap</option>
+                                    </select>
+                                </label>
+
+                                <button type="submit" class="woms-exec-pill-submit transition" title="Cari dan filter">
+                                    <i data-lucide="search" class="h-3 w-3"></i>
+                                    Cari
+                                </button>
+
+                                @if ($search !== '' || $selectedDocumentStatus !== '')
+                                    <a href="{{ route('admin.orders.index') }}" class="woms-exec-pill-reset transition" title="Reset">
+                                        <i data-lucide="rotate-ccw" class="h-3 w-3"></i>
+                                        Reset
+                                    </a>
+                                @endif
+                            </form>
                         </div>
                     </div>
 
-                    <button
-                        type="button"
-                        id="openCreateOrderModal"
-                        class="inline-flex items-center gap-2 rounded-xl bg-blue-500 px-4 py-2 text-[13px] font-semibold text-white transition hover:bg-blue-600"
-                    >
-                        <i data-lucide="rocket" class="h-[13px] w-[13px]"></i>
-                        Buat Order
-                    </button>
+                    <div class="flex flex-wrap items-center justify-end gap-2 border-t border-white/10 pt-3 xl:border-t-0 xl:pt-0">
+                        <button
+                            type="button"
+                            id="openCreateOrderModal"
+                            class="woms-exec-btn-primary inline-flex items-center gap-1.5 shadow-xs transition"
+                        >
+                            <i data-lucide="plus" class="h-3.5 w-3.5"></i>
+                            Buat Order
+                        </button>
+                    </div>
                 </div>
             </section>
 
             <section class="order-list-panel overflow-hidden rounded-[1.5rem] border border-slate-200 bg-white shadow-sm">
-                    <div class="border-b border-slate-200 px-4 py-3">
-                        <form method="GET" action="{{ route('admin.orders.index') }}" class="orders-index-filter">
-                            <div class="flex min-w-0 flex-col">
-                                <label for="search" class="mb-1 text-[10px] font-semibold text-slate-700">Pencarian</label>
-                                <input
-                                    id="search"
-                                    name="search"
-                                    type="text"
-                                    value="{{ $search }}"
-                                    placeholder="Cari nomor order atau pekerjaan..."
-                                    class="h-9 w-full rounded-lg border border-slate-300 px-3 text-[12px] text-slate-700 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none"
-                                >
-                            </div>
-
-                            <div class="flex min-w-0 flex-col">
-                                <label for="document_status" class="mb-1 text-[10px] font-semibold text-slate-700">Kelengkapan Dokumen</label>
-                                <select
-                                    id="document_status"
-                                    name="document_status"
-                                    class="h-9 w-full rounded-lg border border-slate-300 px-3 text-[12px] text-slate-700 focus:border-blue-500 focus:outline-none"
-                                >
-                                    <option value="">Semua Dokumen</option>
-                                    <option value="complete" @selected($selectedDocumentStatus === 'complete')>Dokumen Lengkap</option>
-                                    <option value="incomplete" @selected($selectedDocumentStatus === 'incomplete')>Dokumen Belum Lengkap</option>
-                                </select>
-                            </div>
-
-                            <div class="flex items-center gap-1.5 md:pb-px">
-                                <button type="submit" class="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-3 text-[11px] font-semibold text-white transition hover:bg-blue-700" title="Cari dan filter">
-                                    <i data-lucide="search" class="h-[13px] w-[13px]"></i>
-                                    Cari
-                                </button>
-
-                                <a href="{{ route('admin.orders.index') }}" class="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 transition hover:bg-slate-50" title="Reset">
-                                    <i data-lucide="rotate-ccw" class="h-[13px] w-[13px]"></i>
-                                </a>
-                            </div>
-                        </form>
-                    </div>
-
                     <div class="overflow-x-auto">
                         <table class="min-w-full text-[13px] text-slate-700">
                             <thead class="bg-slate-200/80 text-slate-700">

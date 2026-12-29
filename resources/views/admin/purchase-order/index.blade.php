@@ -12,48 +12,46 @@
         };
     @endphp
 
-    <div class="order-list-compact space-y-4">
-        <section class="order-list-hero rounded-[1.35rem] border border-blue-100 px-5 py-4 shadow-sm" style="background: linear-gradient(135deg, #eef4ff 0%, #f8fbff 48%, #e6f1ff 100%);">
-            <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-                <div class="flex items-center gap-4">
-                    <span class="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-white text-blue-600 shadow-sm ring-1 ring-blue-200">
-                        <i data-lucide="file-check" class="h-[18px] w-[18px]"></i>
+    <div class="order-list-compact woms-exec-page space-y-3.5">
+        <section class="woms-exec-hero" aria-label="Header & Filter Purchase Order">
+            <div class="flex flex-col gap-3.5 xl:flex-row xl:items-center xl:justify-between">
+                <div class="flex items-center gap-3.5">
+                    <span class="woms-exec-hero-icon inline-flex shrink-0 items-center justify-center">
+                        <i data-lucide="list-checks" class="h-5 w-5"></i>
                     </span>
-                    <div>
-                        <h1 class="text-[1.3rem] font-bold leading-none tracking-tight text-slate-900">Purchase Order</h1>
+                    <div class="min-w-0 space-y-2">
+                        <h1 class="text-base font-extrabold uppercase tracking-tight text-white sm:text-lg">Purchase Order</h1>
+
+                        <form method="GET" action="{{ route('admin.purchase-order.index') }}" class="flex flex-wrap items-center gap-2">
+                            <input type="hidden" name="tab" value="{{ $activeTab }}">
+                            <label for="search" class="woms-exec-search-pill">
+                                <i data-lucide="search" class="h-3.5 w-3.5 shrink-0 text-slate-400"></i>
+                                <input
+                                    id="search"
+                                    type="text"
+                                    name="search"
+                                    value="{{ $search }}"
+                                    placeholder="Cari nomor order, nomor PO, pekerjaan, unit..."
+                                >
+                            </label>
+
+                            <button type="submit" class="woms-exec-pill-submit transition">
+                                <i data-lucide="search" class="h-3 w-3"></i>
+                                Cari
+                            </button>
+
+                            @if ($search !== '')
+                                <a href="{{ route('admin.purchase-order.index', ['tab' => $activeTab]) }}" class="woms-exec-pill-reset transition">
+                                    <i data-lucide="rotate-ccw" class="h-3 w-3"></i>
+                                    Reset
+                                </a>
+                            @endif
+                        </form>
                     </div>
                 </div>
-            </div>
-        </section>
 
-        <section class="order-list-panel overflow-hidden rounded-[1.35rem] border border-slate-200 bg-white shadow-sm">
-            <div class="space-y-3 border-b border-slate-200 px-5 py-4">
-                <div class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-                    <nav class="overflow-x-auto" aria-label="Status Purchase Order">
-                        <div class="flex min-w-max items-center gap-2 pb-1">
-                            @foreach ($tabOptions as $tabKey => $tabLabel)
-                                @php
-                                    $tabQuery = ['tab' => $tabKey];
-
-                                    if ($search !== '') {
-                                        $tabQuery['search'] = $search;
-                                    }
-                                @endphp
-                                <a
-                                    href="{{ route('admin.purchase-order.index', $tabQuery) }}"
-                                    @if ($activeTab === $tabKey) aria-current="page" @endif
-                                    class="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border px-3 text-[10px] font-semibold transition {{ $activeTab === $tabKey ? 'border-blue-600 bg-blue-600 text-white' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50' }}"
-                                >
-                                    <span>{{ $tabLabel }}</span>
-                                    <span class="inline-flex min-w-5 items-center justify-center rounded-full px-1.5 py-0.5 text-[9px] {{ $activeTab === $tabKey ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600' }}">
-                                        {{ $tabCounts[$tabKey] ?? 0 }}
-                                    </span>
-                                </a>
-                            @endforeach
-                        </div>
-                    </nav>
-
-                    @if ($activeTab === \App\Support\PurchaseOrderIndexTabs::TAB_ESTIMATE_APPROVAL)
+                @if ($activeTab === \App\Support\PurchaseOrderIndexTabs::TAB_ESTIMATE_APPROVAL)
+                    <div class="flex flex-wrap items-center justify-end gap-2 border-t border-white/10 pt-3 xl:border-t-0 xl:pt-0">
                         <form
                             id="approve-all-estimates-form"
                             method="POST"
@@ -67,25 +65,39 @@
                             @endif
                             <button
                                 type="submit"
-                                class="inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-3 text-[10px] font-bold text-white shadow-sm transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50 lg:w-auto"
+                                class="woms-exec-btn-primary inline-flex items-center justify-center gap-1.5 shadow-xs transition"
                                 @disabled($notifications->total() === 0)
                             >
                                 <i data-lucide="badge-check" class="h-3.5 w-3.5" aria-hidden="true"></i>
-                                Setujui Semua
-                                <span class="rounded-full bg-white/20 px-1.5 py-0.5 text-[9px]">{{ $notifications->total() }}</span>
+                                Setujui Semua ({{ $notifications->total() }})
                             </button>
                         </form>
-                    @endif
-                </div>
-
-                <form method="GET" action="{{ route('admin.purchase-order.index') }}">
-                    <input type="hidden" name="tab" value="{{ $activeTab }}">
-                    <div class="relative min-w-0">
-                        <i data-lucide="search" class="pointer-events-none absolute left-3 top-1/2 h-[12px] w-[12px] -translate-y-1/2 text-slate-400"></i>
-                        <input id="search" type="text" name="search" value="{{ $search }}" placeholder="Cari nomor order / nomor PO / pekerjaan / unit..." class="w-full rounded-lg border border-slate-300 px-8 py-1.5 text-[10px] text-slate-700 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none">
                     </div>
-                </form>
+                @endif
             </div>
+        </section>
+
+        <nav class="woms-exec-tab-track no-scrollbar" aria-label="Status Purchase Order">
+            @foreach ($tabOptions as $tabKey => $tabLabel)
+                @php
+                    $isActive = $activeTab === $tabKey;
+                    $tabQuery = ['tab' => $tabKey];
+
+                    if ($search !== '') {
+                        $tabQuery['search'] = $search;
+                    }
+                @endphp
+                <a
+                    href="{{ route('admin.purchase-order.index', $tabQuery) }}"
+                    @if ($isActive) aria-current="page" @endif
+                    class="woms-exec-tab-item transition {{ $isActive ? 'woms-exec-tab-item-active' : '' }}"
+                >
+                    {{ $tabLabel }}
+                </a>
+            @endforeach
+        </nav>
+
+        <section class="order-list-panel overflow-hidden rounded-[1.35rem] border border-slate-200 bg-white shadow-sm">
 
             <div class="overflow-x-auto overscroll-x-contain">
                 <div class="border-b border-slate-100 bg-slate-50 px-3 py-2 text-[9px] font-semibold text-slate-500 lg:hidden">

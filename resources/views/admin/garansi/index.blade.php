@@ -21,68 +21,65 @@
         </div>
     @endif
 
-    <div class="space-y-4">
-        <section class="rounded-[1.25rem] border border-emerald-100 px-4 py-3.5 shadow-sm" style="background: linear-gradient(135deg, #f2fff8 0%, #fbfffd 48%, #ecfff5 100%);">
-            <div class="flex items-center gap-4">
-                <span class="inline-flex h-10 w-10 items-center justify-center rounded-2xl bg-white text-emerald-600 shadow-sm ring-1 ring-emerald-200">
-                    <i data-lucide="shield-check" class="h-4 w-4"></i>
-                </span>
-                <div>
-                    <h1 class="text-[1.15rem] font-bold leading-none tracking-tight text-slate-900">Set Garansi</h1>
-                    <p class="mt-1 text-[10px] text-slate-500">Set garansi untuk order yang progress pekerjaannya sudah 100%.</p>
+    <div class="woms-exec-page space-y-3.5">
+        <section class="woms-exec-hero" aria-label="Header & Filter Set Garansi">
+            <div class="flex flex-col gap-3.5 xl:flex-row xl:items-center xl:justify-between">
+                <div class="flex items-center gap-3.5">
+                    <span class="woms-exec-hero-icon inline-flex shrink-0 items-center justify-center">
+                        <i data-lucide="shield-check" class="h-5 w-5"></i>
+                    </span>
+                    <div class="min-w-0 space-y-2">
+                        <h1 class="text-base font-extrabold uppercase tracking-tight text-white sm:text-lg">Set Garansi</h1>
+
+                        <form method="GET" action="{{ route('admin.garansi.index') }}" class="flex flex-wrap items-center gap-2">
+                            <input type="hidden" name="tab" value="{{ $activeTab }}">
+                            <label class="woms-exec-search-pill">
+                                <i data-lucide="search" class="h-3.5 w-3.5 shrink-0 text-slate-400"></i>
+                                <input
+                                    type="text"
+                                    name="search"
+                                    value="{{ $search }}"
+                                    placeholder="Masukkan Nomor Order..."
+                                >
+                            </label>
+
+                            <button type="submit" class="woms-exec-pill-submit transition">
+                                <i data-lucide="search" class="h-3 w-3"></i>
+                                Cari
+                            </button>
+
+                            @if ($search !== '')
+                                <a href="{{ route('admin.garansi.index', ['tab' => $activeTab]) }}" class="woms-exec-pill-reset transition">
+                                    <i data-lucide="rotate-ccw" class="h-3 w-3"></i>
+                                    Reset
+                                </a>
+                            @endif
+                        </form>
+                    </div>
                 </div>
             </div>
         </section>
 
+        <nav class="woms-exec-tab-track no-scrollbar" aria-label="Status set garansi">
+            @foreach ($tabOptions as $tabKey => $tabLabel)
+                @php
+                    $isActiveTab = $activeTab === $tabKey;
+                    $tabQuery = array_filter([
+                        'tab' => $tabKey,
+                        'search' => $search !== '' ? $search : null,
+                    ]);
+                @endphp
+                <a
+                    href="{{ route('admin.garansi.index', $tabQuery) }}"
+                    @if ($isActiveTab) aria-current="page" @endif
+                    class="woms-exec-tab-item transition {{ $isActiveTab ? 'woms-exec-tab-item-active' : '' }}"
+                >
+                    {{ $tabLabel }}
+                </a>
+            @endforeach
+        </nav>
+
         <section class="overflow-hidden rounded-[1.25rem] border border-slate-200 bg-white shadow-sm">
-            <div class="border-b border-slate-200 px-4 py-3 overflow-x-auto">
-                <nav class="mb-3" aria-label="Status set garansi">
-                    <div class="flex min-w-max items-center gap-2">
-                        @foreach ($tabOptions as $tabKey => $tabLabel)
-                            @php
-                                $isActiveTab = $activeTab === $tabKey;
-                                $tabQuery = array_filter([
-                                    'tab' => $tabKey,
-                                    'search' => $search !== '' ? $search : null,
-                                ]);
-                            @endphp
-                            <a
-                                href="{{ route('admin.garansi.index', $tabQuery) }}"
-                                @if ($isActiveTab) aria-current="page" @endif
-                                class="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border px-3 text-[10px] font-semibold transition {{ $isActiveTab ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50' }}"
-                            >
-                                <span>{{ $tabLabel }}</span>
-                                <span class="inline-flex min-w-5 items-center justify-center rounded-full px-1.5 py-0.5 text-[9px] {{ $isActiveTab ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600' }}">
-                                    {{ $tabCounts[$tabKey] ?? 0 }}
-                                </span>
-                            </a>
-                        @endforeach
-                    </div>
-                </nav>
-
-                <form method="GET" action="{{ route('admin.garansi.index') }}" class="flex min-w-[720px] items-end gap-2">
-                    <input type="hidden" name="tab" value="{{ $activeTab }}">
-                    <div class="w-[320px]">
-                        <label class="mb-1 block text-[9px] font-semibold uppercase tracking-[0.12em] text-slate-500">Pencarian (Nomor Order)</label>
-                        <div class="relative">
-                            <i data-lucide="search" class="pointer-events-none absolute left-3 top-1/2 h-[12px] w-[12px] -translate-y-1/2 text-slate-400"></i>
-                            <input type="text" name="search" value="{{ $search }}" placeholder="Masukkan Nomor Order..." class="w-full rounded-lg border border-slate-300 px-8 py-1.5 text-[10px] text-slate-700 placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none">
-                        </div>
-                    </div>
-
-                    <div class="ml-auto flex items-center gap-2">
-                        <button type="submit" class="inline-flex h-8 items-center gap-1.5 rounded-lg bg-emerald-600 px-3 text-[10px] font-semibold text-white transition hover:bg-emerald-700">
-                            <i data-lucide="search" class="h-[12px] w-[12px]"></i>
-                            Cari
-                        </button>
-
-                        <a href="{{ route('admin.garansi.index') }}" class="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 text-[10px] font-semibold text-slate-700 transition hover:bg-slate-50">
-                            <i data-lucide="rotate-ccw" class="h-[12px] w-[12px]"></i>
-                            Reset
-                        </a>
-                    </div>
-                </form>
-            </div>
 
             <div class="hidden md:block overflow-x-auto">
                 <table class="min-w-full text-[11px] text-slate-700">

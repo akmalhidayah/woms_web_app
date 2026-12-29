@@ -39,51 +39,67 @@
         $inputBaseClasses = 'w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-[9px] text-slate-700 shadow-sm focus:border-emerald-500 focus:outline-none';
     @endphp
 
-    <div class="order-list-compact space-y-4">
-        <section class="order-list-hero rounded-[1.35rem] border border-emerald-100 px-4 py-3 shadow-sm" style="background: linear-gradient(135deg, #effcf6 0%, #f8fffb 45%, #e6f8ef 100%);">
-            <div class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-                <div class="flex items-center gap-3">
-                    <span class="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-white text-emerald-600 shadow-sm ring-1 ring-emerald-200">
-                        <i data-lucide="wallet" class="h-3.5 w-3.5"></i>
+    <div class="order-list-compact woms-exec-page space-y-3.5">
+        <section class="woms-exec-hero" aria-label="Header & Filter Verifikasi Anggaran">
+            <div class="flex flex-col gap-3.5 xl:flex-row xl:items-center xl:justify-between">
+                <div class="flex items-center gap-3.5">
+                    <span class="woms-exec-hero-icon inline-flex shrink-0 items-center justify-center">
+                        <i data-lucide="wallet" class="h-5 w-5"></i>
                     </span>
-                    <div>
-                        <h1 class="text-[1.05rem] font-bold leading-none tracking-tight text-slate-900">Verifikasi Anggaran</h1>
+                    <div class="min-w-0 space-y-2">
+                        <h1 class="text-base font-extrabold uppercase tracking-tight text-white sm:text-lg">Verifikasi Anggaran</h1>
+
+                        <form method="GET" action="{{ route('admin.budget-verification.index') }}" class="flex flex-wrap items-center gap-2">
+                            <input type="hidden" name="tab" value="{{ $activeTab }}">
+                            <label for="search" class="woms-exec-search-pill">
+                                <i data-lucide="search" class="h-3.5 w-3.5 shrink-0 text-slate-400"></i>
+                                <input
+                                    id="search"
+                                    name="search"
+                                    type="text"
+                                    value="{{ $search }}"
+                                    placeholder="Cari nomor order, pekerjaan, unit, cost element..."
+                                >
+                            </label>
+
+                            <button type="submit" class="woms-exec-pill-submit transition">
+                                <i data-lucide="search" class="h-3 w-3"></i>
+                                Cari
+                            </button>
+
+                            @if ($search !== '')
+                                <a href="{{ route('admin.budget-verification.index', ['tab' => $activeTab]) }}" class="woms-exec-pill-reset transition">
+                                    <i data-lucide="rotate-ccw" class="h-3 w-3"></i>
+                                    Reset
+                                </a>
+                            @endif
+                        </form>
                     </div>
                 </div>
             </div>
         </section>
 
+        <nav class="woms-exec-tab-track no-scrollbar" aria-label="Status verifikasi anggaran">
+            @foreach ($tabOptions as $tabKey => $tabLabel)
+                @php
+                    $isActive = $activeTab === $tabKey;
+                    $tabQuery = ['tab' => $tabKey];
+
+                    if ($search !== '') {
+                        $tabQuery['search'] = $search;
+                    }
+                @endphp
+                <a
+                    href="{{ route('admin.budget-verification.index', $tabQuery) }}"
+                    @if ($isActive) aria-current="page" @endif
+                    class="woms-exec-tab-item transition {{ $isActive ? 'woms-exec-tab-item-active' : '' }}"
+                >
+                    {{ $tabLabel }}
+                </a>
+            @endforeach
+        </nav>
+
         <section class="order-list-panel overflow-hidden rounded-[1.35rem] border border-slate-200 bg-white shadow-sm">
-            <div class="space-y-3 border-b border-slate-200 px-4 py-3">
-                <nav class="overflow-x-auto" aria-label="Status verifikasi anggaran">
-                    <div class="flex min-w-max items-center gap-2 pb-1">
-                        @foreach ($tabOptions as $tabKey => $tabLabel)
-                            @php
-                                $tabQuery = ['tab' => $tabKey];
-
-                                if ($search !== '') {
-                                    $tabQuery['search'] = $search;
-                                }
-                            @endphp
-                            <a
-                                href="{{ route('admin.budget-verification.index', $tabQuery) }}"
-                                @if ($activeTab === $tabKey) aria-current="page" @endif
-                                class="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border px-3 text-[10px] font-semibold transition {{ $activeTab === $tabKey ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50' }}"
-                            >
-                                <span>{{ $tabLabel }}</span>
-                                <span class="inline-flex min-w-5 items-center justify-center rounded-full px-1.5 py-0.5 text-[9px] {{ $activeTab === $tabKey ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600' }}">
-                                    {{ $tabCounts[$tabKey] ?? 0 }}
-                                </span>
-                            </a>
-                        @endforeach
-                    </div>
-                </nav>
-
-                <form method="GET" action="{{ route('admin.budget-verification.index') }}">
-                    <input type="hidden" name="tab" value="{{ $activeTab }}">
-                    <input id="search" name="search" type="text" value="{{ $search }}" placeholder="Cari nomor order / pekerjaan / unit / cost element..." class="min-w-0 w-full rounded-lg border border-slate-300 px-3 py-2 text-[10px] text-slate-700 placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none">
-                </form>
-            </div>
 
             <div class="overflow-x-auto">
                 <table class="min-w-full table-fixed divide-y divide-slate-200 text-[10px] text-slate-700">

@@ -21,10 +21,16 @@
             ->filter(fn ($menus): bool => $menus->isNotEmpty());
     @endphp
 
-    <div class="other-menu-compact space-y-4">
-        <section>
-            <h1 class="text-2xl font-black tracking-tight text-slate-900">Role & Permission</h1>
-            <p class="mt-1 text-sm text-slate-500">Permission diatur terpisah untuk setiap subrole Admin. Super Admin selalu memiliki akses penuh.</p>
+    <div class="other-menu-compact woms-exec-page space-y-3.5">
+        <section class="woms-exec-hero" aria-label="Header Role & Permission">
+            <div class="flex items-center gap-3.5">
+                <span class="woms-exec-hero-icon inline-flex shrink-0 items-center justify-center">
+                    <i data-lucide="shield-check" class="h-5 w-5"></i>
+                </span>
+                <div class="min-w-0">
+                    <h1 class="text-base font-extrabold uppercase tracking-tight text-white sm:text-lg">Role &amp; Permission</h1>
+                </div>
+            </div>
         </section>
 
         <section class="grid gap-3 md:grid-cols-2 xl:grid-cols-3">

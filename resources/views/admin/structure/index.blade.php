@@ -42,33 +42,68 @@
         <div id="structure-success" data-message="{{ session('success') }}" class="hidden"></div>
     @endif
 
-    <div class="other-menu-compact space-y-4" x-data="structureOrgPage(@js($initialModal), @js($initialDepartmentModal))">
-        <section class="rounded-[1.35rem] border border-blue-100 px-4 py-4 shadow-sm" style="background:linear-gradient(135deg,#eef4ff 0%,#f8fbff 48%,#e6f1ff 100%);">
-            <div class="flex flex-col gap-3 pr-1 lg:flex-row lg:items-center lg:justify-between">
-                <div class="flex items-center gap-4">
-                    <span class="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-white text-blue-600 shadow-sm ring-1 ring-blue-200">
-                        <i data-lucide="network" class="h-4.5 w-4.5"></i>
+    <div class="other-menu-compact woms-exec-page space-y-3.5" x-data="structureOrgPage(@js($initialModal), @js($initialDepartmentModal))">
+        <section class="woms-exec-hero" aria-label="Header & Filter Struktur Organisasi">
+            <div class="flex flex-col gap-3.5 xl:flex-row xl:items-center xl:justify-between">
+                <div class="flex items-center gap-3.5">
+                    <span class="woms-exec-hero-icon inline-flex shrink-0 items-center justify-center">
+                        <i data-lucide="network" class="h-5 w-5"></i>
                     </span>
-                    <div>
-                        <h1 class="text-[1.3rem] font-bold leading-none tracking-tight text-slate-900">Daftar Struktur Organisasi</h1>
+                    <div class="min-w-0 space-y-2">
+                        <h1 class="text-base font-extrabold uppercase tracking-tight text-white sm:text-lg">Daftar Struktur Organisasi</h1>
+
+                        <form method="GET" action="{{ route('admin.structure.index') }}" class="flex flex-wrap items-center gap-2">
+                            <label for="q" class="woms-exec-search-pill">
+                                <i data-lucide="search" class="h-3.5 w-3.5 shrink-0 text-slate-400"></i>
+                                <input
+                                    id="q"
+                                    name="q"
+                                    type="text"
+                                    value="{{ $filters['q'] }}"
+                                    placeholder="Cari departemen, unit, atau seksi..."
+                                >
+                            </label>
+
+                            <label for="department" class="woms-exec-pill">
+                                <span class="uppercase text-slate-500">Departemen:</span>
+                                <select id="department" name="department" onchange="this.form.submit()">
+                                    <option value="">Semua departemen</option>
+                                    @foreach ($departments as $department)
+                                        <option value="{{ $department->id }}" @selected((int) $filters['department'] === $department->id)>{{ $department->name }}</option>
+                                    @endforeach
+                                </select>
+                            </label>
+
+                            <button type="submit" class="woms-exec-pill-submit transition">
+                                <i data-lucide="filter" class="h-3 w-3"></i>
+                                Terapkan
+                            </button>
+
+                            @if ($filters['q'] !== '' || $filters['department'] !== '')
+                                <a href="{{ route('admin.structure.index') }}" class="woms-exec-pill-reset transition">
+                                    <i data-lucide="rotate-ccw" class="h-3 w-3"></i>
+                                    Reset
+                                </a>
+                            @endif
+                        </form>
                     </div>
                 </div>
 
-                <div class="flex flex-wrap items-center gap-2 lg:justify-end">
-                    <button type="button" @click="openHppApprovalModal()" class="inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-violet-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-violet-700">
-                        <i data-lucide="settings-2" class="h-4 w-4"></i>
+                <div class="flex flex-wrap items-center justify-end gap-2 border-t border-white/10 pt-3 xl:border-t-0 xl:pt-0">
+                    <button type="button" @click="openHppApprovalModal()" class="inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-violet-600 px-3.5 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-violet-700">
+                        <i data-lucide="settings-2" class="h-3.5 w-3.5"></i>
                         Edit Master HPP
                     </button>
-                    <button type="button" @click="openVendorEditModal('vendor-{{ $vendorWorkType->id }}')" class="inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-[#ca642f] px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-[#b85b2b]">
-                        <i data-lucide="list-plus" class="h-4 w-4"></i>
+                    <button type="button" @click="openVendorEditModal('vendor-{{ $vendorWorkType->id }}')" class="inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-[#ca642f] px-3.5 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-[#b85b2b]">
+                        <i data-lucide="list-plus" class="h-3.5 w-3.5"></i>
                         Kelola Seksi {{ $vendorWorkType->name }}
                     </button>
                     <button
                         type="button"
                         @click="openCreate()"
-                        class="inline-flex min-w-[150px] shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-300"
+                        class="woms-exec-btn-primary inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap shadow-xs transition"
                     >
-                        <i data-lucide="plus" class="h-4 w-4"></i>
+                        <i data-lucide="plus" class="h-3.5 w-3.5"></i>
                         <span>Tambah Unit</span>
                     </button>
                 </div>
@@ -262,38 +297,8 @@
                 <div class="text-xs italic text-slate-400">{{ $activeFilters ? implode(' | ', $activeFilters) : 'Tidak ada filter' }}</div>
             </div>
 
-            <form method="GET" action="{{ route('admin.structure.index') }}" class="rounded-xl border border-slate-200 bg-slate-50 p-3">
-                <div class="grid gap-2.5 lg:grid-cols-[1.2fr_0.9fr_auto] lg:items-end">
-                    <div class="grid gap-3 md:grid-cols-2">
-                        <div>
-                            <label for="q" class="mb-1 block text-[11px] font-semibold text-slate-700">Pencarian</label>
-                            <div class="relative">
-                                <i data-lucide="search" class="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"></i>
-                                <input id="q" name="q" type="text" value="{{ $filters['q'] }}" placeholder="Cari departemen, unit, atau seksi..." class="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-xs text-slate-700 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none">
-                            </div>
-                        </div>
-                        <div>
-                            <label for="department" class="mb-1 block text-[11px] font-semibold text-slate-700">Departemen</label>
-                            <select id="department" name="department" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-700 focus:border-blue-500 focus:outline-none">
-                                <option value="">Semua departemen</option>
-                                @foreach ($departments as $department)
-                                    <option value="{{ $department->id }}" @selected((int) $filters['department'] === $department->id)>{{ $department->name }}</option>
-                                @endforeach
-                            </select>
-                        </div>
-                    </div>
-                    <div class="flex items-center gap-2 lg:justify-end">
-                        <button type="submit" class="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-blue-700">
-                            <i data-lucide="filter" class="h-3.5 w-3.5"></i>
-                            Terapkan
-                        </button>
-                        <a href="{{ route('admin.structure.index') }}" class="inline-flex items-center rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50">Reset</a>
-                    </div>
-                </div>
-            </form>
-
             @if ($structureDepartments->count())
-                <div class="mt-4 grid gap-3 lg:grid-cols-2">
+                <div class="grid gap-3 lg:grid-cols-2">
                     @foreach ($structureDepartments as $department)
                         <div class="rounded-[1.1rem] border border-slate-200 bg-white p-4 shadow-sm">
                             <div class="flex items-start justify-between gap-4 border-b border-slate-200 px-1 pb-4">

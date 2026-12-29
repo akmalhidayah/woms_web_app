@@ -4,52 +4,80 @@
 @endphp
 
 <x-layouts.admin title="Serah Terima Bengkel">
-    <div class="space-y-4">
-        <section class="rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-sm sm:px-5">
-            <div class="flex items-center gap-3">
-                <span class="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-blue-900 text-white">
-                    <i data-lucide="handshake" class="h-5 w-5"></i>
-                </span>
-                <div>
-                    <h1 class="text-lg font-bold text-slate-900">Serah Terima</h1>
-                    <p class="mt-0.5 text-xs text-slate-500">Monitoring proses penyerahan hasil pekerjaan bengkel.</p>
+    <div class="woms-exec-page space-y-3.5">
+        <section class="woms-exec-hero" aria-label="Header & Filter Serah Terima">
+            <div class="flex flex-col gap-3.5 xl:flex-row xl:items-center xl:justify-between">
+                <div class="flex items-center gap-3.5">
+                    <span class="woms-exec-hero-icon inline-flex shrink-0 items-center justify-center">
+                        <i data-lucide="handshake" class="h-5 w-5"></i>
+                    </span>
+                    <div class="min-w-0 space-y-2">
+                        <h1 class="text-base font-extrabold uppercase tracking-tight text-white sm:text-lg">Serah Terima</h1>
+                        <p class="sr-only">Monitoring proses penyerahan hasil pekerjaan bengkel.</p>
+
+                        <form method="GET" action="{{ route('admin.workshop-handover.index') }}" class="flex flex-wrap items-center gap-2">
+                            <input type="hidden" name="tab" value="{{ $tab }}">
+
+                            <label class="woms-exec-search-pill">
+                                <i data-lucide="search" class="h-3.5 w-3.5 shrink-0 text-slate-400"></i>
+                                <input
+                                    name="search"
+                                    value="{{ $search }}"
+                                    placeholder="Cari nomor order, pekerjaan, unit..."
+                                >
+                            </label>
+
+                            <label class="woms-exec-pill">
+                                <span class="uppercase text-slate-500">Jalur:</span>
+                                <select name="path" onchange="this.form.submit()">
+                                    <option value="">Semua Jalur</option>
+                                    <option value="Critical" @selected($path === 'Critical')>Critical</option>
+                                    <option value="Non-Critical" @selected($path === 'Non-Critical')>Non-Critical</option>
+                                </select>
+                            </label>
+
+                            <button type="submit" class="woms-exec-pill-submit transition">
+                                <i data-lucide="filter" class="h-3 w-3"></i>
+                                Terapkan
+                            </button>
+
+                            @if ($search !== '' || $path !== '')
+                                <a href="{{ route('admin.workshop-handover.index', ['tab' => $tab]) }}" class="woms-exec-pill-reset transition">
+                                    <i data-lucide="rotate-ccw" class="h-3 w-3"></i>
+                                    Reset
+                                </a>
+                            @endif
+                        </form>
+                    </div>
                 </div>
             </div>
         </section>
 
+        <nav class="woms-exec-tab-track no-scrollbar" aria-label="Status Serah Terima">
+            <a
+                href="{{ request()->fullUrlWithQuery(['tab' => 'waiting', 'page' => null]) }}"
+                @if (! $isHistory) aria-current="page" @endif
+                class="woms-exec-tab-item transition {{ ! $isHistory ? 'woms-exec-tab-item-active' : '' }}"
+            >
+                Menunggu Serah Terima
+            </a>
+            <a
+                href="{{ request()->fullUrlWithQuery(['tab' => 'history', 'page' => null]) }}"
+                @if ($isHistory) aria-current="page" @endif
+                class="woms-exec-tab-item transition {{ $isHistory ? 'woms-exec-tab-item-active' : '' }}"
+            >
+                Riwayat
+            </a>
+        </nav>
+
+        @if (session('status'))
+            <div class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-medium text-emerald-700">{{ session('status') }}</div>
+        @endif
+        @if ($errors->any())
+            <div class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-700">{{ $errors->first() }}</div>
+        @endif
+
         <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-            <div class="flex flex-wrap gap-2 border-b border-slate-200 px-4 pt-4">
-                <a href="{{ request()->fullUrlWithQuery(['tab' => 'waiting']) }}" class="rounded-lg px-3 py-2 text-xs font-semibold {{ ! $isHistory ? 'bg-blue-700 text-white' : 'border border-slate-200 text-slate-600 hover:bg-slate-50' }}">
-                    Menunggu Serah Terima <span class="ml-1 rounded-full bg-white/20 px-1.5 py-0.5">{{ $waitingCount }}</span>
-                </a>
-                <a href="{{ request()->fullUrlWithQuery(['tab' => 'history']) }}" class="rounded-lg px-3 py-2 text-xs font-semibold {{ $isHistory ? 'bg-blue-700 text-white' : 'border border-slate-200 text-slate-600 hover:bg-slate-50' }}">
-                    Riwayat <span class="ml-1 rounded-full bg-white/20 px-1.5 py-0.5">{{ $historyCount }}</span>
-                </a>
-            </div>
-
-            <form method="GET" class="grid grid-cols-1 gap-3 border-b border-slate-200 p-4 sm:grid-cols-12 sm:items-end">
-                <input type="hidden" name="tab" value="{{ $tab }}">
-                <div class="sm:col-span-8">
-                    <label class="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-slate-500">Pencarian</label>
-                    <input name="search" value="{{ $search }}" placeholder="Cari nomor order / pekerjaan / unit..." class="h-10 w-full rounded-lg border border-slate-300 px-3 text-xs">
-                </div>
-                <div class="sm:col-span-3">
-                    <label class="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-slate-500">Jalur</label>
-                    <select name="path" class="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-xs">
-                        <option value="">Semua Jalur</option>
-                        <option value="Critical" @selected($path === 'Critical')>Critical</option>
-                        <option value="Non-Critical" @selected($path === 'Non-Critical')>Non-Critical</option>
-                    </select>
-                </div>
-                <button class="h-10 rounded-lg bg-blue-700 px-4 text-xs font-semibold text-white">Terapkan</button>
-            </form>
-
-            @if (session('status'))
-                <div class="mx-4 mt-4 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-700">{{ session('status') }}</div>
-            @endif
-            @if ($errors->any())
-                <div class="mx-4 mt-4 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">{{ $errors->first() }}</div>
-            @endif
 
             <div class="overflow-x-auto">
                 <table class="min-w-[1000px] w-full text-left text-xs">

@@ -135,7 +135,7 @@
             finalizeUrl: @js(route('admin.maintenance.scan.deep.finalize')),
             cancelUrl: @js(route('admin.maintenance.scan.deep.cancel')),
         })"
-        class="space-y-4"
+        class="woms-exec-page space-y-3.5"
     >
         @if (session('success'))
             <div class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">{{ session('success') }}</div>
@@ -144,34 +144,39 @@
             <div class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{{ session('error') }}</div>
         @endif
 
-        <section class="rounded-2xl border border-blue-100 bg-gradient-to-br from-blue-50 to-white p-5 shadow-sm">
-            <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-                <div class="flex items-start gap-3">
-                    <span class="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-white text-blue-600 ring-1 ring-blue-200">
-                        <i data-lucide="wrench" class="h-6 w-6"></i>
+        <section class="woms-exec-hero" aria-label="Header Maintenance Sistem">
+            <div class="flex flex-col gap-3.5 xl:flex-row xl:items-center xl:justify-between">
+                <div class="flex items-center gap-3.5">
+                    <span class="woms-exec-hero-icon inline-flex shrink-0 items-center justify-center">
+                        <i data-lucide="wrench" class="h-5 w-5"></i>
                     </span>
-                    <div>
-                        <h1 class="text-xl font-bold text-slate-900">Maintenance Sistem</h1>
-                        <p class="mt-1 text-sm text-slate-500">Pusat pemeriksaan kondisi aplikasi dan konsistensi proses WOMS.</p>
-                        <p class="mt-2 text-xs text-slate-500">
-                            Quick Scan: {{ isset($quickSnapshot['completed_at']) ? \Illuminate\Support\Carbon::parse($quickSnapshot['completed_at'])->format('d/m/Y H:i') : 'Belum pernah diperiksa' }}
-                            <span class="mx-1">•</span>
-                            Deep Scan: {{ isset($deepSnapshot['completed_at']) ? \Illuminate\Support\Carbon::parse($deepSnapshot['completed_at'])->format('d/m/Y H:i') : 'Belum pernah diperiksa' }}
-                        </p>
+                    <div class="min-w-0 space-y-2">
+                        <h1 class="text-base font-extrabold uppercase tracking-tight text-white sm:text-lg">Maintenance Sistem</h1>
+
+                        <div class="flex flex-wrap items-center gap-2">
+                            <span class="woms-exec-pill">
+                                <span class="uppercase text-slate-500">Quick Scan:</span>
+                                <span>{{ isset($quickSnapshot['completed_at']) ? \Illuminate\Support\Carbon::parse($quickSnapshot['completed_at'])->format('d/m/Y H:i') : 'Belum pernah diperiksa' }}</span>
+                            </span>
+                            <span class="woms-exec-pill">
+                                <span class="uppercase text-slate-500">Deep Scan:</span>
+                                <span>{{ isset($deepSnapshot['completed_at']) ? \Illuminate\Support\Carbon::parse($deepSnapshot['completed_at'])->format('d/m/Y H:i') : 'Belum pernah diperiksa' }}</span>
+                            </span>
+                        </div>
                     </div>
                 </div>
 
-                <div class="flex flex-col gap-2 sm:flex-row">
+                <div class="flex flex-wrap items-center justify-end gap-2 border-t border-white/10 pt-3 xl:border-t-0 xl:pt-0">
                     <form method="POST" action="{{ route('admin.maintenance.scan.quick') }}" @submit="quickSubmitting = true">
                         @csrf
-                        <button type="submit" :disabled="quickSubmitting || deepRunning" class="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60">
-                            <i data-lucide="refresh-cw" class="h-4 w-4" :class="{ 'animate-spin': quickSubmitting }"></i>
+                        <button type="submit" :disabled="quickSubmitting || deepRunning" class="woms-exec-btn-primary inline-flex items-center justify-center gap-1.5 shadow-xs transition">
+                            <i data-lucide="refresh-cw" class="h-3.5 w-3.5" :class="{ 'animate-spin': quickSubmitting }"></i>
                             <span x-text="quickSubmitting ? 'Memeriksa...' : 'Periksa Ulang'">Periksa Ulang</span>
                         </button>
                     </form>
-                    <button type="button" @click="deepModalOpen = true" :disabled="quickSubmitting || deepRunning" class="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60">
-                            <i data-lucide="scan-search" class="h-4 w-4"></i>
-                            Pemeriksaan Mendalam
+                    <button type="button" @click="deepModalOpen = true" :disabled="quickSubmitting || deepRunning" class="woms-exec-btn-light inline-flex items-center justify-center gap-1.5 shadow-xs transition disabled:cursor-not-allowed disabled:opacity-60">
+                        <i data-lucide="scan-search" class="h-3.5 w-3.5"></i>
+                        Pemeriksaan Mendalam
                     </button>
                 </div>
             </div>
@@ -194,14 +199,22 @@
             @endforeach
         </section>
 
+        <nav class="woms-exec-tab-track no-scrollbar" aria-label="Tab Maintenance">
+            @foreach ($tabs as $key => $label)
+                @php
+                    $isActiveMaintTab = $activeTab === $key;
+                @endphp
+                <a
+                    href="{{ route('admin.maintenance.index', ['tab' => $key]) }}"
+                    @if ($isActiveMaintTab) aria-current="page" @endif
+                    class="woms-exec-tab-item transition {{ $isActiveMaintTab ? 'woms-exec-tab-item-active' : '' }}"
+                >
+                    {{ $label }}
+                </a>
+            @endforeach
+        </nav>
+
         <section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-            <nav class="flex gap-1 overflow-x-auto border-b border-slate-200 bg-slate-50 p-2" aria-label="Tab Maintenance">
-                @foreach ($tabs as $key => $label)
-                    <a href="{{ route('admin.maintenance.index', ['tab' => $key]) }}" class="whitespace-nowrap rounded-lg px-3 py-2 text-xs font-semibold transition {{ $activeTab === $key ? 'bg-blue-600 text-white' : 'text-slate-600 hover:bg-white' }}">
-                        {{ $label }}
-                    </a>
-                @endforeach
-            </nav>
 
             @if ($activeTab === 'logs')
                 <div class="bg-slate-950">

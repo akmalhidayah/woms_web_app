@@ -16,6 +16,7 @@ use App\Models\WorkshopHandover;
 use App\Models\WorkshopWorkPackage;
 use App\Services\BengkelTasks\WorkshopQualityControlQueue;
 use App\Support\AdminMenuRegistry;
+use App\Support\HppIndexTabs;
 use App\Support\WorkshopReadiness;
 use Illuminate\Support\Facades\Route;
 
@@ -442,6 +443,24 @@ final class OrderProgressResolver
     /** @return array<string, mixed> */
     private function hppStage(Order $order, User $user, Hpp $hpp, string $status, string $tone, string $actionLabel): array
     {
+        if ($hpp->status === Hpp::STATUS_DRAFT) {
+            return $this->stage(
+                $order,
+                $user,
+                'Jasa',
+                $status,
+                $tone,
+                $actionLabel,
+                AdminMenuRegistry::MENU_CREATE_HPP,
+                'admin.hpp.edit.by-id',
+                ['hpp' => $hpp->getKey()],
+            );
+        }
+
+        $tab = $hpp->status === Hpp::STATUS_IN_REVIEW
+            ? HppIndexTabs::IN_APPROVAL
+            : HppIndexTabs::ACTION;
+
         return $this->stage(
             $order,
             $user,
@@ -450,8 +469,11 @@ final class OrderProgressResolver
             $tone,
             $actionLabel,
             AdminMenuRegistry::MENU_CREATE_HPP,
-            'admin.hpp.edit.by-id',
-            ['hpp' => $hpp->getKey()],
+            'admin.hpp.index',
+            [
+                'tab' => $tab,
+                'search' => $order->nomor_order,
+            ],
         );
     }
 

@@ -6,6 +6,7 @@ use App\Domain\Orders\Enums\OrderUserNoteStatus;
 use App\Models\AdminRoleMenuAccess;
 use App\Models\BudgetVerification;
 use App\Models\Hpp;
+use App\Models\HppSignature;
 use App\Models\Order;
 use App\Models\OrderScopeOfWork;
 use App\Models\OrderWorkshop;
@@ -13,6 +14,7 @@ use App\Models\PurchaseOrder;
 use App\Models\User;
 use App\Support\AdminMenuPermissions;
 use App\Support\AdminMenuRegistry;
+use App\Support\HppIndexTabs;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -223,12 +225,43 @@ class AdminGlobalSearchTest extends TestCase
         foreach ($cases as $status => $expected) {
             $order = $this->order();
             $this->scopeOfWork($order, $admin);
-            $this->hpp($order, $admin, $status);
+            $hpp = $this->hpp($order, $admin, $status);
+
+            if ($status === Hpp::STATUS_IN_REVIEW) {
+                HppSignature::query()->create([
+                    'hpp_id' => $hpp->id,
+                    'step_order' => 1,
+                    'role_key' => 'manager_workshop',
+                    'role_label' => 'Manager Workshop',
+                    'signer_user_id' => $admin->id,
+                    'signer_name_snapshot' => $admin->name,
+                    'signer_position_snapshot' => 'Manager Workshop',
+                    'status' => HppSignature::STATUS_PENDING,
+                ]);
+            }
+
+            $expectedUrl = match ($status) {
+                Hpp::STATUS_DRAFT => route('admin.hpp.edit.by-id', ['hpp' => $hpp->id]),
+                Hpp::STATUS_IN_REVIEW => route('admin.hpp.index', [
+                    'tab' => HppIndexTabs::IN_APPROVAL,
+                    'search' => $order->nomor_order,
+                ]),
+                Hpp::STATUS_REJECTED => route('admin.hpp.index', [
+                    'tab' => HppIndexTabs::ACTION,
+                    'search' => $order->nomor_order,
+                ]),
+                default => route('admin.orders.show', ['order' => $order]),
+            };
 
             $this->actingAs($admin)
                 ->getJson(route('admin.global-search.index', ['q' => $order->nomor_order]))
                 ->assertOk()
-                ->assertJsonPath('results.0.status', $expected);
+                ->assertJsonPath('results.0.status', $expected)
+                ->assertJsonPath('results.0.url', $expectedUrl);
+
+            $this->actingAs($admin)
+                ->get($expectedUrl)
+                ->assertOk();
         }
     }
 

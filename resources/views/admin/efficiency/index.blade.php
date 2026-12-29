@@ -1,17 +1,226 @@
 <x-layouts.admin title="Efisiensi & Material Bekas - WOMS">
     @php
         $currentSumber = $sumber ?? 'all';
+        $netSavingsHeader = (float) ($dashboard['kpi']['net_savings_rp'] ?? 0);
         $tabs = [
-            'dashboard' => ['label' => 'Dashboard', 'icon' => 'bar-chart-3', 'count' => null],
+            'dashboard' => ['label' => 'Dashboard', 'icon' => 'layout-grid', 'count' => null],
             'material-bekas' => ['label' => 'Material Bekas', 'icon' => 'layers', 'count' => $stats['scrap_usages_count'] ?? 0],
-            'consumable' => ['label' => 'Consumable & Biaya OS', 'icon' => 'flame', 'count' => $stats['consumable_usages_count'] ?? 0],
-            'rekap-pdf' => ['label' => 'Rekap & PDF', 'icon' => 'file-spreadsheet', 'count' => null],
-            'master-harga' => ['label' => 'Master Harga', 'icon' => 'tags', 'count' => ($stats['reference_prices_count'] ?? 0) + ($stats['consumable_prices_count'] ?? 0)],
+            'consumable' => ['label' => 'Consumable & Biaya OS', 'icon' => 'wrench', 'count' => $stats['consumable_usages_count'] ?? 0],
+            'rekap-pdf' => ['label' => 'Rekap & PDF', 'icon' => 'file-text', 'count' => null],
+            'master-harga' => ['label' => 'Master Harga', 'icon' => 'credit-card', 'count' => ($stats['reference_prices_count'] ?? 0) + ($stats['consumable_prices_count'] ?? 0)],
         ];
         $flashSuccess = session('success') ?? session('status');
     @endphp
 
     <style>
+        main:has(.eff-exec-shell) {
+            background: #f2f5fa;
+        }
+        .eff-exec-shell {
+            --eff-navy: #102846;
+            --eff-navy-2: #193c63;
+            --eff-teal: #106f72;
+            --eff-teal-2: #137d7e;
+            --eff-blue: #1c3b5b;
+            --eff-blue-2: #2a517b;
+            --eff-gold-bg: #fcf6e9;
+            --eff-gold-border: #ebd7af;
+            --eff-mint-bg: #f0faf6;
+            --eff-mint-border: #cce9df;
+        }
+        .admin-compact .eff-hero {
+            padding: 1.1rem 1.35rem !important;
+            border-radius: 1.05rem !important;
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            color: #ffffff;
+            background-color: #0d1f38;
+            background-image:
+                linear-gradient(90deg, #0d1f38 0%, #102645 38%, rgba(19, 44, 78, 0.94) 72%, rgba(25, 56, 96, 0.85) 100%),
+                url('{{ asset('assets/branding/illustrations/bg-login.jpg') }}');
+            background-position: center, right 40%;
+            background-size: cover;
+        }
+        .admin-compact .eff-hero-icon {
+            width: 2.75rem !important;
+            height: 2.75rem !important;
+            border-radius: 0.75rem !important;
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            background: rgba(255, 255, 255, 0.1);
+            color: #62e9da;
+        }
+        .admin-compact .eff-pill-filter {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.25rem;
+            border-radius: 9999px !important;
+            background: #ffffff;
+            padding: 0.25rem 0.7rem !important;
+            color: #0f172a;
+            font-size: 0.7rem !important;
+            font-weight: 700;
+            box-shadow: 0 1px 2px rgba(15, 23, 42, 0.12);
+        }
+        .admin-compact .eff-pill-filter select {
+            border: 0 !important;
+            background: transparent !important;
+            padding: 0 1.15rem 0 0.15rem !important;
+            min-height: 1.25rem !important;
+            height: 1.25rem !important;
+            font-size: 0.7rem !important;
+            font-weight: 700 !important;
+            color: #0f172a !important;
+            cursor: pointer;
+        }
+        .admin-compact .eff-pill-filter select:focus {
+            outline: none !important;
+            box-shadow: none !important;
+        }
+        .admin-compact .eff-hero-btn-light {
+            border-radius: 0.65rem !important;
+            background: #ffffff;
+            color: #0f172a;
+            padding: 0.5rem 0.9rem !important;
+            font-size: 0.75rem !important;
+            font-weight: 700;
+        }
+        .admin-compact .eff-hero-btn-primary {
+            border-radius: 0.65rem !important;
+            background: #3b82f6;
+            color: #ffffff;
+            padding: 0.5rem 0.95rem !important;
+            font-size: 0.75rem !important;
+            font-weight: 700;
+        }
+        .admin-compact .eff-hero-btn-primary:hover {
+            background: #2563eb;
+        }
+        .admin-compact .eff-tab-pill {
+            border-radius: 9999px !important;
+            padding: 0.45rem 0.95rem !important;
+            font-size: 0.75rem !important;
+            font-weight: 600;
+        }
+        .admin-compact .eff-tab-pill-active {
+            background-color: #163256 !important;
+            border-color: #163256 !important;
+            color: #ffffff !important;
+        }
+        .admin-compact .eff-panel {
+            padding: 1.05rem 1.2rem !important;
+            border-radius: 1.05rem !important;
+            background: #ffffff;
+            border: 1px solid #dce4ee;
+        }
+        .admin-compact .eff-panel-mint {
+            background: var(--eff-mint-bg);
+            border-color: var(--eff-mint-border);
+        }
+        .admin-compact .eff-panel-blue {
+            background: #f4f7fc;
+            border-color: #d5e1ef;
+        }
+        .admin-compact .eff-panel-gold {
+            background: var(--eff-gold-bg);
+            border-color: var(--eff-gold-border);
+        }
+        .admin-compact .eff-kpi-grid {
+            display: grid;
+            grid-template-columns: repeat(1, minmax(0, 1fr));
+            gap: 0.85rem;
+        }
+        @media (min-width: 640px) {
+            .admin-compact .eff-kpi-grid {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+        }
+        @media (min-width: 1024px) {
+            .admin-compact .eff-kpi-grid {
+                grid-template-columns: repeat(4, minmax(0, 1fr));
+            }
+        }
+        .admin-compact .eff-kpi-tile {
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            gap: 0.65rem;
+            padding: 0.95rem 1.05rem !important;
+            border-radius: 0.85rem !important;
+            color: #ffffff;
+        }
+        .admin-compact .eff-kpi-navy {
+            background: linear-gradient(135deg, #102846, #193c63);
+        }
+        .admin-compact .eff-kpi-teal {
+            background: linear-gradient(135deg, #10696d, #137d7e);
+        }
+        .admin-compact .eff-kpi-blue {
+            background: linear-gradient(135deg, #1c3b5b, #2a517b);
+        }
+        .admin-compact .eff-kpi-gold {
+            background: linear-gradient(135deg, #fbf1dd, #f5e4c2);
+            border: 1px solid #e8cc99;
+            color: #10243e;
+        }
+        .admin-compact .eff-info-btn {
+            padding: 0 !important;
+            width: 1.45rem !important;
+            height: 1.45rem !important;
+            border-radius: 9999px !important;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+        }
+        .admin-compact .eff-info-popover {
+            padding: 0.9rem 1rem !important;
+            border-radius: 0.85rem !important;
+        }
+        .admin-compact .eff-main-grid {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr);
+            gap: 0.95rem;
+        }
+        @media (min-width: 1024px) {
+            .admin-compact .eff-main-grid {
+                grid-template-columns: minmax(0, 1.85fr) minmax(0, 1fr);
+            }
+        }
+        .admin-compact .eff-right-stack {
+            display: grid;
+            gap: 0.95rem;
+            grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+        }
+        .eff-donut-gauge {
+            display: grid;
+            place-items: center;
+            width: 9.25rem;
+            height: 9.25rem;
+            padding: 0.85rem;
+            border-radius: 9999px;
+            background: conic-gradient(#106f72 var(--eff-gauge-pct, 0%), #d3ece3 0);
+        }
+        .eff-donut-gauge-inner {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            width: 100%;
+            height: 100%;
+            border-radius: 9999px;
+            background: #f0faf6;
+        }
+        .admin-compact .eff-summary-row {
+            padding: 0.65rem 0.9rem !important;
+            border-radius: 0.65rem !important;
+            border: 1px solid #cce9df;
+            background: #ffffff;
+        }
+        .admin-compact .eff-split-tile {
+            padding: 0.85rem 1.05rem !important;
+        }
+
+        /* Modal Anti-Crushing Rules */
         .admin-compact .efficiency-modal-backdrop {
             padding: 1rem !important;
         }
@@ -84,61 +293,115 @@
         }
     </style>
 
-    <div class="order-list-compact space-y-4">
-        {{-- Hero Header (Selaras dengan Create HPP & halaman admin WOMS lainnya) --}}
-        <section class="order-list-hero rounded-[1.35rem] border border-blue-100 bg-blue-50 px-5 py-4 shadow-sm">
-            <div class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-                <div class="flex items-center gap-4">
-                    <span class="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-white text-blue-600 shadow-sm ring-1 ring-blue-200">
-                        <i data-lucide="recycle" class="h-[18px] w-[18px]"></i>
+    <div class="eff-exec-shell order-list-compact space-y-3.5">
+        {{-- Dark Navy Executive Hero Banner (Selaras Gambar 1 & Dashboard Biaya Jasa) --}}
+        <section class="eff-hero shadow-sm">
+            <div class="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
+                <div class="flex items-start gap-3.5">
+                    <span class="eff-hero-icon mt-0.5 inline-flex shrink-0 items-center justify-center">
+                        <i data-lucide="recycle" class="h-5 w-5"></i>
                     </span>
-                    <div>
-                        <h1 class="text-[1.3rem] font-bold leading-none tracking-tight text-slate-900">Efisiensi &amp; Material Bekas</h1>
-                        <p class="mt-1 text-[11px] text-slate-600">Rekapitulasi Material Bekas (Scrap), Fabrikasi BMS, Consumable Bulanan, &amp; Biaya OS</p>
+                    <div class="min-w-0 space-y-2.5">
+                        <div>
+                            <h1 class="text-base font-extrabold uppercase tracking-tight text-white sm:text-lg">Efisiensi &amp; Material Bekas</h1>
+                            <p class="mt-0.5 text-xs text-slate-300">Monitoring Material Bekas (Scrap), Fabrikasi BMS, Consumable &amp; Biaya OS</p>
+                        </div>
+
+                        {{-- Inline Pill Filters --}}
+                        <form method="GET" action="{{ route('admin.efficiency.index') }}" class="flex flex-wrap items-center gap-2">
+                            <input type="hidden" name="tab" value="{{ $activeTab }}">
+                            <label class="eff-pill-filter">
+                                <span class="text-slate-500">TAHUN:</span>
+                                <select name="year" onchange="this.form.submit()">
+                                    @foreach ($yearOptions as $yOpt)
+                                        <option value="{{ $yOpt }}" @selected($year === $yOpt)>{{ $yOpt }}</option>
+                                    @endforeach
+                                </select>
+                            </label>
+                            <label class="eff-pill-filter">
+                                <span class="text-slate-500">BULAN:</span>
+                                <select name="month" onchange="this.form.submit()">
+                                    @foreach ($monthOptions as $mNum => $mName)
+                                        <option value="{{ $mNum }}" @selected($month === $mNum)>{{ $mName }}</option>
+                                    @endforeach
+                                </select>
+                            </label>
+                            <label class="eff-pill-filter">
+                                <span class="text-slate-500">TIPE:</span>
+                                <select name="tipe" onchange="this.form.submit()">
+                                    <option value="all" @selected($tipe === 'all')>Semua</option>
+                                    <option value="bengkel" @selected($tipe === 'bengkel')>Bengkel</option>
+                                    <option value="jasa" @selected($tipe === 'jasa')>Jasa</option>
+                                </select>
+                            </label>
+                            <label class="eff-pill-filter">
+                                <span class="text-slate-500">SUMBER:</span>
+                                <select name="sumber" onchange="this.form.submit()">
+                                    <option value="all" @selected($currentSumber === 'all')>Semua</option>
+                                    <option value="material_bekas" @selected($currentSumber === 'material_bekas')>Scrap Bekas</option>
+                                    <option value="material_baru" @selected($currentSumber === 'material_baru')>Fabrikasi Baru</option>
+                                </select>
+                            </label>
+                            <noscript>
+                                <button type="submit" class="rounded-full bg-white px-3 py-1 text-xs font-bold text-slate-900">Terapkan</button>
+                            </noscript>
+                        </form>
                     </div>
                 </div>
 
-                <div class="flex flex-wrap items-center gap-2">
-                    <span class="inline-flex items-center gap-1.5 rounded-xl border border-blue-200 bg-white px-3 py-2 text-[11px] font-semibold text-blue-700 shadow-xs">
-                        <i data-lucide="calendar" class="h-3.5 w-3.5 text-blue-600"></i>
-                        {{ $monthOptions[$month] ?? $month }} {{ $year }}
-                    </span>
-                    <a
-                        href="{{ route('admin.efficiency.index', ['tab' => 'material-bekas', 'year' => $year, 'month' => $month, 'tipe' => $tipe, 'sumber' => $currentSumber, 'open_create' => 1]) }}"
-                        class="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2 text-[11px] font-semibold text-white shadow-xs transition hover:bg-blue-700"
-                    >
-                        <i data-lucide="plus-circle" class="h-[13px] w-[13px]"></i>
-                        Catat Material Bekas
-                    </a>
+                <div class="flex flex-wrap items-center justify-between gap-4 border-t border-white/10 pt-3 xl:justify-end xl:border-t-0 xl:pt-0">
+                    <div class="xl:border-r xl:border-white/15 xl:pr-4 xl:text-right">
+                        <div class="text-[10px] font-bold uppercase tracking-wider text-amber-300">EFISIENSI BERSIH ({{ strtoupper($monthOptions[$month] ?? $month) }} {{ $year }}):</div>
+                        <div class="mt-0.5 text-lg font-extrabold tracking-tight {{ $netSavingsHeader < 0 ? 'text-rose-300' : 'text-white' }} sm:text-xl">
+                            {{ $netSavingsHeader < 0 ? '- Rp '.number_format(abs($netSavingsHeader), 0, ',', '.') : 'Rp '.number_format($netSavingsHeader, 0, ',', '.') }}
+                        </div>
+                    </div>
+
+                    <div class="flex flex-wrap items-center gap-2">
+                        <a
+                            href="{{ route('admin.efficiency.pdf.combined', ['year' => $year, 'month' => $month, 'tipe' => $tipe, 'sumber' => $currentSumber]) }}"
+                            target="_blank"
+                            rel="noopener"
+                            class="eff-hero-btn-light inline-flex items-center gap-1.5 shadow-xs transition hover:bg-slate-100"
+                        >
+                            <i data-lucide="file-text" class="h-3.5 w-3.5 text-slate-700"></i>
+                            Cetak PDF
+                        </a>
+                        <a
+                            href="{{ route('admin.efficiency.index', ['tab' => 'material-bekas', 'year' => $year, 'month' => $month, 'tipe' => $tipe, 'sumber' => $currentSumber, 'open_create' => 1]) }}"
+                            class="eff-hero-btn-primary inline-flex items-center gap-1.5 shadow-xs transition"
+                        >
+                            <i data-lucide="plus" class="h-3.5 w-3.5"></i>
+                            Catat Material
+                        </a>
+                    </div>
                 </div>
             </div>
         </section>
 
-        {{-- Navigation Tabs (Selaras dengan tab Create HPP) --}}
-        <div class="rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
-            <nav class="overflow-x-auto" aria-label="Menu Efisiensi & Material Bekas">
-                <div class="flex min-w-max items-center gap-1.5">
-                    @foreach ($tabs as $tabKey => $tabMeta)
-                        @php
-                            $isActive = $activeTab === $tabKey;
-                        @endphp
-                        <a
-                            href="{{ route('admin.efficiency.index', ['tab' => $tabKey, 'year' => $year, 'month' => $month, 'tipe' => $tipe, 'sumber' => $currentSumber]) }}"
-                            @if ($isActive) aria-current="page" @endif
-                            class="inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-[11px] font-semibold transition {{ $isActive ? 'border-blue-600 bg-blue-600 text-white shadow-xs' : 'border-slate-200 bg-white text-slate-600 hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700' }}"
-                        >
-                            <i data-lucide="{{ $tabMeta['icon'] }}" class="h-3.5 w-3.5"></i>
-                            <span>{{ $tabMeta['label'] }}</span>
-                            @if ($tabMeta['count'] !== null)
-                                <span class="inline-flex min-w-5 items-center justify-center rounded-full px-1.5 py-0.5 text-[9px] font-bold {{ $isActive ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-500' }}">
-                                    {{ $tabMeta['count'] }}
-                                </span>
-                            @endif
-                        </a>
-                    @endforeach
-                </div>
-            </nav>
-        </div>
+        {{-- Pill Navigation Tabs (Selaras Gambar 1) --}}
+        <nav class="overflow-x-auto pb-0.5" aria-label="Menu Efisiensi & Material Bekas">
+            <div class="flex min-w-max items-center gap-2">
+                @foreach ($tabs as $tabKey => $tabMeta)
+                    @php
+                        $isActive = $activeTab === $tabKey;
+                    @endphp
+                    <a
+                        href="{{ route('admin.efficiency.index', ['tab' => $tabKey, 'year' => $year, 'month' => $month, 'tipe' => $tipe, 'sumber' => $currentSumber]) }}"
+                        @if ($isActive) aria-current="page" @endif
+                        class="eff-tab-pill inline-flex items-center gap-1.5 border transition {{ $isActive ? 'eff-tab-pill-active shadow-xs' : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900' }}"
+                    >
+                        <i data-lucide="{{ $tabMeta['icon'] }}" class="h-3.5 w-3.5"></i>
+                        <span>{{ $tabMeta['label'] }}</span>
+                        @if ($tabMeta['count'] !== null)
+                            <span class="inline-flex min-w-5 items-center justify-center rounded-full px-1.5 py-0.5 text-[10px] font-bold {{ $isActive ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600' }}">
+                                {{ $tabMeta['count'] }}
+                            </span>
+                        @endif
+                    </a>
+                @endforeach
+            </div>
+        </nav>
 
         @if ($flashSuccess)
             <div class="flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-medium text-emerald-800">

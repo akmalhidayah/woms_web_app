@@ -281,7 +281,7 @@
                 PROGNOSA OVERHAUL
             </h2>
 
-            <div class="relative mt-4 h-[220px] min-w-0 w-full flex-none overflow-hidden">
+            <div class="relative mt-4 min-h-[240px] min-w-0 w-full flex-1 overflow-hidden">
                 <canvas
                     id="overhaulPrognosisChart"
                     class="h-full w-full"

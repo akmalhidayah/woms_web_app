@@ -474,10 +474,11 @@ class WorkshopEfficiencyTest extends TestCase
         $this->actingAs($superAdmin)
             ->get(route('admin.efficiency.index', ['tab' => 'dashboard', 'year' => 2026, 'month' => 12]))
             ->assertOk()
+            ->assertSee('GENERAL EFISIENSI &amp; MATERIAL BEKAS', false)
             ->assertSee('MATERIAL BEKAS (SCRAP)')
             ->assertSee('PENGHEMATAN BIAYA')
             ->assertSee('CONSUMABLE BULANAN')
-            ->assertSee('TOP CONSUMABLE BULAN INI')
+            ->assertSee('TOP 5 CONSUMABLE BULAN INI')
             ->assertSee('PEMAKAIAN MATERIAL BEKAS TERBARU');
 
         $this->actingAs($superAdmin)

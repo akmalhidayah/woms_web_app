@@ -636,6 +636,16 @@
         }
     }
 
+    .overhaul-panel {
+        display: flex;
+        flex-direction: column;
+    }
+
+    .overhaul-panel > div {
+        flex: 1 1 auto;
+        min-height: 15rem;
+    }
+
     @container (min-width: 56rem) {
         .dashboard-hero-finance {
             grid-template-columns: minmax(0, 1.05fr) minmax(0, 1.08fr) auto;
@@ -655,6 +665,29 @@
 
         .dashboard-columns {
             grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+        }
+
+        .right-cost-column {
+            align-content: stretch;
+            grid-template-rows: repeat(2, minmax(0, 1fr));
+        }
+
+        .right-cost-column > .dashboard-panel {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .right-cost-column > .dashboard-panel > section {
+            display: flex;
+            flex: 1 1 auto;
+            flex-direction: column;
+            min-height: 0;
+        }
+
+        .right-cost-column .dashboard-chart-outstanding {
+            flex: 1 1 auto;
+            height: auto;
+            min-height: clamp(12rem, 18cqw, 15rem);
         }
     }
 </style>

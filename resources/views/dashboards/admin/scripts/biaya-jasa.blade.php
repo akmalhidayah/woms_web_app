@@ -433,9 +433,12 @@
             }
 
             function renderOverhaulPrognosisChart(rows) {
+                if (!overhaulPrognosisCanvas) return;
+
                 const safeRows = Array.isArray(rows) ? rows : [];
                 const labels = safeRows.map(item => item.label);
                 const amounts = safeRows.map(item => Number(item.amount || 0));
+                const hasPositiveOverhaul = amounts.some(value => value > 0);
 
                 const overhaulValueLabels = {
                     id: 'overhaulValueLabels',
@@ -444,14 +447,14 @@
                         const metadata = chart.getDatasetMeta(0);
 
                         ctx.save();
-                        ctx.fillStyle = '#334155';
-                        ctx.font = '600 10px sans-serif';
+                        ctx.fillStyle = chartColors.general;
+                        ctx.font = '700 10px sans-serif';
                         ctx.textAlign = 'center';
                         ctx.textBaseline = 'bottom';
 
                         metadata.data.forEach((bar, index) => {
-                            const y = Math.max(chartArea.top + 12, bar.y - 6);
-                            ctx.fillText(formatRupiah(amounts[index]), bar.x, y);
+                            const y = Math.max(chartArea.top + 10, bar.y - 5);
+                            ctx.fillText(compactRupiah(amounts[index]), bar.x, y);
                         });
 
                         ctx.restore();
@@ -473,21 +476,29 @@
                     options: {
                         responsive: true,
                         maintainAspectRatio: false,
+                        layout: { padding: { top: 20 } },
                         scales: {
                             x: {
                                 grid: { display: false },
                                 border: { display: false },
                                 ticks: {
-                                    color: '#475569',
-                                    font: { size: 10 },
+                                    color: chartAxisColor,
+                                    font: { size: 10, weight: '600' },
+                                    maxRotation: 0,
+                                    autoSkip: false,
                                 },
                             },
                             y: {
                                 beginAtZero: true,
-                                display: false,
-                                grid: { display: false },
+                                min: 0,
+                                ...(hasPositiveOverhaul ? { grace: '15%' } : { max: 1000000000 }),
                                 border: { display: false },
-                                grace: '15%',
+                                grid: { color: chartGridColor },
+                                ticks: {
+                                    color: chartAxisColor,
+                                    maxTicksLimit: 5,
+                                    callback: value => compactRupiah(value),
+                                },
                             },
                         },
                         plugins: {

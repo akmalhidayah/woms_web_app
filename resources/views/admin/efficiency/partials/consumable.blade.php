@@ -149,8 +149,8 @@
     </div>
 
     {{-- Panel Biaya Tenaga Kerja OS --}}
-    <section id="panel-biaya-os" class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50/80 px-5 py-3.5">
+    <section id="panel-biaya-os" class="efficiency-os-panel overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div class="efficiency-os-header flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50/80 px-5 py-3.5">
             <div>
                 <h2 class="text-xs font-bold uppercase tracking-wider text-slate-800">Biaya Tenaga Kerja Outsourcing (Gaji &amp; Lembur OS) — {{ $monthOptions[$month] ?? $month }} {{ $year }}</h2>
                 <p class="mt-0.5 text-[11px] text-slate-500">Rumus otomatis: <code>(Jumlah Personil &times; Gaji Pokok) + Lembur Fabrikasi + Lembur Refurbish</code></p>
@@ -177,7 +177,7 @@
             </form>
         </div>
 
-        <form method="POST" action="{{ route('admin.efficiency.os-cost.upsert') }}" class="p-4 text-xs">
+        <form method="POST" action="{{ route('admin.efficiency.os-cost.upsert') }}" class="efficiency-os-body p-4 text-xs">
             @csrf
             <input type="hidden" name="year" value="{{ $year }}">
             <input type="hidden" name="month" value="{{ $month }}">
@@ -409,78 +409,120 @@
     </div>
 
     {{-- Modal Tambah / Edit Consumable --}}
-    <div x-show="modalOpen" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-3 backdrop-blur-[1px]" @keydown.escape.window="modalOpen = false">
-        <div class="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-2xl" @click.outside="modalOpen = false">
-            <div class="flex items-center justify-between border-b border-blue-100 bg-blue-50 px-5 py-3.5">
-                <h2 class="text-sm font-bold text-slate-900" x-text="editMode ? 'Edit Pemakaian Consumable' : 'Catat Pemakaian Consumable Bengkel'"></h2>
-                <button type="button" @click="modalOpen = false" class="rounded-lg border border-blue-200 bg-white p-1.5 text-slate-500 hover:text-slate-900">
+    <div
+        x-show="modalOpen"
+        x-cloak
+        x-transition.opacity.duration.150ms
+        class="efficiency-modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-4 backdrop-blur-[2px] sm:p-6"
+        @keydown.escape.window="modalOpen = false"
+    >
+        <div class="efficiency-modal flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl" @click.outside="modalOpen = false">
+            <div class="efficiency-modal-header flex shrink-0 items-center justify-between gap-4 bg-gradient-to-r from-[#1e3a8a] via-[#1d4ed8] to-[#2563eb] px-6 py-4 text-white">
+                <div class="flex items-center gap-3.5">
+                    <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/15 text-white ring-1 ring-white/25">
+                        <i data-lucide="flame" class="h-5 w-5"></i>
+                    </div>
+                    <div>
+                        <h2 class="text-base font-bold tracking-tight text-white sm:text-lg" x-text="editMode ? 'Edit Pemakaian Consumable' : 'Catat Pemakaian Consumable Bengkel'"></h2>
+                        <p class="mt-0.5 text-xs text-blue-100">Pilih barang dari Master Harga atau ketik manual untuk mencatat consumable harian bengkel</p>
+                    </div>
+                </div>
+                <button type="button" @click="modalOpen = false" class="efficiency-close-btn flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white/10 text-white ring-1 ring-white/20 transition hover:bg-white/20" aria-label="Tutup modal">
                     <i data-lucide="x" class="h-4 w-4"></i>
                 </button>
             </div>
 
-            <form method="POST" :action="formAction" class="space-y-3 p-5 text-xs">
+            <form method="POST" :action="formAction" class="flex min-h-0 flex-1 flex-col">
                 @csrf
                 <template x-if="editMode">
                     <input type="hidden" name="_method" value="PUT">
                 </template>
 
-                <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <div>
-                        <label class="mb-1 block font-semibold text-slate-700">Tanggal *</label>
-                        <input type="date" name="tanggal" x-model="form.tanggal" required class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 focus:border-blue-500 focus:outline-none">
+                <div class="efficiency-modal-body flex-1 space-y-5 overflow-y-auto px-6 py-5">
+                    <p class="text-xs text-slate-500"><span class="font-bold text-rose-500">*</span> Isian wajib diisi &nbsp;&middot;&nbsp; Total biaya dihitung otomatis dari Qty &times; Harga Satuan.</p>
+
+                    <div class="efficiency-modal-section space-y-4 rounded-xl border border-blue-100 bg-blue-50/40 p-4 sm:p-5">
+                        <div class="flex items-center gap-2 border-b border-blue-100/80 pb-2.5">
+                            <span class="inline-flex h-5 w-5 items-center justify-center rounded-full bg-blue-600 text-[11px] font-bold text-white">1</span>
+                            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-800">Detail Barang Consumable</h3>
+                        </div>
+
+                        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                            <div>
+                                <label class="mb-1.5 block text-xs font-semibold text-slate-700">Tanggal <span class="text-rose-500">*</span></label>
+                                <input type="date" name="tanggal" x-model="form.tanggal" required class="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-800 shadow-xs focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none">
+                            </div>
+                            <div>
+                                <label class="mb-1.5 block text-xs font-semibold text-slate-700">Pilih dari Master Harga (Opsional)</label>
+                                <select name="consumable_price_id" x-model="form.consumable_price_id" @change="onSelectMaster()" class="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-800 shadow-xs focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none">
+                                    <option value="">-- Ketik Manual / Pilih Barang --</option>
+                                    @foreach ($activeConsumablePrices as $cp)
+                                        <option value="{{ $cp->id }}">{{ $cp->nama_barang }} (Rp {{ number_format((float) $cp->harga_satuan, 0, ',', '.') }}/{{ $cp->satuan }})</option>
+                                    @endforeach
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                            <div>
+                                <label class="mb-1.5 block text-xs font-semibold text-slate-700">Nama Barang Consumable <span class="text-rose-500">*</span></label>
+                                <input type="text" name="nama_barang" x-model="form.nama_barang" required placeholder="Contoh: KAPUR BESI / G.STONE 4 INCH" class="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-800 shadow-xs focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none">
+                            </div>
+                            <div>
+                                <label class="mb-1.5 block text-xs font-semibold text-slate-700">Kategori</label>
+                                <input type="text" name="kategori" x-model="form.kategori" placeholder="Kawat Las, Gerinda, Gas, Perlengkapan Las" class="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-800 shadow-xs focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none">
+                            </div>
+                        </div>
                     </div>
-                    <div>
-                        <label class="mb-1 block font-semibold text-slate-700">Pilih dari Master Harga (Opsional)</label>
-                        <select name="consumable_price_id" x-model="form.consumable_price_id" @change="onSelectMaster()" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 focus:border-blue-500 focus:outline-none">
-                            <option value="">-- Ketik Manual / Pilih Barang --</option>
-                            @foreach ($activeConsumablePrices as $cp)
-                                <option value="{{ $cp->id }}">{{ $cp->nama_barang }} (Rp {{ number_format((float) $cp->harga_satuan, 0, ',', '.') }}/{{ $cp->satuan }})</option>
-                            @endforeach
-                        </select>
+
+                    <div class="efficiency-modal-section space-y-4 rounded-xl border border-slate-200 bg-slate-50/80 p-4 sm:p-5">
+                        <div class="flex items-center gap-2 border-b border-slate-200/80 pb-2.5">
+                            <span class="inline-flex h-5 w-5 items-center justify-center rounded-full bg-blue-600 text-[11px] font-bold text-white">2</span>
+                            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-800">Jumlah &amp; Perhitungan Biaya</h3>
+                        </div>
+
+                        <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                            <div>
+                                <label class="mb-1.5 block text-xs font-semibold text-slate-700">Qty <span class="text-rose-500">*</span></label>
+                                <input type="number" step="0.001" min="0.001" name="qty" x-model="form.qty" required class="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-800 shadow-xs focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none">
+                            </div>
+                            <div>
+                                <label class="mb-1.5 block text-xs font-semibold text-slate-700">Satuan <span class="text-rose-500">*</span></label>
+                                <input type="text" name="satuan" x-model="form.satuan" required placeholder="Pcs / Kg / Tabung" class="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-800 shadow-xs focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none">
+                            </div>
+                            <div>
+                                <label class="mb-1.5 block text-xs font-semibold text-slate-700">Harga Satuan (Rp) <span class="text-rose-500">*</span></label>
+                                <input type="number" step="0.01" min="0" name="harga_satuan" x-model="form.harga_satuan" required class="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-800 shadow-xs focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none">
+                            </div>
+                        </div>
+
+                        <div class="efficiency-summary-bar flex items-center justify-between rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm">
+                            <span class="font-medium text-slate-700">Estimasi Total Biaya Consumable</span>
+                            <span class="text-base font-bold text-blue-700" x-text="formatRupiah(previewTotal())"></span>
+                        </div>
+                    </div>
+
+                    <div class="efficiency-modal-section space-y-4 rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
+                        <div class="flex items-center gap-2 border-b border-slate-100 pb-2.5">
+                            <span class="inline-flex h-5 w-5 items-center justify-center rounded-full bg-slate-500 text-[11px] font-bold text-white">3</span>
+                            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-800">Keterangan Penggunaan</h3>
+                        </div>
+
+                        <div>
+                            <label class="mb-1.5 block text-xs font-semibold text-slate-700">Tujuan Penggunaan</label>
+                            <input type="text" name="tujuan_penggunaan" x-model="form.tujuan_penggunaan" placeholder="Contoh: Operasional harian Regu Fabrikasi" class="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-800 shadow-xs focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none">
+                        </div>
+
+                        <div>
+                            <label class="mb-1.5 block text-xs font-semibold text-slate-700">Catatan</label>
+                            <textarea name="catatan" x-model="form.catatan" rows="2" placeholder="Catatan tambahan bila diperlukan..." class="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-800 shadow-xs focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none"></textarea>
+                        </div>
                     </div>
                 </div>
 
-                <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <div>
-                        <label class="mb-1 block font-semibold text-slate-700">Nama Barang Consumable *</label>
-                        <input type="text" name="nama_barang" x-model="form.nama_barang" required placeholder="Contoh: KAPUR BESI / G.STONE 4 INCH" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 focus:border-blue-500 focus:outline-none">
-                    </div>
-                    <div>
-                        <label class="mb-1 block font-semibold text-slate-700">Kategori</label>
-                        <input type="text" name="kategori" x-model="form.kategori" placeholder="Kawat Las, Gerinda, Gas, Perlengkapan Las" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 focus:border-blue-500 focus:outline-none">
-                    </div>
-                </div>
-
-                <div class="grid grid-cols-3 gap-3">
-                    <div>
-                        <label class="mb-1 block font-semibold text-slate-700">Qty *</label>
-                        <input type="number" step="0.001" min="0.001" name="qty" x-model="form.qty" required class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 focus:border-blue-500 focus:outline-none">
-                    </div>
-                    <div>
-                        <label class="mb-1 block font-semibold text-slate-700">Satuan *</label>
-                        <input type="text" name="satuan" x-model="form.satuan" required placeholder="Pcs / Kg / Tabung" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 focus:border-blue-500 focus:outline-none">
-                    </div>
-                    <div>
-                        <label class="mb-1 block font-semibold text-slate-700">Harga Satuan (Rp) *</label>
-                        <input type="number" step="0.01" min="0" name="harga_satuan" x-model="form.harga_satuan" required class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 focus:border-blue-500 focus:outline-none">
-                    </div>
-                </div>
-
-                <div class="rounded-lg border border-blue-100 bg-blue-50 px-3 py-2 text-right font-bold text-blue-800" x-text="'Total Biaya: ' + formatRupiah(previewTotal())"></div>
-
-                <div>
-                    <label class="mb-1 block font-semibold text-slate-700">Tujuan Penggunaan</label>
-                    <input type="text" name="tujuan_penggunaan" x-model="form.tujuan_penggunaan" placeholder="Contoh: Operasional harian Regu Fabrikasi" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 focus:border-blue-500 focus:outline-none">
-                </div>
-
-                <div>
-                    <label class="mb-1 block font-semibold text-slate-700">Catatan</label>
-                    <textarea name="catatan" x-model="form.catatan" rows="2" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 focus:border-blue-500 focus:outline-none"></textarea>
-                </div>
-
-                <div class="flex items-center justify-end gap-2 border-t border-slate-200 pt-3">
-                    <button type="button" @click="modalOpen = false" class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">Batal</button>
-                    <button type="submit" class="rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-blue-700" x-text="editMode ? 'Simpan Perubahan' : 'Simpan Consumable'"></button>
+                <div class="efficiency-modal-footer flex shrink-0 items-center justify-end gap-3 border-t border-slate-200 bg-slate-50 px-6 py-4">
+                    <button type="button" @click="modalOpen = false" class="efficiency-btn rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-100">Batal</button>
+                    <button type="submit" class="efficiency-btn rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-blue-700" x-text="editMode ? 'Simpan Perubahan' : 'Simpan Consumable'"></button>
                 </div>
             </form>
         </div>

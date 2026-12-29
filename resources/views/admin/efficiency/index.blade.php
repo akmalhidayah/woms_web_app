@@ -11,6 +11,79 @@
         $flashSuccess = session('success') ?? session('status');
     @endphp
 
+    <style>
+        .admin-compact .efficiency-modal-backdrop {
+            padding: 1rem !important;
+        }
+        @media (min-width: 640px) {
+            .admin-compact .efficiency-modal-backdrop {
+                padding: 1.5rem !important;
+            }
+        }
+        .admin-compact .efficiency-modal-backdrop .efficiency-modal {
+            border-radius: 1rem !important;
+            font-size: 0.875rem !important;
+        }
+        .admin-compact .efficiency-modal-backdrop .efficiency-modal .efficiency-modal-header {
+            padding: 1.15rem 1.5rem !important;
+        }
+        .admin-compact .efficiency-modal-backdrop .efficiency-modal .efficiency-modal-body {
+            padding: 1.5rem !important;
+        }
+        .admin-compact .efficiency-modal-backdrop .efficiency-modal .efficiency-modal-section {
+            padding: 1.25rem !important;
+            border-radius: 0.875rem !important;
+        }
+        .admin-compact .efficiency-modal-backdrop .efficiency-modal .efficiency-modal-footer {
+            padding: 1rem 1.5rem !important;
+        }
+        .admin-compact .efficiency-modal-backdrop .efficiency-modal .efficiency-summary-bar {
+            padding: 0.9rem 1.2rem !important;
+            border-radius: 0.75rem !important;
+        }
+        .admin-compact .efficiency-modal-backdrop .efficiency-modal input:not([type="checkbox"]):not([type="radio"]),
+        .admin-compact .efficiency-modal-backdrop .efficiency-modal select,
+        .admin-compact .efficiency-modal-backdrop .efficiency-modal textarea,
+        .admin-compact .efficiency-os-panel input:not([type="checkbox"]):not([type="radio"]),
+        .admin-compact .efficiency-os-panel select,
+        .admin-compact .efficiency-os-panel textarea {
+            font-size: 0.875rem !important;
+            line-height: 1.35rem !important;
+            padding: 0.625rem 0.875rem !important;
+            border-radius: 0.5rem !important;
+            min-height: 2.65rem;
+        }
+        .admin-compact .efficiency-modal-backdrop .efficiency-modal select,
+        .admin-compact .efficiency-os-panel select {
+            padding-right: 2.25rem !important;
+        }
+        .admin-compact .efficiency-modal-backdrop .efficiency-modal textarea {
+            min-height: 4.75rem;
+        }
+        .admin-compact .efficiency-modal-backdrop .efficiency-modal .efficiency-btn {
+            padding: 0.625rem 1.2rem !important;
+            font-size: 0.85rem !important;
+            line-height: 1.25rem !important;
+            border-radius: 0.5rem !important;
+        }
+        .admin-compact .efficiency-modal-backdrop .efficiency-modal .efficiency-pill {
+            padding: 0.45rem 0.9rem !important;
+            font-size: 0.78rem !important;
+            line-height: 1.15rem !important;
+        }
+        .admin-compact .efficiency-modal-backdrop .efficiency-modal .efficiency-close-btn {
+            padding: 0 !important;
+            width: 2.25rem !important;
+            height: 2.25rem !important;
+        }
+        .admin-compact .efficiency-os-panel .efficiency-os-header {
+            padding: 1rem 1.25rem !important;
+        }
+        .admin-compact .efficiency-os-panel .efficiency-os-body {
+            padding: 1.25rem !important;
+        }
+    </style>
+
     <div class="order-list-compact space-y-4">
         {{-- Hero Header (Selaras dengan Create HPP & halaman admin WOMS lainnya) --}}
         <section class="order-list-hero rounded-[1.35rem] border border-blue-100 bg-blue-50 px-5 py-4 shadow-sm">

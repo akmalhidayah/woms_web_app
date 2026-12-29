@@ -3,9 +3,13 @@
 namespace Tests\Feature\Admin;
 
 use App\Domain\Orders\Enums\OrderUserNoteStatus;
+use App\Http\Controllers\Admin\WorkshopEfficiencyController;
 use App\Models\AdminRoleMenuAccess;
+use App\Models\Department;
 use App\Models\Order;
 use App\Models\ScrapMaterialUsage;
+use App\Models\UnitWork;
+use App\Models\UnitWorkSection;
 use App\Models\User;
 use App\Models\WorkshopConsumablePrice;
 use App\Models\WorkshopConsumableUsage;
@@ -18,6 +22,7 @@ use App\Support\AdminMenuRegistry;
 use Database\Seeders\WorkshopEfficiencyMasterSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Mockery\MockInterface;
+use ReflectionMethod;
 use Tests\TestCase;
 
 class WorkshopEfficiencyTest extends TestCase
@@ -600,5 +605,38 @@ class WorkshopEfficiencyTest extends TestCase
         $extraZero->refresh();
         $this->assertSame(25000.0, (float) $extraZero->harga_satuan);
         $this->assertSame(25000.0, (float) $extraZero->total_biaya);
+    }
+
+    public function test_pdf_resolves_machine_workshop_manager_instead_of_other_workshop_section_manager(): void
+    {
+        $otherManager = User::factory()->create([
+            'name' => 'Manager Seksi Lain',
+            'role' => User::ROLE_APPROVER,
+        ]);
+        $machineWorkshopManager = User::factory()->create([
+            'name' => 'Manager Machine Workshop Asli',
+            'role' => User::ROLE_APPROVER,
+        ]);
+
+        $department = Department::query()->create(['name' => 'Dept. of Project Management & Main Support']);
+        $workshopUnit = UnitWork::query()->create([
+            'department_id' => $department->id,
+            'name' => 'Workshop',
+        ]);
+        UnitWorkSection::query()->create([
+            'unit_work_id' => $workshopUnit->id,
+            'name' => 'Electrical Workshop',
+            'manager_id' => $otherManager->id,
+        ]);
+        UnitWorkSection::query()->create([
+            'unit_work_id' => $workshopUnit->id,
+            'name' => 'Machine Workshop',
+            'manager_id' => $machineWorkshopManager->id,
+        ]);
+
+        $controller = app(WorkshopEfficiencyController::class);
+        $method = new ReflectionMethod($controller, 'resolveWorkshopManagerName');
+
+        $this->assertSame('Manager Machine Workshop Asli', $method->invoke($controller));
     }
 }

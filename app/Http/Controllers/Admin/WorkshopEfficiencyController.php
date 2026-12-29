@@ -8,7 +8,7 @@ use App\Exceptions\AppSheet\GoogleSheetsException;
 use App\Http\Controllers\Controller;
 use App\Models\Order;
 use App\Models\ScrapMaterialUsage;
-use App\Models\UnitWork;
+use App\Models\UnitWorkSection;
 use App\Models\WorkshopConsumablePrice;
 use App\Models\WorkshopConsumableUsage;
 use App\Models\WorkshopOsLaborCost;
@@ -1251,19 +1251,26 @@ class WorkshopEfficiencyController extends Controller
 
     private function resolveWorkshopManagerName(): string
     {
-        $unit = UnitWork::query()
-            ->with('sections.manager:id,name')
-            ->where('name', 'like', '%Workshop%')
+        $machineWorkshopSection = UnitWorkSection::query()
+            ->with('manager:id,name')
+            ->where('name', 'Machine Workshop')
+            ->whereHas('unitWork', fn ($query) => $query->where('name', 'Workshop'))
             ->first();
 
-        if ($unit) {
-            foreach ($unit->sections as $section) {
-                if (filled($section->manager?->name)) {
-                    return (string) $section->manager->name;
-                }
-            }
+        if (filled($machineWorkshopSection?->manager?->name)) {
+            return (string) $machineWorkshopSection->manager->name;
         }
 
-        return 'Manager of Workshop';
+        $fallbackSection = UnitWorkSection::query()
+            ->with('manager:id,name')
+            ->where('name', 'like', '%Machine Workshop%')
+            ->whereNotNull('manager_id')
+            ->first();
+
+        if (filled($fallbackSection?->manager?->name)) {
+            return (string) $fallbackSection->manager->name;
+        }
+
+        return '( ........................................ )';
     }
 }

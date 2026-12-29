@@ -29,6 +29,8 @@ class HistoryConsumableSyncService
         'E 7018;3,2MM' => 'ELECTRODA 7018',
         'CARBON GOUGIN' => 'CARBON GOUGING',
         'GRINDING STONE: 4IN' => 'G.STONE 4 INCH',
+        'BATU GERINDA 4 INCH' => 'G.STONE 4 INCH',
+        'BATU GERINDA 7 INCH' => 'G.STONE 7 INCH',
         'DISC,GRINDER:DC;178X6X22.2MM;AO;24G(7 INCH)' => 'G.STONE 7 INCH',
         'DISC,CUTTING:14 INCH OD' => 'DISC CUTTING 14 INCH',
     ];
@@ -243,6 +245,111 @@ class HistoryConsumableSyncService
         return [
             'updated' => $updated,
             'remaining_unpriced' => $remaining,
+        ];
+    }
+
+    /**
+     * Simpan/perbarui harga consumable ke Master Harga (termasuk UID AppSheet jika ada)
+     * dan terapkan harga tersebut ke transaksi barang yang sama pada bulan & tahun terpilih.
+     *
+     * @return array{master: ?WorkshopConsumablePrice, updated_count: int}
+     */
+    public function syncPriceToMasterAndMonth(
+        int $year,
+        int $month,
+        string $namaBarang,
+        ?string $uidAppsheet,
+        ?string $kategori,
+        string $satuan,
+        float $hargaSatuan,
+        bool $overwriteNonZero = true,
+    ): array {
+        $cleanName = trim($namaBarang);
+        $cleanUid = trim((string) ($uidAppsheet ?? '')) ?: null;
+        $cleanKategori = trim((string) ($kategori ?? '')) ?: 'Consumable Bengkel';
+        $cleanSatuan = trim($satuan) ?: 'Pcs';
+        $roundedPrice = round(max(0.0, $hargaSatuan), 2);
+
+        $uidKey = $this->normalizeKey($cleanUid);
+        $nameKey = $this->normalizeKey($cleanName);
+
+        $master = null;
+        if ($cleanName !== '') {
+            $allMasters = WorkshopConsumablePrice::query()->get();
+
+            if ($uidKey !== '') {
+                $master = $allMasters->first(
+                    fn (WorkshopConsumablePrice $p): bool => $this->normalizeKey($p->uid_appsheet) === $uidKey,
+                );
+            }
+
+            if ($master === null && $nameKey !== '') {
+                $master = $allMasters->first(
+                    fn (WorkshopConsumablePrice $p): bool => $this->normalizeKey($p->nama_barang) === $nameKey,
+                );
+            }
+
+            if ($master !== null) {
+                $master->update([
+                    'uid_appsheet' => $master->uid_appsheet ?: $cleanUid,
+                    'kategori' => $cleanKategori ?: $master->kategori,
+                    'satuan' => $cleanSatuan,
+                    'harga_satuan' => $roundedPrice,
+                    'is_active' => true,
+                ]);
+            } elseif ($roundedPrice > 0) {
+                $master = WorkshopConsumablePrice::query()->create([
+                    'uid_appsheet' => $cleanUid,
+                    'nama_barang' => $cleanName,
+                    'kategori' => $cleanKategori,
+                    'satuan' => $cleanSatuan,
+                    'harga_satuan' => $roundedPrice,
+                    'is_active' => true,
+                ]);
+            }
+        }
+
+        $monthRows = WorkshopConsumableUsage::query()
+            ->whereYear('tanggal', $year)
+            ->whereMonth('tanggal', $month)
+            ->get();
+
+        $updatedCount = 0;
+
+        foreach ($monthRows as $row) {
+            $rowUidKey = $this->normalizeKey($row->uid_appsheet);
+            $rowNameKey = $this->normalizeKey($row->nama_barang);
+
+            $isSameItem = ($uidKey !== '' && $rowUidKey !== '' && $rowUidKey === $uidKey)
+                || ($nameKey !== '' && $rowNameKey === $nameKey);
+
+            if (! $isSameItem) {
+                continue;
+            }
+
+            if (! $overwriteNonZero && (float) $row->harga_satuan > 0) {
+                if ($master !== null && $row->consumable_price_id === null) {
+                    $row->update(['consumable_price_id' => $master->id]);
+                }
+
+                continue;
+            }
+
+            $qty = round((float) $row->qty, 3);
+            $row->update([
+                'consumable_price_id' => $master?->id ?? $row->consumable_price_id,
+                'uid_appsheet' => $row->uid_appsheet ?: $cleanUid,
+                'kategori' => $cleanKategori ?: $row->kategori,
+                'satuan' => $cleanSatuan,
+                'harga_satuan' => $roundedPrice,
+                'total_biaya' => round($qty * $roundedPrice, 2),
+            ]);
+            $updatedCount++;
+        }
+
+        return [
+            'master' => $master,
+            'updated_count' => $updatedCount,
         ];
     }
 

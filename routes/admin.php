@@ -178,6 +178,7 @@ Route::middleware(['auth'])->group(function () {
             Route::delete('consumable/{consumableUsage}', [WorkshopEfficiencyController::class, 'destroyConsumable'])->whereNumber('consumableUsage')->name('consumable.destroy');
             Route::post('consumable/sync-history', [WorkshopEfficiencyController::class, 'syncHistoryConsumable'])->name('consumable.sync');
             Route::post('consumable/apply-master-prices', [WorkshopEfficiencyController::class, 'applyConsumableMasterPrices'])->name('consumable.apply-prices');
+            Route::post('consumable/set-item-price', [WorkshopEfficiencyController::class, 'setConsumableItemPrice'])->name('consumable.set-item-price');
 
             Route::post('biaya-os', [WorkshopEfficiencyController::class, 'upsertOsLaborCost'])->name('os-cost.upsert');
             Route::post('biaya-os/salin-sebelumnya', [WorkshopEfficiencyController::class, 'copyPreviousOsLaborCost'])->name('os-cost.copy-previous');

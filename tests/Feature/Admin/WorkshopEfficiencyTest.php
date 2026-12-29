@@ -493,4 +493,112 @@ class WorkshopEfficiencyTest extends TestCase
             $this->assertStringStartsWith('%PDF-', (string) $response->getContent());
         }
     }
+
+    public function test_consumable_grouped_view_merges_same_items_and_setting_price_syncs_master_and_all_rows(): void
+    {
+        $superAdmin = User::factory()->create([
+            'role' => User::ROLE_ADMIN,
+            'admin_role' => User::ADMIN_ROLE_SUPER_ADMIN,
+        ]);
+
+        $firstUsage = WorkshopConsumableUsage::query()->create([
+            'tanggal' => '2026-12-28',
+            'uid_appsheet' => 'BMS-C01',
+            'nama_barang' => 'METERAN 5M',
+            'kategori' => 'PERALATAN KHUSUS',
+            'satuan' => 'Pcs',
+            'qty' => 1,
+            'harga_satuan' => 0,
+            'total_biaya' => 0,
+            'sumber' => WorkshopConsumableUsage::SUMBER_HISTORY_CONSUMABLE,
+            'external_hash' => hash('sha256', 'meteran-1'),
+        ]);
+
+        WorkshopConsumableUsage::query()->create([
+            'tanggal' => '2026-12-17',
+            'uid_appsheet' => 'BMS-C01',
+            'nama_barang' => 'METERAN 5M',
+            'kategori' => 'PERALATAN KHUSUS',
+            'satuan' => 'Pcs',
+            'qty' => 2,
+            'harga_satuan' => 0,
+            'total_biaya' => 0,
+            'sumber' => WorkshopConsumableUsage::SUMBER_HISTORY_CONSUMABLE,
+            'external_hash' => hash('sha256', 'meteran-2'),
+        ]);
+
+        // Default grouped view merges the 2 transactions into 1 item row
+        $groupedResponse = $this->actingAs($superAdmin)
+            ->get(route('admin.efficiency.index', ['tab' => 'consumable', 'year' => 2026, 'month' => 12]))
+            ->assertOk()
+            ->assertSee('Rekap per Barang')
+            ->assertSee('Rincian Harian')
+            ->assertSee('METERAN 5M')
+            ->assertSee('2x');
+
+        $groupedItems = $groupedResponse->viewData('consumableGrouped');
+        $this->assertCount(1, $groupedItems);
+        $this->assertSame(3.0, (float) $groupedItems->first()['total_qty']);
+        $this->assertSame(2, $groupedItems->first()['transaksi_count']);
+
+        // Detail view shows both individual rows
+        $detailResponse = $this->actingAs($superAdmin)
+            ->get(route('admin.efficiency.index', ['tab' => 'consumable', 'year' => 2026, 'month' => 12, 'consumable_view' => 'detail']))
+            ->assertOk();
+        $this->assertSame(2, $detailResponse->viewData('consumableUsages')->total());
+
+        // Set item price once from grouped modal -> saves to Master Harga & updates all rows in month
+        $this->actingAs($superAdmin)
+            ->post(route('admin.efficiency.consumable.set-item-price'), [
+                'year' => 2026,
+                'month' => 12,
+                'nama_barang' => 'METERAN 5M',
+                'uid_appsheet' => 'BMS-C01',
+                'kategori' => 'PERALATAN KHUSUS',
+                'satuan' => 'Pcs',
+                'harga_satuan' => 20000,
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $this->assertDatabaseHas('workshop_consumable_prices', [
+            'uid_appsheet' => 'BMS-C01',
+            'nama_barang' => 'METERAN 5M',
+            'harga_satuan' => 20000.00,
+            'is_active' => 1,
+        ]);
+
+        $this->assertSame(0, WorkshopConsumableUsage::query()->where('nama_barang', 'METERAN 5M')->where('harga_satuan', '<=', 0)->count());
+        $this->assertSame(60000.0, round((float) WorkshopConsumableUsage::query()->where('nama_barang', 'METERAN 5M')->sum('total_biaya'), 2));
+
+        // Add another Rp 0 row later, edit 1 row with sync_to_master=1 -> auto-fills the other Rp 0 row too
+        $extraZero = WorkshopConsumableUsage::query()->create([
+            'tanggal' => '2026-12-29',
+            'uid_appsheet' => 'BMS-C01',
+            'nama_barang' => 'METERAN 5M',
+            'kategori' => 'PERALATAN KHUSUS',
+            'satuan' => 'Pcs',
+            'qty' => 1,
+            'harga_satuan' => 0,
+            'total_biaya' => 0,
+            'sumber' => WorkshopConsumableUsage::SUMBER_HISTORY_CONSUMABLE,
+            'external_hash' => hash('sha256', 'meteran-3'),
+        ]);
+
+        $this->actingAs($superAdmin)
+            ->put(route('admin.efficiency.consumable.update', $firstUsage), [
+                'tanggal' => '2026-12-28',
+                'nama_barang' => 'METERAN 5M',
+                'kategori' => 'PERALATAN KHUSUS',
+                'satuan' => 'Pcs',
+                'qty' => 1,
+                'harga_satuan' => 25000,
+                'sync_to_master' => 1,
+            ])
+            ->assertRedirect();
+
+        $extraZero->refresh();
+        $this->assertSame(25000.0, (float) $extraZero->harga_satuan);
+        $this->assertSame(25000.0, (float) $extraZero->total_biaya);
+    }
 }

@@ -129,11 +129,57 @@ class WorkshopEfficiencyController extends Controller
             'synced_count' => (clone $consumablePeriodQuery)->where('sumber', WorkshopConsumableUsage::SUMBER_HISTORY_CONSUMABLE)->count(),
         ];
 
-        $consumableUsages = $consumableFilteredQuery
+        $consumableView = $request->query('consumable_view') === 'detail' ? 'detail' : 'grouped';
+
+        $consumableUsages = (clone $consumableFilteredQuery)
             ->orderByDesc('tanggal')
             ->orderByDesc('id')
             ->paginate(25, ['*'], 'consumable_page')
             ->withQueryString();
+
+        $consumableGrouped = (clone $consumableFilteredQuery)
+            ->orderByDesc('tanggal')
+            ->orderByDesc('id')
+            ->get()
+            ->groupBy(function (WorkshopConsumableUsage $item): string {
+                $normalizedName = mb_strtoupper(preg_replace('/\s+/u', ' ', trim($item->nama_barang)) ?? trim($item->nama_barang));
+                $normalizedUnit = mb_strtoupper(trim((string) ($item->satuan ?: 'Pcs')));
+
+                return $normalizedName.'|'.$normalizedUnit;
+            })
+            ->map(function ($group): array {
+                /** @var WorkshopConsumableUsage $first */
+                $first = $group->first();
+                $totalQty = round((float) $group->sum(fn (WorkshopConsumableUsage $row): float => (float) $row->qty), 3);
+                $totalBiaya = round((float) $group->sum(fn (WorkshopConsumableUsage $row): float => (float) $row->total_biaya), 2);
+                $nonZeroRow = $group->first(fn (WorkshopConsumableUsage $row): bool => (float) $row->harga_satuan > 0);
+                $zeroPriceCount = $group->filter(fn (WorkshopConsumableUsage $row): bool => (float) $row->harga_satuan <= 0)->count();
+                $uidRow = $group->first(fn (WorkshopConsumableUsage $row): bool => trim((string) ($row->uid_appsheet ?? '')) !== '');
+                $priceIdRow = $group->first(fn (WorkshopConsumableUsage $row): bool => $row->consumable_price_id !== null);
+                $sources = $group->pluck('sumber')->filter()->unique()->values()->all();
+                $displayUnitPrice = $nonZeroRow !== null
+                    ? round((float) $nonZeroRow->harga_satuan, 2)
+                    : 0.0;
+
+                return [
+                    'nama_barang' => $first->nama_barang,
+                    'uid_appsheet' => $uidRow?->uid_appsheet,
+                    'consumable_price_id' => $priceIdRow?->consumable_price_id,
+                    'kategori' => $first->kategori ?: 'Consumable Bengkel',
+                    'satuan' => $first->satuan ?: 'Pcs',
+                    'transaksi_count' => $group->count(),
+                    'total_qty' => $totalQty,
+                    'harga_satuan' => $displayUnitPrice,
+                    'total_biaya' => $totalBiaya,
+                    'zero_price_count' => $zeroPriceCount,
+                    'has_missing_price' => $zeroPriceCount > 0,
+                    'sources' => $sources,
+                    'latest_date' => $first->tanggal?->format('d/m/Y') ?? '-',
+                    'latest_sort' => ($first->tanggal?->format('Y-m-d') ?? '0000-00-00').'-'.str_pad((string) $first->id, 10, '0', STR_PAD_LEFT),
+                ];
+            })
+            ->sortByDesc('latest_sort')
+            ->values();
 
         $osLaborCost = WorkshopOsLaborCost::query()
             ->where('year', $year)
@@ -204,6 +250,8 @@ class WorkshopEfficiencyController extends Controller
             'densityPresets' => ScrapWeightCalculator::densityPresets(),
             'standardProfileGroups' => ScrapWeightCalculator::standardProfileGroups(),
             'scrapUsages' => $scrapUsages,
+            'consumableView' => $consumableView,
+            'consumableGrouped' => $consumableGrouped,
             'consumableUsages' => $consumableUsages,
             'allReferencePrices' => $allReferencePrices,
             'referencePrices' => $referencePrices,
@@ -603,13 +651,87 @@ class WorkshopEfficiencyController extends Controller
             'catatan' => trim((string) ($validated['catatan'] ?? '')) ?: null,
         ]);
 
+        $message = 'Catatan pemakaian consumable berhasil diperbarui.';
+
+        if ($request->boolean('sync_to_master') && $hargaSatuan > 0) {
+            $syncResult = $this->syncService->syncPriceToMasterAndMonth(
+                $consumableUsage->tanggal->year,
+                $consumableUsage->tanggal->month,
+                $consumableUsage->nama_barang,
+                $consumableUsage->uid_appsheet,
+                $consumableUsage->kategori,
+                $consumableUsage->satuan,
+                $hargaSatuan,
+                false,
+            );
+
+            $message = $syncResult['updated_count'] > 0
+                ? sprintf(
+                    'Catatan diperbarui, harga disimpan ke Master Harga, dan otomatis diterapkan ke %d transaksi lain yang masih Rp 0 pada bulan ini.',
+                    $syncResult['updated_count'],
+                )
+                : 'Catatan diperbarui dan harga disimpan ke Master Harga Consumable.';
+        }
+
         return redirect()
             ->route('admin.efficiency.index', [
                 'tab' => 'consumable',
                 'year' => $consumableUsage->tanggal->year,
                 'month' => $consumableUsage->tanggal->month,
+                'consumable_view' => $request->input('_consumable_view', 'detail'),
             ])
-            ->with('success', 'Catatan pemakaian consumable berhasil diperbarui.');
+            ->with('success', $message);
+    }
+
+    public function setConsumableItemPrice(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'year' => ['required', 'integer', 'min:2020', 'max:2100'],
+            'month' => ['required', 'integer', 'min:1', 'max:12'],
+            'nama_barang' => ['required', 'string', 'max:255'],
+            'uid_appsheet' => ['nullable', 'string', 'max:100'],
+            'kategori' => ['nullable', 'string', 'max:100'],
+            'satuan' => ['required', 'string', 'max:40'],
+            'harga_satuan' => ['required', 'numeric', 'min:0', 'max:999999999999'],
+        ], [
+            'nama_barang.required' => 'Nama barang consumable wajib diisi.',
+            'satuan.required' => 'Satuan barang wajib diisi.',
+            'harga_satuan.required' => 'Harga satuan wajib diisi.',
+            'harga_satuan.min' => 'Harga satuan tidak boleh bernilai negatif.',
+        ]);
+
+        $year = (int) $validated['year'];
+        $month = (int) $validated['month'];
+        $hargaSatuan = round((float) $validated['harga_satuan'], 2);
+
+        $result = $this->syncService->syncPriceToMasterAndMonth(
+            $year,
+            $month,
+            $validated['nama_barang'],
+            $validated['uid_appsheet'] ?? null,
+            $validated['kategori'] ?? null,
+            $validated['satuan'],
+            $hargaSatuan,
+            true,
+        );
+
+        $periodLabel = WorkshopEfficiencyAnalyticsService::monthName($month).' '.$year;
+
+        return redirect()
+            ->route('admin.efficiency.index', [
+                'tab' => 'consumable',
+                'year' => $year,
+                'month' => $month,
+                'consumable_view' => $request->input('_consumable_view', 'grouped'),
+            ])
+            ->with('success', sprintf(
+                'Harga %s (Rp %s/%s) berhasil disimpan ke Master Harga dan diterapkan ke %d transaksi pada %s.',
+                trim($validated['nama_barang']),
+                number_format($hargaSatuan, 0, ',', '.'),
+                trim($validated['satuan']),
+                $result['updated_count'],
+                $periodLabel,
+            ));
     }
 
     public function destroyConsumable(WorkshopConsumableUsage $consumableUsage): RedirectResponse

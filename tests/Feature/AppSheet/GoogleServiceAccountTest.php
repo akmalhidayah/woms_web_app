@@ -44,7 +44,7 @@ class GoogleServiceAccountTest extends TestCase
         parent::tearDown();
     }
 
-    public function test_appsheet_pages_show_permanent_badge_and_hide_connect_buttons_when_service_account_is_active(): void
+    public function test_appsheet_pages_hide_google_badge_and_connect_buttons_when_service_account_is_active(): void
     {
         config(['services.google.service_account_json_path' => $this->createEphemeralServiceAccountFile()]);
 
@@ -65,21 +65,21 @@ class GoogleServiceAccountTest extends TestCase
         $this->actingAs($admin)
             ->get(route('admin.appsheet.history-consumable.index'))
             ->assertOk()
-            ->assertSee('Google Terhubung (Permanen)')
+            ->assertDontSee('Google Terhubung')
             ->assertDontSee('Hubungkan Ulang')
             ->assertDontSee('Hubungkan Google');
 
         $this->actingAs($admin)
             ->get(route('admin.appsheet.stock-consumable.index'))
             ->assertOk()
-            ->assertSee('Google Terhubung (Permanen)')
+            ->assertDontSee('Google Terhubung')
             ->assertDontSee('Hubungkan Ulang')
             ->assertDontSee('Hubungkan Google');
 
         $this->actingAs($admin)
             ->get(route('admin.daily-report.index'))
             ->assertOk()
-            ->assertSee('Google Terhubung (Permanen)')
+            ->assertDontSee('Google Terhubung')
             ->assertDontSee('Hubungkan Ulang')
             ->assertDontSee('Hubungkan Google');
     }

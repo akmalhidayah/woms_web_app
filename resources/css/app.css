@@ -310,8 +310,7 @@ select:focus[data-flux-control] {
     scrollbar-width: none;
 }
 
-html,
-body {
+html {
     overflow-y: auto;
     -ms-overflow-style: auto;
     scrollbar-width: auto;

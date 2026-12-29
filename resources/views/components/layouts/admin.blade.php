@@ -128,6 +128,15 @@
                 line-height: 1.35rem !important;
             }
 
+            /* Pastikan html menjadi satu-satunya viewport scroll container agar position: sticky pada topbar & hero bekerja di semua browser (termasuk tanpa rebuild Vite di cPanel) */
+            html {
+                overflow-y: auto !important;
+            }
+
+            body:not(.overflow-hidden):not([style*="overflow"]) {
+                overflow: visible !important;
+            }
+
             /* Shared Executive Sticky Hero, Pill Filters, & Full-Width Segmented Tabs */
             main:has(.woms-exec-page) {
                 background: #f2f5fa;
@@ -149,17 +158,21 @@
 
             @media (min-width: 48rem) and (max-width: 63.99rem) {
                 .admin-compact .woms-exec-hero {
+                    position: -webkit-sticky;
                     position: sticky;
-                    top: 5.9rem;
+                    top: 6.1rem;
                     z-index: 15;
+                    box-shadow: 0 -0.5rem 0 0 #ffffff, 0 8px 20px -10px rgba(13, 31, 56, 0.45);
                 }
             }
 
             @media (min-width: 64rem) {
                 .admin-compact .woms-exec-hero {
+                    position: -webkit-sticky;
                     position: sticky;
-                    top: 3.75rem;
+                    top: 4.1rem;
                     z-index: 15;
+                    box-shadow: 0 -0.5rem 0 0 #ffffff, 0 8px 20px -10px rgba(13, 31, 56, 0.45);
                 }
             }
 

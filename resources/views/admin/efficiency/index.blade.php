@@ -43,16 +43,20 @@
         }
         @media (min-width: 48rem) and (max-width: 63.99rem) {
             .admin-compact .eff-hero {
+                position: -webkit-sticky;
                 position: sticky;
-                top: 5.9rem;
+                top: 6.1rem;
                 z-index: 15;
+                box-shadow: 0 -0.5rem 0 0 #ffffff, 0 8px 20px -10px rgba(13, 31, 56, 0.45);
             }
         }
         @media (min-width: 64rem) {
             .admin-compact .eff-hero {
+                position: -webkit-sticky;
                 position: sticky;
-                top: 3.75rem;
+                top: 4.1rem;
                 z-index: 15;
+                box-shadow: 0 -0.5rem 0 0 #ffffff, 0 8px 20px -10px rgba(13, 31, 56, 0.45);
             }
         }
         .admin-compact .eff-hero-icon {

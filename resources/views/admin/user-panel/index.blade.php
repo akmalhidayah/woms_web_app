@@ -77,7 +77,8 @@
                     @if ($isActiveRoleTab) aria-current="page" @endif
                     class="woms-exec-tab-item transition {{ $isActiveRoleTab ? 'woms-exec-tab-item-active' : '' }}"
                 >
-                    {{ $label }}
+                    <span>{{ $label }}</span>
+                    <span class="woms-exec-tab-count">{{ $summaryCounts[$roleKey] ?? 0 }}</span>
                 </a>
             @endforeach
         </nav>

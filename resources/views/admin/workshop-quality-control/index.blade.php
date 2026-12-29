@@ -72,7 +72,8 @@
                     @if ($isActiveQcTab) aria-current="page" @endif
                     class="woms-exec-tab-item transition {{ $isActiveQcTab ? 'woms-exec-tab-item-active' : '' }}"
                 >
-                    {{ $label }}
+                    <span>{{ $label }}</span>
+                    <span class="woms-exec-tab-count">{{ $tabCounts[$key] ?? 0 }}</span>
                 </a>
             @endforeach
         </nav>

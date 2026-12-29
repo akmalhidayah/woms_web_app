@@ -371,6 +371,25 @@
                 box-shadow: 0 1px 3px rgba(13, 31, 56, 0.2);
             }
 
+            .admin-compact .woms-exec-tab-count {
+                display: inline-flex;
+                min-width: 1.35rem;
+                align-items: center;
+                justify-content: center;
+                border-radius: 999px !important;
+                padding: 0.1rem 0.42rem !important;
+                font-size: 0.65rem !important;
+                font-weight: 800;
+                line-height: 1rem;
+                background: rgba(13, 31, 56, 0.1);
+                color: #163052;
+            }
+
+            .admin-compact .woms-exec-tab-item-active .woms-exec-tab-count {
+                background: rgba(255, 255, 255, 0.22);
+                color: #ffffff;
+            }
+
             .order-list-compact {
                 font-size: 0.75rem;
             }

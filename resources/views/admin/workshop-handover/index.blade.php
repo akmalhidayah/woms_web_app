@@ -59,14 +59,16 @@
                 @if (! $isHistory) aria-current="page" @endif
                 class="woms-exec-tab-item transition {{ ! $isHistory ? 'woms-exec-tab-item-active' : '' }}"
             >
-                Menunggu Serah Terima
+                <span>Menunggu Serah Terima</span>
+                <span class="woms-exec-tab-count">{{ $waitingCount }}</span>
             </a>
             <a
                 href="{{ request()->fullUrlWithQuery(['tab' => 'history', 'page' => null]) }}"
                 @if ($isHistory) aria-current="page" @endif
                 class="woms-exec-tab-item transition {{ $isHistory ? 'woms-exec-tab-item-active' : '' }}"
             >
-                Riwayat
+                <span>Riwayat</span>
+                <span class="woms-exec-tab-count">{{ $historyCount }}</span>
             </a>
         </nav>
 

@@ -318,7 +318,8 @@
                     @if ($isActiveWorkshopTab) aria-current="page" @endif
                     class="woms-exec-tab-item transition {{ $isActiveWorkshopTab ? 'woms-exec-tab-item-active' : '' }}"
                 >
-                    {{ $tabLabel }}
+                    <span>{{ $tabLabel }}</span>
+                    <span class="woms-exec-tab-count">{{ $tabCounts[$tabKey] ?? 0 }}</span>
                 </a>
             @endforeach
         </nav>

@@ -128,6 +128,7 @@
             display: inline-flex;
             align-items: center;
             justify-content: center;
+            gap: 0.4rem;
             min-width: 9.25rem;
             white-space: nowrap;
             border-radius: 0.55rem !important;
@@ -147,6 +148,23 @@
             background-color: #0d1f38 !important;
             color: #ffffff !important;
             box-shadow: 0 1px 3px rgba(13, 31, 56, 0.2);
+        }
+        .admin-compact .eff-tab-count {
+            display: inline-flex;
+            min-width: 1.35rem;
+            align-items: center;
+            justify-content: center;
+            border-radius: 999px !important;
+            padding: 0.1rem 0.42rem !important;
+            font-size: 0.65rem !important;
+            font-weight: 800;
+            line-height: 1rem;
+            background: rgba(13, 31, 56, 0.1);
+            color: #163052;
+        }
+        .admin-compact .eff-tab-item-active .eff-tab-count {
+            background: rgba(255, 255, 255, 0.22);
+            color: #ffffff;
         }
         .admin-compact .eff-panel {
             padding: 1.05rem 1.2rem !important;
@@ -577,7 +595,10 @@
                     @if ($isActive) aria-current="page" @endif
                     class="eff-tab-item transition {{ $isActive ? 'eff-tab-item-active' : '' }}"
                 >
-                    {{ $tabMeta['label'] }}
+                    <span>{{ $tabMeta['label'] }}</span>
+                    @if ($tabMeta['count'] !== null)
+                        <span class="eff-tab-count">{{ $tabMeta['count'] }}</span>
+                    @endif
                 </a>
             @endforeach
         </nav>

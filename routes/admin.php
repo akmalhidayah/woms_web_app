@@ -31,6 +31,7 @@ use App\Http\Controllers\Admin\PurchaseOrderController;
 use App\Http\Controllers\Admin\StructureOrganizationController;
 use App\Http\Controllers\Admin\UserImpersonationController;
 use App\Http\Controllers\Admin\UserPanelController;
+use App\Http\Controllers\Admin\WorkshopEfficiencyController;
 use App\Http\Controllers\Admin\WorkshopHandoverController;
 use App\Http\Controllers\Admin\WorkshopQualityControlController;
 use App\Http\Controllers\Approval\BastDiropsDocumentUploadController;
@@ -159,6 +160,42 @@ Route::middleware(['auth'])->group(function () {
                     ])
                     ->name('stock.update');
             });
+        });
+
+    Route::prefix('admin/efisiensi-material-bekas')
+        ->name('admin.efficiency.')
+        ->middleware(['role:admin', 'admin_menu:efisiensi_material_bekas'])
+        ->group(function () {
+            Route::get('/', [WorkshopEfficiencyController::class, 'index'])->name('index');
+            Route::get('orders/search', [WorkshopEfficiencyController::class, 'searchOrders'])->middleware('throttle:60,1')->name('orders.search');
+
+            Route::post('material-bekas', [WorkshopEfficiencyController::class, 'storeScrap'])->name('scrap.store');
+            Route::put('material-bekas/{scrapUsage}', [WorkshopEfficiencyController::class, 'updateScrap'])->whereNumber('scrapUsage')->name('scrap.update');
+            Route::delete('material-bekas/{scrapUsage}', [WorkshopEfficiencyController::class, 'destroyScrap'])->whereNumber('scrapUsage')->name('scrap.destroy');
+
+            Route::post('consumable', [WorkshopEfficiencyController::class, 'storeConsumable'])->name('consumable.store');
+            Route::put('consumable/{consumableUsage}', [WorkshopEfficiencyController::class, 'updateConsumable'])->whereNumber('consumableUsage')->name('consumable.update');
+            Route::delete('consumable/{consumableUsage}', [WorkshopEfficiencyController::class, 'destroyConsumable'])->whereNumber('consumableUsage')->name('consumable.destroy');
+            Route::post('consumable/sync-history', [WorkshopEfficiencyController::class, 'syncHistoryConsumable'])->name('consumable.sync');
+            Route::post('consumable/apply-master-prices', [WorkshopEfficiencyController::class, 'applyConsumableMasterPrices'])->name('consumable.apply-prices');
+
+            Route::post('biaya-os', [WorkshopEfficiencyController::class, 'upsertOsLaborCost'])->name('os-cost.upsert');
+            Route::post('biaya-os/salin-sebelumnya', [WorkshopEfficiencyController::class, 'copyPreviousOsLaborCost'])->name('os-cost.copy-previous');
+
+            Route::post('master/reference-prices', [WorkshopEfficiencyController::class, 'storeReferencePrice'])->name('reference-prices.store');
+            Route::put('master/reference-prices/{referencePrice}', [WorkshopEfficiencyController::class, 'updateReferencePrice'])->whereNumber('referencePrice')->name('reference-prices.update');
+            Route::patch('master/reference-prices/{referencePrice}/toggle', [WorkshopEfficiencyController::class, 'toggleReferencePrice'])->whereNumber('referencePrice')->name('reference-prices.toggle');
+            Route::delete('master/reference-prices/{referencePrice}', [WorkshopEfficiencyController::class, 'destroyReferencePrice'])->whereNumber('referencePrice')->name('reference-prices.destroy');
+
+            Route::post('master/consumable-prices', [WorkshopEfficiencyController::class, 'storeConsumablePrice'])->name('consumable-prices.store');
+            Route::put('master/consumable-prices/{consumablePrice}', [WorkshopEfficiencyController::class, 'updateConsumablePrice'])->whereNumber('consumablePrice')->name('consumable-prices.update');
+            Route::patch('master/consumable-prices/{consumablePrice}/toggle', [WorkshopEfficiencyController::class, 'toggleConsumablePrice'])->whereNumber('consumablePrice')->name('consumable-prices.toggle');
+            Route::delete('master/consumable-prices/{consumablePrice}', [WorkshopEfficiencyController::class, 'destroyConsumablePrice'])->whereNumber('consumablePrice')->name('consumable-prices.destroy');
+            Route::post('master/seed-defaults', [WorkshopEfficiencyController::class, 'seedDefaultPrices'])->name('master-prices.seed');
+
+            Route::get('pdf/material-bekas', [WorkshopEfficiencyController::class, 'pdfScrap'])->name('pdf.scrap');
+            Route::get('pdf/consumable', [WorkshopEfficiencyController::class, 'pdfConsumable'])->name('pdf.consumable');
+            Route::get('pdf/gabungan', [WorkshopEfficiencyController::class, 'pdfCombined'])->name('pdf.combined');
         });
 
     Route::get('admin/laporan-harian', DailyReportController::class)

@@ -1,0 +1,807 @@
+@php
+    $currentSumber = $sumber ?? 'all';
+    $allRefCollection = $allReferencePrices ?? $activeReferencePrices;
+    $inactiveReferencePrices = $allRefCollection->where('is_active', false)->values();
+    $referencePriceMap = $allRefCollection->mapWithKeys(fn ($p) => [
+        $p->id => [
+            'id' => $p->id,
+            'kode' => $p->kode,
+            'nama_item' => $p->nama_item,
+            'satuan' => $p->satuan,
+            'is_active' => (bool) $p->is_active,
+            'harga_material' => (float) $p->harga_material,
+            'harga_consumable' => (float) $p->harga_consumable,
+            'harga_upah' => (float) $p->harga_upah,
+        ],
+    ]);
+    $prefillScrapOrder = session('prefill_scrap_order');
+    $densityPresetList = $densityPresets ?? \App\Services\WorkshopEfficiency\ScrapWeightCalculator::densityPresets();
+    $profileGroupCatalog = $standardProfileGroups ?? \App\Services\WorkshopEfficiency\ScrapWeightCalculator::standardProfileGroups();
+@endphp
+
+<div
+    x-data="{
+        modalOpen: false,
+        editMode: false,
+        originalRefId: '',
+        snapshotPrices: null,
+        refreshPriceSnapshot: false,
+        formAction: @js(route('admin.efficiency.scrap.store')),
+        referencePrices: @js($referencePriceMap),
+        densityPresets: @js($densityPresetList),
+        profileGroups: @js($profileGroupCatalog),
+        orderSearchUrl: @js(route('admin.efficiency.orders.search')),
+        orderQuery: '',
+        orderResults: [],
+        orderLoading: false,
+        orderDropdownOpen: false,
+        init() {
+            const prefill = @js($prefillScrapOrder);
+            if (prefill && typeof prefill === 'object') {
+                this.openCreateWithPrefill(prefill);
+                return;
+            }
+            if (@js(request()->boolean('open_create'))) {
+                this.openCreate();
+            }
+        },
+        form: {
+            tanggal: @js(sprintf('%04d-%02d-%02d', $year, $month, min((int) now()->day, 28))),
+            order_id: '',
+            nomor_order: '',
+            tipe_order: 'bengkel',
+            sumber_material: 'material_bekas',
+            nama_pekerjaan: '',
+            unit_kerja: '',
+            seksi: '',
+            reference_price_id: @js((string) ($activeReferencePrices->first()?->id ?? '')),
+            nama_material_bekas: '',
+            bentuk_material: 'plat',
+            profile_group: 'besi_siku',
+            profile_code: 'SIKU_50',
+            panjang_mm: '',
+            lebar_mm: '',
+            tebal_mm: '',
+            diameter_luar_mm: '',
+            diameter_mm: '',
+            qty: 1,
+            density: 7.85,
+            berat_kg: '',
+            catatan: '',
+        },
+        defaultProfileCodeForGroup(groupKey) {
+            const grp = this.profileGroups[groupKey];
+            if (!grp || !grp.items) return '';
+            const keys = Object.keys(grp.items);
+            return keys.length ? keys[0] : '';
+        },
+        onChangeProfileGroup() {
+            this.form.profile_code = this.defaultProfileCodeForGroup(this.form.profile_group);
+            const grp = this.profileGroups[this.form.profile_group];
+            if (grp && !this.form.panjang_mm) {
+                this.form.panjang_mm = grp.default_length_mm || 6000;
+            }
+        },
+        applyProfileNameToMaterial() {
+            const grp = this.profileGroups[this.form.profile_group];
+            const item = grp && grp.items ? grp.items[this.form.profile_code] : null;
+            if (item && item.label) {
+                this.form.nama_material_bekas = item.label.replace(/\s*\([^)]*\)\s*$/, '');
+            }
+        },
+        openCreate() {
+            this.editMode = false;
+            this.originalRefId = '';
+            this.snapshotPrices = null;
+            this.refreshPriceSnapshot = false;
+            this.formAction = @js(route('admin.efficiency.scrap.store'));
+            this.orderQuery = '';
+            this.orderResults = [];
+            this.form = {
+                tanggal: @js(now()->format('Y-m-d')),
+                order_id: '',
+                nomor_order: '',
+                tipe_order: 'bengkel',
+                sumber_material: 'material_bekas',
+                nama_pekerjaan: '',
+                unit_kerja: '',
+                seksi: '',
+                reference_price_id: @js((string) ($activeReferencePrices->first()?->id ?? '')),
+                nama_material_bekas: '',
+                bentuk_material: 'plat',
+                profile_group: 'besi_siku',
+                profile_code: 'SIKU_50',
+                panjang_mm: '',
+                lebar_mm: '',
+                tebal_mm: '',
+                diameter_luar_mm: '',
+                diameter_mm: '',
+                qty: 1,
+                density: 7.85,
+                berat_kg: '',
+                catatan: '',
+            };
+            this.modalOpen = true;
+            this.$nextTick(() => window.lucide?.createIcons());
+        },
+        openCreateWithPrefill(prefill) {
+            this.openCreate();
+            const grp = prefill.profile_group || 'besi_siku';
+            this.form.tanggal = prefill.tanggal || this.form.tanggal;
+            this.form.order_id = prefill.order_id || '';
+            this.form.nomor_order = prefill.nomor_order || '';
+            this.form.tipe_order = prefill.tipe_order || 'bengkel';
+            this.form.sumber_material = prefill.sumber_material || 'material_bekas';
+            this.form.nama_pekerjaan = prefill.nama_pekerjaan || '';
+            this.form.unit_kerja = prefill.unit_kerja || '';
+            this.form.seksi = prefill.seksi || '';
+            if (prefill.reference_price_id) {
+                this.form.reference_price_id = String(prefill.reference_price_id);
+            }
+            this.form.bentuk_material = prefill.bentuk_material || 'plat';
+            this.form.profile_group = grp;
+            this.form.profile_code = this.defaultProfileCodeForGroup(grp);
+            this.form.density = prefill.density || 7.85;
+            if (prefill.nomor_order || prefill.nama_pekerjaan) {
+                this.orderQuery = [prefill.nomor_order, prefill.nama_pekerjaan].filter(Boolean).join(' — ');
+            }
+        },
+        openEdit(item, updateUrl) {
+            this.editMode = true;
+            this.formAction = updateUrl;
+            this.originalRefId = item.reference_price_id ? String(item.reference_price_id) : '';
+            this.snapshotPrices = {
+                harga_material: Number(item.snapshot_harga_material) || 0,
+                harga_consumable: Number(item.snapshot_harga_consumable) || 0,
+                harga_upah: Number(item.snapshot_harga_upah) || 0,
+                kode: item.kode_harga_snapshot || 'MANUAL',
+            };
+            this.refreshPriceSnapshot = false;
+            this.orderQuery = item.nomor_order || '';
+            this.orderResults = [];
+            const dim = item.dimensi_json || {};
+            const pGroup = dim.profile_group || 'besi_siku';
+            const pCode = dim.profile_code || this.defaultProfileCodeForGroup(pGroup);
+            this.form = {
+                tanggal: item.tanggal || '',
+                order_id: item.order_id ? String(item.order_id) : '',
+                nomor_order: item.nomor_order || '',
+                tipe_order: item.tipe_order || 'bengkel',
+                sumber_material: item.sumber_material || 'material_bekas',
+                nama_pekerjaan: item.nama_pekerjaan || '',
+                unit_kerja: item.unit_kerja || '',
+                seksi: item.seksi || '',
+                reference_price_id: item.reference_price_id ? String(item.reference_price_id) : '',
+                nama_material_bekas: item.nama_material_bekas || '',
+                bentuk_material: item.bentuk_material || 'manual',
+                profile_group: pGroup,
+                profile_code: pCode,
+                panjang_mm: dim.panjang_mm ?? '',
+                lebar_mm: dim.lebar_mm ?? '',
+                tebal_mm: dim.tebal_mm ?? '',
+                diameter_luar_mm: dim.diameter_luar_mm ?? '',
+                diameter_mm: dim.diameter_mm ?? '',
+                qty: dim.qty ?? 1,
+                density: dim.density ?? 7.85,
+                berat_kg: item.berat_kg ?? '',
+                catatan: item.catatan || '',
+            };
+            this.modalOpen = true;
+            this.$nextTick(() => window.lucide?.createIcons());
+        },
+        async fetchOrders() {
+            this.orderLoading = true;
+            this.orderDropdownOpen = true;
+            try {
+                const res = await fetch(`${this.orderSearchUrl}?q=${encodeURIComponent(this.orderQuery)}`, {
+                    headers: { Accept: 'application/json' },
+                    credentials: 'same-origin',
+                });
+                const data = await res.json();
+                this.orderResults = Array.isArray(data.orders) ? data.orders : [];
+            } catch (_) {
+                this.orderResults = [];
+            } finally {
+                this.orderLoading = false;
+            }
+        },
+        selectOrder(order) {
+            this.form.order_id = String(order.id);
+            this.form.nomor_order = order.nomor_order || '';
+            this.form.nama_pekerjaan = order.nama_pekerjaan || '';
+            this.form.unit_kerja = order.unit_kerja || '';
+            this.form.seksi = order.seksi || '';
+            this.form.tipe_order = order.tipe_order || 'bengkel';
+            this.orderQuery = `${order.nomor_order} — ${order.nama_pekerjaan}`;
+            this.orderDropdownOpen = false;
+        },
+        clearOrderLink() {
+            this.form.order_id = '';
+            this.orderQuery = '';
+            this.orderResults = [];
+        },
+        setDensity(val) {
+            this.form.density = val;
+        },
+        computedWeightKg() {
+            const qty = Math.max(1, parseFloat(this.form.qty) || 1);
+            const density = parseFloat(this.form.density) > 0 ? parseFloat(this.form.density) : 7.85;
+            if (this.form.bentuk_material === 'plat') {
+                const p = parseFloat(this.form.panjang_mm) || 0;
+                const l = parseFloat(this.form.lebar_mm) || 0;
+                const t = parseFloat(this.form.tebal_mm) || 0;
+                if (p <= 0 || l <= 0 || t <= 0) return 0;
+                return Math.round(((p * l * t * density * qty) / 1000000) * 1000) / 1000;
+            }
+            if (this.form.bentuk_material === 'profil_standar') {
+                const grp = this.profileGroups[this.form.profile_group];
+                const item = grp && grp.items ? grp.items[this.form.profile_code] : null;
+                const p = parseFloat(this.form.panjang_mm) || 0;
+                if (!item || p <= 0) return 0;
+                return Math.round(((Number(item.kg_per_mm) || 0) * p * qty) * 1000) / 1000;
+            }
+            if (this.form.bentuk_material === 'pipa') {
+                const od = parseFloat(this.form.diameter_luar_mm) || 0;
+                const t = parseFloat(this.form.tebal_mm) || 0;
+                const p = parseFloat(this.form.panjang_mm) || 0;
+                if (od <= 0 || t <= 0 || p <= 0) return 0;
+                const id = Math.max(0, od - (2 * t));
+                const area = (Math.PI / 4) * ((od * od) - (id * id));
+                return Math.round(((area * p * density * qty) / 1000000) * 1000) / 1000;
+            }
+            if (this.form.bentuk_material === 'round_bar') {
+                const d = parseFloat(this.form.diameter_mm) || 0;
+                const p = parseFloat(this.form.panjang_mm) || 0;
+                if (d <= 0 || p <= 0) return 0;
+                const area = (Math.PI / 4) * (d * d);
+                return Math.round(((area * p * density * qty) / 1000000) * 1000) / 1000;
+            }
+            return Math.round(Math.max(0, parseFloat(this.form.berat_kg) || 0) * 1000) / 1000;
+        },
+        activePriceSource() {
+            const useSnapshot = this.editMode
+                && this.snapshotPrices !== null
+                && String(this.form.reference_price_id) === String(this.originalRefId)
+                && !this.refreshPriceSnapshot;
+
+            if (useSnapshot) {
+                return this.snapshotPrices;
+            }
+
+            return this.referencePrices[this.form.reference_price_id] || null;
+        },
+        effectiveUnitPrice() {
+            const p = this.activePriceSource();
+            if (!p) return 0;
+            if (this.form.tipe_order === 'jasa') {
+                return Math.round(Math.max(0, Number(p.harga_material) || 0) * 100) / 100;
+            }
+            const sum = Math.max(0, Number(p.harga_material) || 0)
+                + Math.max(0, Number(p.harga_consumable) || 0)
+                + Math.max(0, Number(p.harga_upah) || 0);
+            return Math.round(sum * 100) / 100;
+        },
+        previewSavings() {
+            return Math.round((this.computedWeightKg() * this.effectiveUnitPrice()) * 100) / 100;
+        },
+        formatRupiah(val) {
+            return 'Rp ' + new Intl.NumberFormat('id-ID').format(Math.round(Number(val) || 0));
+        }
+    }"
+    class="space-y-4"
+>
+    {{-- Kartu Ringkasan Agregat Bulan Berjalan --}}
+    <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div class="rounded-xl bg-slate-900 p-4 text-white shadow-sm">
+            <div class="text-[11px] font-semibold uppercase tracking-wide text-slate-300">Total Volume Material &amp; Pekerjaan</div>
+            <div class="mt-1 text-xl font-extrabold">{{ number_format($scrapSummary['total_kg'], 2, ',', '.') }} Kg</div>
+            <div class="mt-1 text-[11px] text-slate-300">
+                Scrap Bekas: <strong class="text-emerald-300">{{ number_format($scrapSummary['scrap_only_kg'], 1, ',', '.') }} Kg</strong>
+                · Fabrikasi Baru: {{ number_format($scrapSummary['new_material_kg'], 1, ',', '.') }} Kg
+            </div>
+        </div>
+        <div class="rounded-xl bg-teal-700 p-4 text-white shadow-sm">
+            <div class="text-[11px] font-semibold uppercase tracking-wide text-teal-100">Total Potensi / Penghematan</div>
+            <div class="mt-1 text-xl font-extrabold">Rp {{ number_format($scrapSummary['total_savings'], 0, ',', '.') }}</div>
+            <div class="mt-1 text-[11px] text-teal-100">
+                Dari Scrap Bekas: <strong>Rp {{ number_format($scrapSummary['scrap_only_rp'], 0, ',', '.') }}</strong>
+            </div>
+        </div>
+        <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+            <div class="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Jumlah Catatan Bulan Berjalan</div>
+            <div class="mt-1 text-xl font-extrabold text-slate-900">{{ number_format($scrapSummary['count']) }} Baris</div>
+            <div class="mt-1 text-[11px] text-slate-500">
+                Periode {{ $monthOptions[$month] ?? $month }} {{ $year }}
+                @if ($search !== '' && isset($scrapSummary['filtered_count']))
+                    · Hasil cari: {{ number_format($scrapSummary['filtered_count']) }}
+                @endif
+            </div>
+        </div>
+    </div>
+
+    <div class="rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm">
+        <form method="GET" action="{{ route('admin.efficiency.index') }}" class="flex flex-wrap items-end justify-between gap-2.5">
+            <input type="hidden" name="tab" value="material-bekas">
+            <div class="flex flex-wrap items-end gap-2">
+                <div>
+                    <label class="mb-1 block text-[10px] font-bold uppercase text-slate-500">Bulan</label>
+                    <select name="month" class="rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700">
+                        @foreach ($monthOptions as $mNum => $mName)
+                            <option value="{{ $mNum }}" @selected($month === $mNum)>{{ $mName }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div>
+                    <label class="mb-1 block text-[10px] font-bold uppercase text-slate-500">Tahun</label>
+                    <select name="year" class="rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700">
+                        @foreach ($yearOptions as $yOpt)
+                            <option value="{{ $yOpt }}" @selected($year === $yOpt)>{{ $yOpt }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div>
+                    <label class="mb-1 block text-[10px] font-bold uppercase text-slate-500">Tipe Order</label>
+                    <select name="tipe" class="rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700">
+                        <option value="all" @selected($tipe === 'all')>Semua Tipe</option>
+                        <option value="bengkel" @selected($tipe === 'bengkel')>Order Bengkel</option>
+                        <option value="jasa" @selected($tipe === 'jasa')>Order Jasa</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="mb-1 block text-[10px] font-bold uppercase text-slate-500">Sumber Material</label>
+                    <select name="sumber" class="rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700">
+                        <option value="all" @selected($currentSumber === 'all')>Semua Pekerjaan</option>
+                        <option value="material_bekas" @selected($currentSumber === 'material_bekas')>Khusus Material Bekas (Scrap)</option>
+                        <option value="material_baru" @selected($currentSumber === 'material_baru')>Material Baru / Fabrikasi</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="mb-1 block text-[10px] font-bold uppercase text-slate-500">Cari</label>
+                    <input type="text" name="search" value="{{ $search }}" placeholder="No. order, pekerjaan, material..." class="w-48 rounded-lg border border-slate-300 bg-white text-xs text-slate-700">
+                </div>
+                <button type="submit" class="inline-flex items-center gap-1.5 rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-slate-900">
+                    <i data-lucide="filter" class="h-3.5 w-3.5"></i>
+                    Filter
+                </button>
+                @if ($search !== '' || $tipe !== 'all' || $currentSumber !== 'all')
+                    <a href="{{ route('admin.efficiency.index', ['tab' => 'material-bekas', 'year' => $year, 'month' => $month]) }}" class="inline-flex items-center rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50">
+                        Reset
+                    </a>
+                @endif
+            </div>
+
+            <button
+                type="button"
+                @click="openCreate()"
+                class="inline-flex items-center gap-1.5 rounded-lg bg-teal-700 px-3.5 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-teal-800"
+            >
+                <i data-lucide="plus" class="h-3.5 w-3.5"></i>
+                + Catat Material / Pekerjaan
+            </button>
+        </form>
+    </div>
+
+    <div class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+        <div class="overflow-x-auto">
+            <table class="min-w-full divide-y divide-slate-200 text-left text-xs">
+                <thead class="bg-slate-900 text-[11px] font-bold uppercase tracking-wide text-white">
+                    <tr>
+                        <th class="px-3 py-2.5">Tanggal</th>
+                        <th class="px-3 py-2.5">No. Order</th>
+                        <th class="px-3 py-2.5">Tipe</th>
+                        <th class="px-3 py-2.5">Pekerjaan &amp; Unit</th>
+                        <th class="px-3 py-2.5">Material &amp; Sumber</th>
+                        <th class="px-3 py-2.5 text-right">Volume (Kg)</th>
+                        <th class="px-3 py-2.5 text-right">Harga Efektif</th>
+                        <th class="px-3 py-2.5 text-right">Potensi / Hemat</th>
+                        <th class="px-3 py-2.5 text-center">Aksi</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 bg-white">
+                    @forelse ($scrapUsages as $item)
+                        @php
+                            $editPayload = [
+                                'tanggal' => $item->tanggal?->format('Y-m-d'),
+                                'order_id' => $item->order_id,
+                                'nomor_order' => $item->nomor_order,
+                                'tipe_order' => $item->tipe_order,
+                                'sumber_material' => $item->sumber_material ?: 'material_bekas',
+                                'nama_pekerjaan' => $item->nama_pekerjaan,
+                                'unit_kerja' => $item->unit_kerja,
+                                'seksi' => $item->seksi,
+                                'reference_price_id' => $item->reference_price_id,
+                                'kode_harga_snapshot' => $item->kode_harga_snapshot,
+                                'snapshot_harga_material' => (float) $item->snapshot_harga_material,
+                                'snapshot_harga_consumable' => (float) $item->snapshot_harga_consumable,
+                                'snapshot_harga_upah' => (float) $item->snapshot_harga_upah,
+                                'nama_material_bekas' => $item->nama_material_bekas,
+                                'bentuk_material' => $item->bentuk_material,
+                                'dimensi_json' => $item->dimensi_json,
+                                'berat_kg' => (float) $item->berat_kg,
+                                'catatan' => $item->catatan,
+                            ];
+                        @endphp
+                        <tr class="hover:bg-slate-50/80">
+                            <td class="whitespace-nowrap px-3 py-2.5 font-medium text-slate-600">{{ $item->tanggal?->format('d/m/Y') }}</td>
+                            <td class="whitespace-nowrap px-3 py-2.5 font-bold text-slate-900">{{ $item->nomor_order ?: '-' }}</td>
+                            <td class="whitespace-nowrap px-3 py-2.5">
+                                @if ($item->tipe_order === 'jasa')
+                                    <span class="inline-flex rounded-full bg-blue-100 px-2.5 py-0.5 text-[10px] font-bold text-blue-700">Jasa</span>
+                                @else
+                                    <span class="inline-flex rounded-full bg-orange-100 px-2.5 py-0.5 text-[10px] font-bold text-orange-700">Bengkel</span>
+                                @endif
+                            </td>
+                            <td class="px-3 py-2.5">
+                                <div class="font-semibold text-slate-900">{{ $item->nama_pekerjaan }}</div>
+                                @if ($item->unit_kerja || $item->seksi)
+                                    <div class="text-[11px] text-slate-500">{{ collect([$item->unit_kerja, $item->seksi])->filter()->implode(' · ') }}</div>
+                                @endif
+                            </td>
+                            <td class="px-3 py-2.5">
+                                <div class="flex flex-wrap items-center gap-1.5">
+                                    <span class="font-semibold text-slate-800">{{ $item->nama_material_bekas }}</span>
+                                    @if ($item->isScrapMaterial())
+                                        <span class="rounded bg-emerald-100 px-1.5 py-0.5 text-[9px] font-bold text-emerald-800">Scrap</span>
+                                    @else
+                                        <span class="rounded bg-slate-100 px-1.5 py-0.5 text-[9px] font-bold text-slate-700">Fabrikasi Baru</span>
+                                    @endif
+                                </div>
+                                <div class="text-[10px] text-slate-500">
+                                    {{ $item->kode_harga_snapshot ?: '-' }} · {{ strtoupper($item->bentuk_material) }}
+                                    @if ($item->referencePrice && ! $item->referencePrice->is_active)
+                                        <span class="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-[9px] font-bold text-amber-800">Ref Nonaktif</span>
+                                    @endif
+                                </div>
+                            </td>
+                            <td class="whitespace-nowrap px-3 py-2.5 text-right font-bold text-slate-800">{{ number_format((float) $item->berat_kg, 2, ',', '.') }}</td>
+                            <td class="whitespace-nowrap px-3 py-2.5 text-right text-slate-600">Rp {{ number_format((float) $item->snapshot_harga_satuan_efektif, 0, ',', '.') }}</td>
+                            <td class="whitespace-nowrap px-3 py-2.5 text-right font-extrabold text-emerald-700">Rp {{ number_format((float) $item->total_penghematan, 0, ',', '.') }}</td>
+                            <td class="whitespace-nowrap px-3 py-2.5 text-center">
+                                <div class="inline-flex items-center gap-1">
+                                    <button
+                                        type="button"
+                                        @click='openEdit(@json($editPayload), @json(route("admin.efficiency.scrap.update", $item)))'
+                                        class="rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100"
+                                    >
+                                        Edit
+                                    </button>
+                                    <form method="POST" action="{{ route('admin.efficiency.scrap.destroy', $item) }}" onsubmit="return confirm('Hapus catatan material ini?')">
+                                        @csrf
+                                        @method('DELETE')
+                                        <button type="submit" class="rounded-md border border-rose-200 bg-rose-50 px-2 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-100">
+                                            Hapus
+                                        </button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                    @empty
+                        <tr>
+                            <td colspan="9" class="px-4 py-10 text-center text-slate-500">
+                                Belum ada catatan pemakaian material pada periode {{ $monthOptions[$month] ?? $month }} {{ $year }}.
+                            </td>
+                        </tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+        @if ($scrapUsages->hasPages())
+            <div class="border-t border-slate-200 px-4 py-3">
+                {{ $scrapUsages->links() }}
+            </div>
+        @endif
+    </div>
+
+    {{-- Modal Tambah / Edit Material Bekas & Kalkulator Profil Baja Standar --}}
+    <div x-show="modalOpen" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3" @keydown.escape.window="modalOpen = false">
+        <div class="max-h-[93vh] w-full max-w-3xl overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-2xl" @click.outside="modalOpen = false">
+            <div class="flex items-center justify-between border-b border-slate-200 bg-slate-900 px-4 py-3 text-white">
+                <div>
+                    <h2 class="text-sm font-extrabold" x-text="editMode ? 'Edit Pemakaian Material & Pekerjaan' : 'Catat Pemakaian Material Bekas / Pekerjaan BMS per Order'"></h2>
+                    <p class="text-[11px] text-slate-300">Pilih Order WOMS atau input manual, lalu hitung berat otomatis (Plat, Siku, UNP, CNP, WF, H-Beam, Pipa SCH 40/80)</p>
+                </div>
+                <button type="button" @click="modalOpen = false" class="rounded-lg p-1 text-slate-300 hover:bg-white/10 hover:text-white">
+                    <i data-lucide="x" class="h-4 w-4"></i>
+                </button>
+            </div>
+
+            <form method="POST" :action="formAction" class="space-y-3.5 p-4 text-xs">
+                @csrf
+                <template x-if="editMode">
+                    <input type="hidden" name="_method" value="PUT">
+                </template>
+                <input type="hidden" name="order_id" x-model="form.order_id">
+
+                {{-- Pencarian Order WOMS --}}
+                <div class="relative rounded-xl border border-blue-100 bg-blue-50/60 p-3">
+                    <div class="flex items-center justify-between">
+                        <label class="text-[11px] font-bold text-blue-950">Cari &amp; Hubungkan Order / Notifikasi WOMS (Opsional)</label>
+                        <button type="button" x-show="form.order_id" @click="clearOrderLink()" class="text-[11px] font-bold text-rose-600 hover:underline">Lepas Order</button>
+                    </div>
+                    <div class="mt-1.5 flex gap-2">
+                        <input
+                            type="text"
+                            x-model="orderQuery"
+                            @input.debounce.300ms="fetchOrders()"
+                            @focus="fetchOrders()"
+                            placeholder="Ketik nomor order, notifikasi SAP, atau nama pekerjaan..."
+                            class="w-full rounded-lg border border-blue-200 bg-white text-xs text-slate-800"
+                        >
+                    </div>
+                    <div x-show="orderDropdownOpen" @click.outside="orderDropdownOpen = false" class="absolute left-3 right-3 z-20 mt-1 max-h-48 overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-lg">
+                        <div x-show="orderLoading" class="px-3 py-2 text-center text-slate-500">Mencari order...</div>
+                        <div x-show="!orderLoading && orderResults.length === 0" class="px-3 py-2 text-center text-slate-500">Order tidak ditemukan (bisa isi manual di bawah).</div>
+                        <template x-for="ord in orderResults" :key="ord.id">
+                            <button type="button" @click="selectOrder(ord)" class="flex w-full items-start justify-between gap-2 border-b border-slate-100 px-3 py-2 text-left hover:bg-blue-50">
+                                <div>
+                                    <div class="font-bold text-slate-900" x-text="ord.nomor_order + ' — ' + ord.nama_pekerjaan"></div>
+                                    <div class="text-[10px] text-slate-500" x-text="[ord.unit_kerja, ord.seksi].filter(Boolean).join(' · ')"></div>
+                                </div>
+                                <span
+                                    class="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold"
+                                    :class="ord.tipe_order === 'jasa' ? 'bg-blue-100 text-blue-700' : 'bg-orange-100 text-orange-700'"
+                                    x-text="ord.tipe_order === 'jasa' ? 'Jasa' : 'Bengkel'"
+                                ></span>
+                            </button>
+                        </template>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 gap-3 sm:grid-cols-4">
+                    <div>
+                        <label class="mb-1 block font-bold text-slate-700">Tanggal *</label>
+                        <input type="date" name="tanggal" x-model="form.tanggal" required class="w-full rounded-lg border border-slate-300">
+                    </div>
+                    <div>
+                        <label class="mb-1 block font-bold text-slate-700">No. Order / Notifikasi</label>
+                        <input type="text" name="nomor_order" x-model="form.nomor_order" placeholder="Misal: 17050612" class="w-full rounded-lg border border-slate-300">
+                    </div>
+                    <div>
+                        <label class="mb-1 block font-bold text-slate-700">Tipe Order *</label>
+                        <select name="tipe_order" x-model="form.tipe_order" required class="w-full rounded-lg border border-slate-300 font-semibold">
+                            <option value="bengkel">Order Bengkel (Mat + Cons + Upah)</option>
+                            <option value="jasa">Order Jasa (Hanya Material)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="mb-1 block font-bold text-slate-700">Sumber Material *</label>
+                        <select name="sumber_material" x-model="form.sumber_material" class="w-full rounded-lg border border-slate-300 font-semibold">
+                            <option value="material_bekas">Material Bekas (Scrap)</option>
+                            <option value="material_baru">Material Baru / Fabrikasi BMS</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                    <div class="sm:col-span-2">
+                        <label class="mb-1 block font-bold text-slate-700">Nama Pekerjaan *</label>
+                        <input type="text" name="nama_pekerjaan" x-model="form.nama_pekerjaan" required placeholder="Contoh: Pembuatan Chute Hopper Line 4" class="w-full rounded-lg border border-slate-300">
+                    </div>
+                    <div>
+                        <label class="mb-1 block font-bold text-slate-700">Unit Kerja / Seksi</label>
+                        <input type="text" name="unit_kerja" x-model="form.unit_kerja" placeholder="Misal: Tonasa 4" class="w-full rounded-lg border border-slate-300">
+                        <input type="hidden" name="seksi" x-model="form.seksi">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
+                        <label class="mb-1 block font-bold text-slate-700">Job Type / Kategori Harga Kontrak *</label>
+                        <select name="reference_price_id" x-model="form.reference_price_id" :required="!editMode || Boolean(originalRefId)" class="w-full rounded-lg border border-slate-300">
+                            <option
+                                value=""
+                                :disabled="!(editMode && !originalRefId)"
+                                :hidden="!(editMode && !originalRefId)"
+                            >Snapshot Historis (Master Terhapus)</option>
+                            @foreach ($activeReferencePrices as $ref)
+                                <option value="{{ $ref->id }}">{{ $ref->kode }} — {{ $ref->nama_item }}</option>
+                            @endforeach
+                            @foreach ($inactiveReferencePrices as $inactiveRef)
+                                <option
+                                    value="{{ $inactiveRef->id }}"
+                                    :disabled="!(editMode && String(originalRefId) === '{{ $inactiveRef->id }}')"
+                                    :hidden="!(editMode && String(originalRefId) === '{{ $inactiveRef->id }}')"
+                                >{{ $inactiveRef->kode }} — {{ $inactiveRef->nama_item }} (Nonaktif)</option>
+                            @endforeach
+                        </select>
+                        <template x-if="editMode && String(form.reference_price_id) === String(originalRefId) && originalRefId !== ''">
+                            <label class="mt-1.5 inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-600">
+                                <input type="checkbox" name="refresh_price_snapshot" value="1" x-model="refreshPriceSnapshot" class="rounded border-slate-300">
+                                <span>Perbarui snapshot dengan harga Master terbaru</span>
+                            </label>
+                        </template>
+                    </div>
+                    <div>
+                        <label class="mb-1 block font-bold text-slate-700">Uraian Material / Spesifikasi *</label>
+                        <input type="text" name="nama_material_bekas" x-model="form.nama_material_bekas" required placeholder="Contoh: Plat MS 10mm Bekas / Besi Siku L50" class="w-full rounded-lg border border-slate-300">
+                    </div>
+                </div>
+
+                {{-- Kalkulator Berat Otomatis (Sheet Formula berat Excel) --}}
+                <div class="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <span class="font-bold text-slate-800">Kalkulator Berat Otomatis (Kg)</span>
+                        <div class="flex flex-wrap gap-1.5">
+                            <label class="cursor-pointer rounded-md border px-2.5 py-1 text-[11px] font-bold" :class="form.bentuk_material === 'plat' ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-300 bg-white text-slate-600'">
+                                <input type="radio" name="bentuk_material" value="plat" x-model="form.bentuk_material" class="sr-only"> Plat
+                            </label>
+                            <label class="cursor-pointer rounded-md border px-2.5 py-1 text-[11px] font-bold" :class="form.bentuk_material === 'profil_standar' ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-300 bg-white text-slate-600'">
+                                <input type="radio" name="bentuk_material" value="profil_standar" x-model="form.bentuk_material" @change="onChangeProfileGroup()" class="sr-only"> Profil Standar (Siku/UNP/WF/H-Beam/Pipa SCH)
+                            </label>
+                            <label class="cursor-pointer rounded-md border px-2.5 py-1 text-[11px] font-bold" :class="form.bentuk_material === 'pipa' ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-300 bg-white text-slate-600'">
+                                <input type="radio" name="bentuk_material" value="pipa" x-model="form.bentuk_material" class="sr-only"> Pipa Custom (mm)
+                            </label>
+                            <label class="cursor-pointer rounded-md border px-2.5 py-1 text-[11px] font-bold" :class="form.bentuk_material === 'round_bar' ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-300 bg-white text-slate-600'">
+                                <input type="radio" name="bentuk_material" value="round_bar" x-model="form.bentuk_material" class="sr-only"> Besi As
+                            </label>
+                            <label class="cursor-pointer rounded-md border px-2.5 py-1 text-[11px] font-bold" :class="form.bentuk_material === 'manual' ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-300 bg-white text-slate-600'">
+                                <input type="radio" name="bentuk_material" value="manual" x-model="form.bentuk_material" class="sr-only"> Input Kg / Jam
+                            </label>
+                        </div>
+                    </div>
+
+                    {{-- Tombol Preset BJ (Mild Steel 7.85, Wear Plate 7.90, Stainless Steel 7.98, Overlay 7.90) --}}
+                    <div class="mt-2.5 flex flex-wrap items-center gap-1.5" x-show="['plat', 'pipa', 'round_bar'].includes(form.bentuk_material)">
+                        <span class="text-[10px] font-bold uppercase text-slate-500">Preset BJ:</span>
+                        <template x-for="preset in densityPresets" :key="preset.key">
+                            <button
+                                type="button"
+                                @click="setDensity(preset.density)"
+                                class="rounded-md border px-2 py-0.5 text-[10px] font-bold transition"
+                                :class="Number(form.density) === Number(preset.density) ? 'border-teal-700 bg-teal-700 text-white' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100'"
+                                x-text="preset.label"
+                            ></button>
+                        </template>
+                    </div>
+
+                    {{-- 1. Mode Plat --}}
+                    <div class="mt-2.5 grid grid-cols-2 gap-2.5 sm:grid-cols-5" x-show="form.bentuk_material === 'plat'">
+                        <div>
+                            <label class="mb-0.5 block text-[10px] font-bold text-slate-600">Tebal (mm)</label>
+                            <input type="number" step="0.01" min="0" name="tebal_mm" x-model="form.tebal_mm" :disabled="form.bentuk_material !== 'plat'" class="w-full rounded-lg border border-slate-300 bg-white">
+                        </div>
+                        <div>
+                            <label class="mb-0.5 block text-[10px] font-bold text-slate-600">Lebar (mm)</label>
+                            <input type="number" step="0.01" min="0" name="lebar_mm" x-model="form.lebar_mm" :disabled="form.bentuk_material !== 'plat'" class="w-full rounded-lg border border-slate-300 bg-white">
+                        </div>
+                        <div>
+                            <label class="mb-0.5 block text-[10px] font-bold text-slate-600">Panjang (mm)</label>
+                            <input type="number" step="0.01" min="0" name="panjang_mm" x-model="form.panjang_mm" :disabled="form.bentuk_material !== 'plat'" class="w-full rounded-lg border border-slate-300 bg-white">
+                        </div>
+                        <div>
+                            <label class="mb-0.5 block text-[10px] font-bold text-slate-600">Qty (EA/Lbr)</label>
+                            <input type="number" step="1" min="1" name="qty" x-model="form.qty" :disabled="form.bentuk_material !== 'plat'" class="w-full rounded-lg border border-slate-300 bg-white">
+                        </div>
+                        <div>
+                            <label class="mb-0.5 block text-[10px] font-bold text-slate-600">BJ (g/cm³)</label>
+                            <input type="number" step="0.01" min="0.01" name="density" x-model="form.density" :disabled="form.bentuk_material !== 'plat'" class="w-full rounded-lg border border-slate-300 bg-white">
+                        </div>
+                    </div>
+
+                    {{-- 2. Mode Profil Baja Standar (Sheet Formula berat: Siku, UNP, CNP, IWF, H-Beam, Pipa SCH 40 & 80) --}}
+                    <div class="mt-2.5 space-y-2.5" x-show="form.bentuk_material === 'profil_standar'">
+                        <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-4">
+                            <div>
+                                <label class="mb-0.5 block text-[10px] font-bold text-slate-600">Jenis Profil Standar</label>
+                                <select name="profile_group" x-model="form.profile_group" @change="onChangeProfileGroup()" :disabled="form.bentuk_material !== 'profil_standar'" class="w-full rounded-lg border border-slate-300 bg-white font-semibold">
+                                    <template x-for="(grp, gKey) in profileGroups" :key="gKey">
+                                        <option :value="gKey" x-text="grp.label"></option>
+                                    </template>
+                                </select>
+                            </div>
+                            <div class="sm:col-span-2">
+                                <div class="mb-0.5 flex items-center justify-between">
+                                    <label class="text-[10px] font-bold text-slate-600">Ukuran / Spesifikasi Profil</label>
+                                    <button type="button" @click="applyProfileNameToMaterial()" class="text-[10px] font-bold text-teal-700 hover:underline">Isi ke Nama Material</button>
+                                </div>
+                                <select name="profile_code" x-model="form.profile_code" :disabled="form.bentuk_material !== 'profil_standar'" class="w-full rounded-lg border border-slate-300 bg-white">
+                                    <template x-for="(pItem, pCode) in (profileGroups[form.profile_group]?.items || {})" :key="pCode">
+                                        <option :value="pCode" x-text="pItem.label"></option>
+                                    </template>
+                                </select>
+                            </div>
+                            <div class="grid grid-cols-2 gap-2">
+                                <div>
+                                    <label class="mb-0.5 block text-[10px] font-bold text-slate-600">Panjang (mm)</label>
+                                    <input type="number" step="0.01" min="0" name="panjang_mm" x-model="form.panjang_mm" :disabled="form.bentuk_material !== 'profil_standar'" placeholder="6000" class="w-full rounded-lg border border-slate-300 bg-white">
+                                </div>
+                                <div>
+                                    <label class="mb-0.5 block text-[10px] font-bold text-slate-600">Qty (Btg/EA)</label>
+                                    <input type="number" step="1" min="1" name="qty" x-model="form.qty" :disabled="form.bentuk_material !== 'profil_standar'" class="w-full rounded-lg border border-slate-300 bg-white">
+                                </div>
+                            </div>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-1.5 text-[10px]">
+                            <span class="font-bold text-slate-500">Panjang cepat:</span>
+                            <button type="button" @click="form.panjang_mm = 1000" class="rounded border border-slate-300 bg-white px-2 py-0.5 font-semibold text-slate-700 hover:bg-slate-100">1.000 mm (1m)</button>
+                            <button type="button" @click="form.panjang_mm = 3000" class="rounded border border-slate-300 bg-white px-2 py-0.5 font-semibold text-slate-700 hover:bg-slate-100">3.000 mm (3m)</button>
+                            <button type="button" @click="form.panjang_mm = 6000" class="rounded border border-slate-300 bg-white px-2 py-0.5 font-semibold text-slate-700 hover:bg-slate-100">6.000 mm (6m)</button>
+                            <button type="button" @click="form.panjang_mm = 12000" class="rounded border border-slate-300 bg-white px-2 py-0.5 font-semibold text-slate-700 hover:bg-slate-100">12.000 mm (12m)</button>
+                        </div>
+                    </div>
+
+                    {{-- 3. Mode Pipa Custom (OD & Tebal mm) --}}
+                    <div class="mt-2.5 grid grid-cols-2 gap-2.5 sm:grid-cols-5" x-show="form.bentuk_material === 'pipa'">
+                        <div>
+                            <label class="mb-0.5 block text-[10px] font-bold text-slate-600">Diameter Luar (mm)</label>
+                            <input type="number" step="0.01" min="0" name="diameter_luar_mm" x-model="form.diameter_luar_mm" :disabled="form.bentuk_material !== 'pipa'" class="w-full rounded-lg border border-slate-300 bg-white">
+                        </div>
+                        <div>
+                            <label class="mb-0.5 block text-[10px] font-bold text-slate-600">Tebal (mm)</label>
+                            <input type="number" step="0.01" min="0" name="tebal_mm" x-model="form.tebal_mm" :disabled="form.bentuk_material !== 'pipa'" class="w-full rounded-lg border border-slate-300 bg-white">
+                        </div>
+                        <div>
+                            <label class="mb-0.5 block text-[10px] font-bold text-slate-600">Panjang (mm)</label>
+                            <input type="number" step="0.01" min="0" name="panjang_mm" x-model="form.panjang_mm" :disabled="form.bentuk_material !== 'pipa'" class="w-full rounded-lg border border-slate-300 bg-white">
+                        </div>
+                        <div>
+                            <label class="mb-0.5 block text-[10px] font-bold text-slate-600">Qty</label>
+                            <input type="number" step="1" min="1" name="qty" x-model="form.qty" :disabled="form.bentuk_material !== 'pipa'" class="w-full rounded-lg border border-slate-300 bg-white">
+                        </div>
+                        <div>
+                            <label class="mb-0.5 block text-[10px] font-bold text-slate-600">BJ (g/cm³)</label>
+                            <input type="number" step="0.01" min="0.01" name="density" x-model="form.density" :disabled="form.bentuk_material !== 'pipa'" class="w-full rounded-lg border border-slate-300 bg-white">
+                        </div>
+                    </div>
+
+                    {{-- 4. Mode Besi As (Round Bar) --}}
+                    <div class="mt-2.5 grid grid-cols-2 gap-2.5 sm:grid-cols-4" x-show="form.bentuk_material === 'round_bar'">
+                        <div>
+                            <label class="mb-0.5 block text-[10px] font-bold text-slate-600">Diameter (mm)</label>
+                            <input type="number" step="0.01" min="0" name="diameter_mm" x-model="form.diameter_mm" :disabled="form.bentuk_material !== 'round_bar'" class="w-full rounded-lg border border-slate-300 bg-white">
+                        </div>
+                        <div>
+                            <label class="mb-0.5 block text-[10px] font-bold text-slate-600">Panjang (mm)</label>
+                            <input type="number" step="0.01" min="0" name="panjang_mm" x-model="form.panjang_mm" :disabled="form.bentuk_material !== 'round_bar'" class="w-full rounded-lg border border-slate-300 bg-white">
+                        </div>
+                        <div>
+                            <label class="mb-0.5 block text-[10px] font-bold text-slate-600">Qty</label>
+                            <input type="number" step="1" min="1" name="qty" x-model="form.qty" :disabled="form.bentuk_material !== 'round_bar'" class="w-full rounded-lg border border-slate-300 bg-white">
+                        </div>
+                        <div>
+                            <label class="mb-0.5 block text-[10px] font-bold text-slate-600">BJ (g/cm³)</label>
+                            <input type="number" step="0.01" min="0.01" name="density" x-model="form.density" :disabled="form.bentuk_material !== 'round_bar'" class="w-full rounded-lg border border-slate-300 bg-white">
+                        </div>
+                    </div>
+
+                    {{-- 5. Mode Input Langsung --}}
+                    <div class="mt-2.5" x-show="form.bentuk_material === 'manual'">
+                        <label class="mb-0.5 block text-[10px] font-bold text-slate-600">Berat / Volume Langsung (Kg atau Jam Mesin) *</label>
+                        <input type="number" step="0.001" min="0.001" name="berat_kg" x-model="form.berat_kg" :disabled="form.bentuk_material !== 'manual'" placeholder="Contoh: 125.5" class="w-full max-w-xs rounded-lg border border-slate-300 bg-white">
+                    </div>
+
+                    <div class="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg px-3 py-2 text-xs ring-1" :class="computedWeightKg() > 0 ? 'bg-emerald-50 ring-emerald-200' : 'bg-amber-50 ring-amber-200'">
+                        <div>
+                            <span class="text-slate-600">Volume Terhitung:</span>
+                            <span class="ml-1 font-extrabold text-slate-900" x-text="computedWeightKg().toLocaleString('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 3 }) + ' Kg'"></span>
+                            <span class="mx-2 text-slate-400">|</span>
+                            <span class="text-slate-600">Harga Efektif:</span>
+                            <span class="ml-1 font-bold text-slate-800" x-text="formatRupiah(effectiveUnitPrice()) + '/Kg'"></span>
+                        </div>
+                        <div class="text-sm font-extrabold" :class="computedWeightKg() > 0 ? 'text-emerald-700' : 'text-amber-800'" x-text="computedWeightKg() > 0 ? ('Estimasi Potensi / Hemat: ' + formatRupiah(previewSavings())) : 'Lengkapi dimensi / berat (> 0 Kg)'"></div>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="mb-1 block font-bold text-slate-700">Catatan (Opsional)</label>
+                    <textarea name="catatan" x-model="form.catatan" rows="2" placeholder="Keterangan tambahan lokasi scrap atau detail ukuran pekerjaan..." class="w-full rounded-lg border border-slate-300"></textarea>
+                </div>
+
+                <div class="flex flex-wrap items-center justify-end gap-2 border-t border-slate-200 pt-3">
+                    <button type="button" @click="modalOpen = false" class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50">Batal</button>
+                    <template x-if="!editMode">
+                        <button
+                            type="submit"
+                            name="save_and_add_more"
+                            value="1"
+                            class="rounded-lg border border-teal-700 bg-teal-50 px-3.5 py-2 text-xs font-bold text-teal-800 shadow-sm hover:bg-teal-100"
+                        >
+                            Simpan &amp; Tambah Baris Lagi untuk Order Ini
+                        </button>
+                    </template>
+                    <button type="submit" class="rounded-lg bg-teal-700 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-teal-800" x-text="editMode ? 'Simpan Perubahan' : 'Simpan Catatan'"></button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>

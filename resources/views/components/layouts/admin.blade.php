@@ -748,6 +748,7 @@
             $sidebarMenus = \App\Support\AdminMenuRegistry::sidebarForUser($user);
             $dashboardMenu = $sidebarMenus['dashboard'];
             $appsheetMenu = $sidebarMenus['appsheet'] ?? null;
+            $efficiencyMenu = $sidebarMenus['efficiency'] ?? null;
             $orderMenu = $sidebarMenus['orders'] ?? null;
             $mainMenus = $sidebarMenus['main'];
             $workshopMenus = $sidebarMenus['workshop'];
@@ -983,7 +984,7 @@
 
                 <div class="no-scrollbar flex-1 overflow-y-auto overflow-x-hidden px-3 pb-6 pt-2">
                     <nav class="space-y-1">
-                        @if ($dashboardMenu || $appsheetMenu)
+                        @if ($dashboardMenu || $appsheetMenu || $efficiencyMenu)
                             <div x-show="sidebarOpen" x-transition.opacity.duration.200ms class="px-3 pb-1.5 pt-3 text-[10px] font-semibold uppercase tracking-[0.18em] text-white/50">Utama</div>
                         @endif
 
@@ -1004,6 +1005,15 @@
                                 :open="(bool) $isStockSection"
                                 :items="$appsheetMenu['children'] ?? []"
                                 menu-id="stock-submenus"
+                            />
+                        @endif
+
+                        @if ($efficiencyMenu)
+                            <x-admin.sidebar.link
+                                :href="$efficiencyMenu['href']"
+                                :icon="$efficiencyMenu['icon']"
+                                :label="$efficiencyMenu['label']"
+                                :active="(bool) ($efficiencyMenu['active'] ?? false)"
                             />
                         @endif
 

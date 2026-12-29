@@ -54,6 +54,8 @@ class AdminMenuRegistry
 
     public const MENU_KONTRAK_JASA_FABRIKASI_KONSTRUKSI = 'kontrak_jasa_fabrikasi_konstruksi';
 
+    public const MENU_EFISIENSI_MATERIAL_BEKAS = 'efisiensi_material_bekas';
+
     /**
      * Get all admin menu definitions.
      *
@@ -88,6 +90,15 @@ class AdminMenuRegistry
                 'active_patterns' => ['admin.dashboard'],
                 'always_visible' => true,
                 'configurable' => false,
+            ],
+            self::MENU_EFISIENSI_MATERIAL_BEKAS => [
+                'key' => self::MENU_EFISIENSI_MATERIAL_BEKAS,
+                'label' => 'Efisiensi & Material Bekas',
+                'icon' => 'recycle',
+                'group' => 'dashboard',
+                'configurable' => true,
+                'route_name' => 'admin.efficiency.index',
+                'active_patterns' => ['admin.efficiency.*'],
             ],
             self::MENU_ORDER_JASA => [
                 'key' => self::MENU_ORDER_JASA,
@@ -422,6 +433,7 @@ class AdminMenuRegistry
         return [
             'dashboard' => $items[self::MENU_DASHBOARD] ?? null,
             'appsheet' => $items[self::MENU_APPSHEET] ?? null,
+            'efficiency' => $items[self::MENU_EFISIENSI_MATERIAL_BEKAS] ?? null,
             'orders' => null,
             'main' => array_values(array_filter(
                 $items,

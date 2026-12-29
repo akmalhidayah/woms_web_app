@@ -1,0 +1,488 @@
+@php
+    $consumablePriceMap = $activeConsumablePrices->mapWithKeys(fn ($p) => [
+        $p->id => [
+            'id' => $p->id,
+            'nama_barang' => $p->nama_barang,
+            'kategori' => $p->kategori ?: 'Consumable Bengkel',
+            'satuan' => $p->satuan ?: 'Pcs',
+            'harga_satuan' => (float) $p->harga_satuan,
+        ],
+    ]);
+    $currentOs = $osLaborCost ?? null;
+    $prevOs = $previousOsLaborCost ?? null;
+    $osInitial = [
+        'jumlah_personil' => $currentOs ? (int) $currentOs->jumlah_personil : 25,
+        'gaji_pokok_per_personil' => $currentOs ? (float) $currentOs->gaji_pokok_per_personil : 0,
+        'lembur_fabrikasi' => $currentOs ? (float) $currentOs->lembur_fabrikasi : 0,
+        'lembur_refurbish' => $currentOs ? (float) $currentOs->lembur_refurbish : 0,
+        'catatan' => $currentOs?->catatan ?? '',
+    ];
+@endphp
+
+<div
+    x-data="{
+        modalOpen: false,
+        editMode: false,
+        formAction: @js(route('admin.efficiency.consumable.store')),
+        priceList: @js($consumablePriceMap),
+        osForm: @js($osInitial),
+        form: {
+            tanggal: @js(now()->format('Y-m-d')),
+            consumable_price_id: '',
+            nama_barang: '',
+            kategori: 'Consumable Bengkel',
+            satuan: 'Pcs',
+            qty: 1,
+            harga_satuan: 0,
+            tujuan_penggunaan: '',
+            catatan: '',
+        },
+        osTotalGaji() {
+            return Math.round((Math.max(0, parseInt(this.osForm.jumlah_personil) || 0)) * (Math.max(0, parseFloat(this.osForm.gaji_pokok_per_personil) || 0)));
+        },
+        osTotalLembur() {
+            return Math.round((Math.max(0, parseFloat(this.osForm.lembur_fabrikasi) || 0)) + (Math.max(0, parseFloat(this.osForm.lembur_refurbish) || 0)));
+        },
+        osGrandTotal() {
+            return this.osTotalGaji() + this.osTotalLembur();
+        },
+        openCreate() {
+            this.editMode = false;
+            this.formAction = @js(route('admin.efficiency.consumable.store'));
+            this.form = {
+                tanggal: @js(now()->format('Y-m-d')),
+                consumable_price_id: '',
+                nama_barang: '',
+                kategori: 'Consumable Bengkel',
+                satuan: 'Pcs',
+                qty: 1,
+                harga_satuan: 0,
+                tujuan_penggunaan: '',
+                catatan: '',
+            };
+            this.modalOpen = true;
+            this.$nextTick(() => window.lucide?.createIcons());
+        },
+        openEdit(item, updateUrl) {
+            this.editMode = true;
+            this.formAction = updateUrl;
+            this.form = {
+                tanggal: item.tanggal || '',
+                consumable_price_id: item.consumable_price_id ? String(item.consumable_price_id) : '',
+                nama_barang: item.nama_barang || '',
+                kategori: item.kategori || 'Consumable Bengkel',
+                satuan: item.satuan || 'Pcs',
+                qty: item.qty ?? 1,
+                harga_satuan: item.harga_satuan ?? 0,
+                tujuan_penggunaan: item.tujuan_penggunaan || '',
+                catatan: item.catatan || '',
+            };
+            this.modalOpen = true;
+            this.$nextTick(() => window.lucide?.createIcons());
+        },
+        onSelectMaster() {
+            const p = this.priceList[this.form.consumable_price_id];
+            if (!p) return;
+            this.form.nama_barang = p.nama_barang;
+            this.form.kategori = p.kategori;
+            this.form.satuan = p.satuan;
+            this.form.harga_satuan = p.harga_satuan;
+        },
+        previewTotal() {
+            return Math.round(((parseFloat(this.form.qty) || 0) * (parseFloat(this.form.harga_satuan) || 0)) * 100) / 100;
+        },
+        formatRupiah(val) {
+            return 'Rp ' + new Intl.NumberFormat('id-ID').format(Math.round(Number(val) || 0));
+        }
+    }"
+    class="space-y-4"
+>
+    {{-- Kartu Ringkasan Consumable + Biaya OS --}}
+    <div class="grid grid-cols-1 gap-3 sm:grid-cols-4">
+        <div class="rounded-xl border border-amber-200 bg-amber-50/80 p-4 shadow-sm">
+            <div class="text-[11px] font-semibold uppercase tracking-wide text-amber-800">Total Consumable Bulanan</div>
+            <div class="mt-1 text-xl font-extrabold text-amber-950">Rp {{ number_format($consumableSummary['total_cost'], 0, ',', '.') }}</div>
+            <div class="mt-1 text-[11px] text-amber-800">{{ number_format($consumableSummary['count']) }} Transaksi ({{ $consumableSummary['synced_count'] }} Sync · {{ $consumableSummary['manual_count'] }} Manual)</div>
+        </div>
+        <div class="rounded-xl bg-slate-900 p-4 text-white shadow-sm">
+            <div class="text-[11px] font-semibold uppercase tracking-wide text-slate-300">Biaya Tenaga Kerja OS</div>
+            @if ($currentOs && (float) $currentOs->total_biaya_os > 0)
+                <div class="mt-1 text-xl font-extrabold text-emerald-300">Rp {{ number_format((float) $currentOs->total_biaya_os, 0, ',', '.') }}</div>
+                <div class="mt-1 text-[11px] text-slate-300">{{ $currentOs->jumlah_personil }} Personil + Lembur Rp {{ number_format($currentOs->totalLembur(), 0, ',', '.') }}</div>
+            @else
+                <div class="mt-1 text-base font-extrabold text-amber-300">Biaya OS belum diinput</div>
+                <div class="mt-1 text-[11px] text-slate-300">Isi form Biaya OS di bawah atau salin bulan lalu</div>
+            @endif
+        </div>
+        <div class="rounded-xl bg-teal-700 p-4 text-white shadow-sm">
+            <div class="text-[11px] font-semibold uppercase tracking-wide text-teal-100">Total Pengurang (OS + Cons)</div>
+            <div class="mt-1 text-xl font-extrabold text-white">Rp {{ number_format($consumableSummary['total_cost'] + (float) ($currentOs?->total_biaya_os ?? 0), 0, ',', '.') }}</div>
+            <div class="mt-1 text-[11px] text-teal-100">Periode {{ $monthOptions[$month] ?? $month }} {{ $year }}</div>
+        </div>
+        <div class="rounded-xl border {{ $consumableSummary['missing_price_count'] > 0 ? 'border-rose-200 bg-rose-50/60' : 'border-slate-200 bg-white' }} p-4 shadow-sm">
+            <div class="flex items-start justify-between gap-2">
+                <div>
+                    <div class="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Status Harga Consumable</div>
+                    @if ($consumableSummary['missing_price_count'] > 0)
+                        <div class="mt-1 text-xl font-extrabold text-rose-600">{{ $consumableSummary['missing_price_count'] }} Item Rp 0</div>
+                        <div class="mt-1 text-[11px] text-rose-700">Isi di Master Harga lalu terapkan</div>
+                    @else
+                        <div class="mt-1 text-xl font-extrabold text-emerald-700">Lengkap</div>
+                        <div class="mt-1 text-[11px] text-slate-500">Semua item memiliki harga satuan</div>
+                    @endif
+                </div>
+                @if ($consumableSummary['missing_price_count'] > 0)
+                    <form method="POST" action="{{ route('admin.efficiency.consumable.apply-prices') }}">
+                        @csrf
+                        <input type="hidden" name="year" value="{{ $year }}">
+                        <input type="hidden" name="month" value="{{ $month }}">
+                        <button
+                            type="submit"
+                            class="inline-flex items-center gap-1 rounded-lg bg-amber-600 px-2.5 py-1.5 text-[11px] font-bold text-white shadow-sm transition hover:bg-amber-700"
+                        >
+                            Terapkan
+                        </button>
+                    </form>
+                @endif
+            </div>
+        </div>
+    </div>
+
+    {{-- Panel Biaya Tenaga Kerja Outsourcing (Gaji + Lembur OS — pengganti Sheet "gaji+ lembur" & "PIVOT") --}}
+    <section id="panel-biaya-os" class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-4 py-3">
+            <div>
+                <h2 class="text-sm font-extrabold text-slate-900">Biaya Tenaga Kerja Outsourcing (Gaji &amp; Lembur OS) — {{ $monthOptions[$month] ?? $month }} {{ $year }}</h2>
+                <p class="text-[11px] text-slate-500">Rumus otomatis: <code>(Jumlah Personil &times; Gaji Pokok) + Lembur Fabrikasi + Lembur Refurbish</code></p>
+            </div>
+
+            <form method="POST" action="{{ route('admin.efficiency.os-cost.copy-previous') }}">
+                @csrf
+                <input type="hidden" name="year" value="{{ $year }}">
+                <input type="hidden" name="month" value="{{ $month }}">
+                <input type="hidden" name="_return_tab" value="consumable">
+                <button
+                    type="submit"
+                    class="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 shadow-sm transition hover:bg-slate-100"
+                    @if ($prevOs)
+                        title="Salin dari {{ $monthOptions[$prevOs->month] ?? $prevOs->month }} {{ $prevOs->year }} (Rp {{ number_format((float) $prevOs->total_biaya_os, 0, ',', '.') }})"
+                    @endif
+                >
+                    <i data-lucide="copy" class="h-3.5 w-3.5 text-teal-700"></i>
+                    Salin dari Bulan Sebelumnya
+                    @if ($prevOs)
+                        <span class="text-[10px] font-semibold text-slate-500">({{ $monthOptions[$prevOs->month] ?? $prevOs->month }} {{ $prevOs->year }})</span>
+                    @endif
+                </button>
+            </form>
+        </div>
+
+        <form method="POST" action="{{ route('admin.efficiency.os-cost.upsert') }}" class="p-4 text-xs">
+            @csrf
+            <input type="hidden" name="year" value="{{ $year }}">
+            <input type="hidden" name="month" value="{{ $month }}">
+            <input type="hidden" name="_return_tab" value="consumable">
+
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-5">
+                <div>
+                    <label class="mb-1 block text-[11px] font-bold text-slate-700">Jumlah Personil OS *</label>
+                    <input type="number" min="0" step="1" name="jumlah_personil" x-model="osForm.jumlah_personil" required class="w-full rounded-lg border border-slate-300">
+                </div>
+                <div>
+                    <label class="mb-1 block text-[11px] font-bold text-slate-700">Gaji Pokok / Personil (Rp) *</label>
+                    <input type="number" min="0" step="0.01" name="gaji_pokok_per_personil" x-model="osForm.gaji_pokok_per_personil" required placeholder="3400000" class="w-full rounded-lg border border-slate-300">
+                </div>
+                <div>
+                    <label class="mb-1 block text-[11px] font-bold text-slate-700">Lembur Fabrikasi (Rp)</label>
+                    <input type="number" min="0" step="0.01" name="lembur_fabrikasi" x-model="osForm.lembur_fabrikasi" placeholder="0" class="w-full rounded-lg border border-slate-300">
+                </div>
+                <div>
+                    <label class="mb-1 block text-[11px] font-bold text-slate-700">Lembur Refurbish (Rp)</label>
+                    <input type="number" min="0" step="0.01" name="lembur_refurbish" x-model="osForm.lembur_refurbish" placeholder="0" class="w-full rounded-lg border border-slate-300">
+                </div>
+                <div>
+                    <label class="mb-1 block text-[11px] font-bold text-slate-700">Catatan Regu (Opsional)</label>
+                    <input type="text" name="catatan" x-model="osForm.catatan" placeholder="Misal: Fabrikasi 23, Refurbish 2" class="w-full rounded-lg border border-slate-300">
+                </div>
+            </div>
+
+            <div class="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 px-3.5 py-2.5 ring-1 ring-slate-200">
+                <div class="flex flex-wrap items-center gap-3 text-xs text-slate-600">
+                    <span>Gaji Pokok: <strong class="text-slate-900" x-text="formatRupiah(osTotalGaji())"></strong></span>
+                    <span>+ Total Lembur: <strong class="text-slate-900" x-text="formatRupiah(osTotalLembur())"></strong></span>
+                    <span>= Total Biaya OS: <strong class="text-sm font-extrabold text-teal-800" x-text="formatRupiah(osGrandTotal())"></strong></span>
+                </div>
+                <button type="submit" class="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-slate-800">
+                    <i data-lucide="save" class="h-3.5 w-3.5"></i>
+                    Simpan Biaya OS Bulan Ini
+                </button>
+            </div>
+        </form>
+    </section>
+
+    {{-- Filter & Aksi Pemakaian Consumable Harian --}}
+    <div class="rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm">
+        <div class="flex flex-wrap items-end justify-between gap-2.5">
+            <form method="GET" action="{{ route('admin.efficiency.index') }}" class="flex flex-wrap items-end gap-2">
+                <input type="hidden" name="tab" value="consumable">
+                <div>
+                    <label class="mb-1 block text-[10px] font-bold uppercase text-slate-500">Bulan</label>
+                    <select name="month" class="rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700">
+                        @foreach ($monthOptions as $mNum => $mName)
+                            <option value="{{ $mNum }}" @selected($month === $mNum)>{{ $mName }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div>
+                    <label class="mb-1 block text-[10px] font-bold uppercase text-slate-500">Tahun</label>
+                    <select name="year" class="rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700">
+                        @foreach ($yearOptions as $yOpt)
+                            <option value="{{ $yOpt }}" @selected($year === $yOpt)>{{ $yOpt }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div>
+                    <label class="mb-1 block text-[10px] font-bold uppercase text-slate-500">Cari Barang</label>
+                    <input type="text" name="search" value="{{ $search }}" placeholder="Kapur, gerinda, kawat las..." class="w-48 rounded-lg border border-slate-300 bg-white text-xs text-slate-700">
+                </div>
+                <button type="submit" class="inline-flex items-center gap-1.5 rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-slate-900">
+                    <i data-lucide="filter" class="h-3.5 w-3.5"></i>
+                    Filter
+                </button>
+                @if ($search !== '')
+                    <a href="{{ route('admin.efficiency.index', ['tab' => 'consumable', 'year' => $year, 'month' => $month]) }}" class="inline-flex items-center rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50">
+                        Reset
+                    </a>
+                @endif
+            </form>
+
+            <div class="flex flex-wrap items-center gap-2">
+                @if ($consumableSummary['missing_price_count'] > 0)
+                    <form method="POST" action="{{ route('admin.efficiency.consumable.apply-prices') }}">
+                        @csrf
+                        <input type="hidden" name="year" value="{{ $year }}">
+                        <input type="hidden" name="month" value="{{ $month }}">
+                        <button type="submit" class="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-900 transition hover:bg-amber-100">
+                            <i data-lucide="check-check" class="h-3.5 w-3.5 text-amber-700"></i>
+                            Terapkan Harga dari Master
+                        </button>
+                    </form>
+                @endif
+
+                <form method="POST" action="{{ route('admin.efficiency.consumable.sync') }}" onsubmit="return confirm('Tarik transaksi keluar dari History Consumable (AppSheet) untuk {{ $monthOptions[$month] ?? $month }} {{ $year }}? Data yang sudah ada tidak akan diduplikat.')">
+                    @csrf
+                    <input type="hidden" name="year" value="{{ $year }}">
+                    <input type="hidden" name="month" value="{{ $month }}">
+                    <button type="submit" class="inline-flex items-center gap-1.5 rounded-lg bg-teal-700 px-3.5 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-teal-800">
+                        <i data-lucide="refresh-cw" class="h-3.5 w-3.5"></i>
+                        Tarik History Consumable
+                    </button>
+                </form>
+
+                <button
+                    type="button"
+                    @click="openCreate()"
+                    class="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-slate-800"
+                >
+                    <i data-lucide="plus" class="h-3.5 w-3.5"></i>
+                    + Catat Consumable Manual
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <div class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+        <div class="overflow-x-auto">
+            <table class="min-w-full divide-y divide-slate-200 text-left text-xs">
+                <thead class="bg-slate-900 text-[11px] font-bold uppercase tracking-wide text-white">
+                    <tr>
+                        <th class="px-3 py-2.5">Tanggal</th>
+                        <th class="px-3 py-2.5">Barang Consumable</th>
+                        <th class="px-3 py-2.5">Kategori</th>
+                        <th class="px-3 py-2.5">Sumber</th>
+                        <th class="px-3 py-2.5 text-right">Qty</th>
+                        <th class="px-3 py-2.5 text-right">Harga Satuan</th>
+                        <th class="px-3 py-2.5 text-right">Total Biaya</th>
+                        <th class="px-3 py-2.5">Tujuan / Keterangan</th>
+                        <th class="px-3 py-2.5 text-center">Aksi</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 bg-white">
+                    @forelse ($consumableUsages as $item)
+                        @php
+                            $isZeroPrice = (float) $item->harga_satuan <= 0;
+                            $editPayload = [
+                                'tanggal' => $item->tanggal?->format('Y-m-d'),
+                                'consumable_price_id' => $item->consumable_price_id,
+                                'nama_barang' => $item->nama_barang,
+                                'kategori' => $item->kategori,
+                                'satuan' => $item->satuan,
+                                'qty' => (float) $item->qty,
+                                'harga_satuan' => (float) $item->harga_satuan,
+                                'tujuan_penggunaan' => $item->tujuan_penggunaan,
+                                'catatan' => $item->catatan,
+                            ];
+                        @endphp
+                        <tr class="{{ $isZeroPrice ? 'bg-rose-50/40 hover:bg-rose-50/80' : 'hover:bg-slate-50/80' }}">
+                            <td class="whitespace-nowrap px-3 py-2.5 font-medium text-slate-600">{{ $item->tanggal?->format('d/m/Y') }}</td>
+                            <td class="px-3 py-2.5">
+                                <div class="flex flex-wrap items-center gap-1.5">
+                                    <span class="font-bold text-slate-900">{{ $item->nama_barang }}</span>
+                                    @if ($isZeroPrice)
+                                        <span class="inline-flex items-center rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-bold text-rose-700 ring-1 ring-rose-200">
+                                            Belum Ada Harga
+                                        </span>
+                                    @endif
+                                </div>
+                                @if ($item->uid_appsheet)
+                                    <div class="text-[10px] text-slate-500">UID: {{ $item->uid_appsheet }}</div>
+                                @endif
+                            </td>
+                            <td class="whitespace-nowrap px-3 py-2.5 text-slate-600">{{ $item->kategori ?: '-' }}</td>
+                            <td class="whitespace-nowrap px-3 py-2.5">
+                                @if ($item->sumber === 'history_consumable')
+                                    <span class="inline-flex rounded-full bg-teal-100 px-2 py-0.5 text-[10px] font-bold text-teal-800">History Cons.</span>
+                                @else
+                                    <span class="inline-flex rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-700">Manual</span>
+                                @endif
+                            </td>
+                            <td class="whitespace-nowrap px-3 py-2.5 text-right font-bold text-slate-800">
+                                {{ number_format((float) $item->qty, 2, ',', '.') }} <span class="font-normal text-slate-500">{{ $item->satuan }}</span>
+                            </td>
+                            <td class="whitespace-nowrap px-3 py-2.5 text-right {{ $isZeroPrice ? 'font-extrabold text-rose-600' : 'text-slate-700' }}">
+                                Rp {{ number_format((float) $item->harga_satuan, 0, ',', '.') }}
+                            </td>
+                            <td class="whitespace-nowrap px-3 py-2.5 text-right font-extrabold {{ $isZeroPrice ? 'text-rose-600' : 'text-amber-800' }}">
+                                Rp {{ number_format((float) $item->total_biaya, 0, ',', '.') }}
+                            </td>
+                            <td class="px-3 py-2.5 text-slate-600">
+                                <div>{{ $item->tujuan_penggunaan ?: '-' }}</div>
+                                @if ($item->catatan)
+                                    <div class="text-[10px] text-slate-400">{{ $item->catatan }}</div>
+                                @endif
+                            </td>
+                            <td class="whitespace-nowrap px-3 py-2.5 text-center">
+                                <div class="inline-flex items-center gap-1">
+                                    <button
+                                        type="button"
+                                        @click='openEdit(@json($editPayload), @json(route("admin.efficiency.consumable.update", $item)))'
+                                        class="rounded-md border {{ $isZeroPrice ? 'border-rose-300 bg-rose-600 text-white hover:bg-rose-700' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100' }} px-2 py-1 text-[11px] font-semibold"
+                                    >
+                                        {{ $isZeroPrice ? 'Isi Harga' : 'Edit' }}
+                                    </button>
+                                    <form method="POST" action="{{ route('admin.efficiency.consumable.destroy', $item) }}" onsubmit="return confirm('Hapus catatan consumable ini?')">
+                                        @csrf
+                                        @method('DELETE')
+                                        <button type="submit" class="rounded-md border border-rose-200 bg-rose-50 px-2 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-100">
+                                            Hapus
+                                        </button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                    @empty
+                        <tr>
+                            <td colspan="9" class="px-4 py-10 text-center text-slate-500">
+                                Belum ada catatan pemakaian consumable bengkel pada {{ $monthOptions[$month] ?? $month }} {{ $year }}. Klik <strong>Tarik History Consumable</strong> atau <strong>+ Catat Consumable Manual</strong>.
+                            </td>
+                        </tr>
+                    @endforelse
+                </tbody>
+                @if ($consumableUsages->isNotEmpty())
+                    <tfoot class="bg-amber-50/90 text-xs font-extrabold text-amber-950">
+                        <tr>
+                            <td colspan="4" class="px-3 py-2.5 text-right uppercase">Total Bulan Berjalan ({{ $monthOptions[$month] ?? $month }} {{ $year }})</td>
+                            <td class="whitespace-nowrap px-3 py-2.5 text-right">{{ number_format($consumableSummary['total_qty'], 2, ',', '.') }}</td>
+                            <td class="px-3 py-2.5"></td>
+                            <td class="whitespace-nowrap px-3 py-2.5 text-right">Rp {{ number_format($consumableSummary['total_cost'], 0, ',', '.') }}</td>
+                            <td colspan="2" class="px-3 py-2.5"></td>
+                        </tr>
+                    </tfoot>
+                @endif
+            </table>
+        </div>
+        @if ($consumableUsages->hasPages())
+            <div class="border-t border-slate-200 px-4 py-3">
+                {{ $consumableUsages->links() }}
+            </div>
+        @endif
+    </div>
+
+    {{-- Modal Tambah / Edit Consumable --}}
+    <div x-show="modalOpen" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3" @keydown.escape.window="modalOpen = false">
+        <div class="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-2xl" @click.outside="modalOpen = false">
+            <div class="flex items-center justify-between border-b border-slate-200 bg-slate-900 px-4 py-3 text-white">
+                <h2 class="text-sm font-extrabold" x-text="editMode ? 'Edit Pemakaian Consumable' : 'Catat Pemakaian Consumable Bengkel'"></h2>
+                <button type="button" @click="modalOpen = false" class="rounded-lg p-1 text-slate-300 hover:bg-white/10 hover:text-white">
+                    <i data-lucide="x" class="h-4 w-4"></i>
+                </button>
+            </div>
+
+            <form method="POST" :action="formAction" class="space-y-3 p-4 text-xs">
+                @csrf
+                <template x-if="editMode">
+                    <input type="hidden" name="_method" value="PUT">
+                </template>
+
+                <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
+                        <label class="mb-1 block font-bold text-slate-700">Tanggal *</label>
+                        <input type="date" name="tanggal" x-model="form.tanggal" required class="w-full rounded-lg border border-slate-300">
+                    </div>
+                    <div>
+                        <label class="mb-1 block font-bold text-slate-700">Pilih dari Master Harga (Opsional)</label>
+                        <select name="consumable_price_id" x-model="form.consumable_price_id" @change="onSelectMaster()" class="w-full rounded-lg border border-slate-300">
+                            <option value="">-- Ketik Manual / Pilih Barang --</option>
+                            @foreach ($activeConsumablePrices as $cp)
+                                <option value="{{ $cp->id }}">{{ $cp->nama_barang }} (Rp {{ number_format((float) $cp->harga_satuan, 0, ',', '.') }}/{{ $cp->satuan }})</option>
+                            @endforeach
+                        </select>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
+                        <label class="mb-1 block font-bold text-slate-700">Nama Barang Consumable *</label>
+                        <input type="text" name="nama_barang" x-model="form.nama_barang" required placeholder="Contoh: KAPUR BESI / G.STONE 4 INCH" class="w-full rounded-lg border border-slate-300">
+                    </div>
+                    <div>
+                        <label class="mb-1 block font-bold text-slate-700">Kategori</label>
+                        <input type="text" name="kategori" x-model="form.kategori" placeholder="Kawat Las, Gerinda, Gas, Perlengkapan Las" class="w-full rounded-lg border border-slate-300">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-3 gap-3">
+                    <div>
+                        <label class="mb-1 block font-bold text-slate-700">Qty *</label>
+                        <input type="number" step="0.001" min="0.001" name="qty" x-model="form.qty" required class="w-full rounded-lg border border-slate-300">
+                    </div>
+                    <div>
+                        <label class="mb-1 block font-bold text-slate-700">Satuan *</label>
+                        <input type="text" name="satuan" x-model="form.satuan" required placeholder="Pcs / Kg / Tabung" class="w-full rounded-lg border border-slate-300">
+                    </div>
+                    <div>
+                        <label class="mb-1 block font-bold text-slate-700">Harga Satuan (Rp) *</label>
+                        <input type="number" step="0.01" min="0" name="harga_satuan" x-model="form.harga_satuan" required class="w-full rounded-lg border border-slate-300">
+                    </div>
+                </div>
+
+                <div class="rounded-lg bg-amber-50 px-3 py-2 text-right font-extrabold text-amber-900 ring-1 ring-amber-200" x-text="'Total Biaya: ' + formatRupiah(previewTotal())"></div>
+
+                <div>
+                    <label class="mb-1 block font-bold text-slate-700">Tujuan Penggunaan</label>
+                    <input type="text" name="tujuan_penggunaan" x-model="form.tujuan_penggunaan" placeholder="Contoh: Operasional harian Regu Fabrikasi" class="w-full rounded-lg border border-slate-300">
+                </div>
+
+                <div>
+                    <label class="mb-1 block font-bold text-slate-700">Catatan</label>
+                    <textarea name="catatan" x-model="form.catatan" rows="2" class="w-full rounded-lg border border-slate-300"></textarea>
+                </div>
+
+                <div class="flex items-center justify-end gap-2 border-t border-slate-200 pt-3">
+                    <button type="button" @click="modalOpen = false" class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50">Batal</button>
+                    <button type="submit" class="rounded-lg bg-teal-700 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-teal-800" x-text="editMode ? 'Simpan Perubahan' : 'Simpan Consumable'"></button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>

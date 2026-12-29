@@ -28,6 +28,7 @@ class DatabaseSeeder extends Seeder
             StructureOrganizationUserInitialSeeder::class,
             StructureOrganizationSeeder::class,
             FabricationConstructionContractSeeder::class,
+            WorkshopEfficiencyMasterSeeder::class,
             BengkelPicSeeder::class,
             BengkelTaskSeeder::class,
         ]);

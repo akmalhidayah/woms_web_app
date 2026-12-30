@@ -787,6 +787,51 @@ class OrderEfficiencyIntegrationTest extends TestCase
                 'berat_kg' => 10,
             ])
             ->assertSessionHasErrors('service_contract_id');
+
+        // 5. Unified single-dropdown contract_item_id works for both MATERIAL and JASA FABRIKASI / KONSTRUKSI
+        $this->actingAs($this->superAdmin)
+            ->post(route('admin.efficiency.scrap.store'), [
+                'tanggal' => '2026-12-30',
+                'nomor_order' => 'ORD-SINGLE-MAT-01',
+                'tipe_order' => ScrapMaterialUsage::TIPE_JASA,
+                'sumber_material' => ScrapMaterialUsage::SUMBER_MATERIAL_BEKAS,
+                'nama_pekerjaan' => 'Single Dropdown Material',
+                'contract_item_id' => $this->materialContract->id,
+                'nama_material_bekas' => 'Plat MS 10mm',
+                'bentuk_material' => ScrapMaterialUsage::BENTUK_MANUAL,
+                'berat_kg' => 10,
+            ])
+            ->assertRedirect();
+
+        $this->assertDatabaseHas('scrap_material_usages', [
+            'nomor_order' => 'ORD-SINGLE-MAT-01',
+            'material_contract_id' => $this->materialContract->id,
+            'service_contract_id' => null,
+            'snapshot_harga_satuan_efektif' => 20000.00,
+            'total_penghematan' => 200000.00,
+        ]);
+
+        $this->actingAs($this->superAdmin)
+            ->post(route('admin.efficiency.scrap.store'), [
+                'tanggal' => '2026-12-30',
+                'nomor_order' => 'ORD-SINGLE-JASA-01',
+                'tipe_order' => ScrapMaterialUsage::TIPE_JASA,
+                'sumber_material' => ScrapMaterialUsage::SUMBER_MATERIAL_BEKAS,
+                'nama_pekerjaan' => 'Single Dropdown Jasa',
+                'contract_item_id' => $this->serviceContract->id,
+                'nama_material_bekas' => 'Fabrikasi Plate Work',
+                'bentuk_material' => ScrapMaterialUsage::BENTUK_MANUAL,
+                'berat_kg' => 10,
+            ])
+            ->assertRedirect();
+
+        $this->assertDatabaseHas('scrap_material_usages', [
+            'nomor_order' => 'ORD-SINGLE-JASA-01',
+            'material_contract_id' => null,
+            'service_contract_id' => $this->serviceContract->id,
+            'snapshot_harga_satuan_efektif' => 15000.00,
+            'total_penghematan' => 150000.00,
+        ]);
     }
 
     public function test_historical_snapshot_remains_immutable_after_contract_price_change_and_legacy_edit(): void

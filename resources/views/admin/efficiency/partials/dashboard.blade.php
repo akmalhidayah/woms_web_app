@@ -12,8 +12,32 @@
     $totalHematRp = (float) ($kpi['total_hemat_rp'] ?? 0);
     $hematBengkelRp = (float) ($kpi['hemat_bengkel_rp'] ?? 0);
     $hematJasaRp = (float) ($kpi['hemat_jasa_rp'] ?? 0);
+    $totalOsRp = (float) ($kpi['total_os_rp'] ?? 0);
+    $totalConsumableRp = (float) ($kpi['total_consumable_rp'] ?? 0);
+    $netSavingsRp = (float) ($kpi['net_savings_rp'] ?? 0);
+    $osDetail = $kpi['os_detail'] ?? [];
     $bengkelRpShare = $totalHematRp > 0 ? round(($hematBengkelRp / $totalHematRp) * 100) : 0;
     $jasaRpShare = $totalHematRp > 0 ? max(0, 100 - $bengkelRpShare) : 0;
+
+    $osSharePct = $totalHematRp > 0 ? round(($totalOsRp / $totalHematRp) * 100, 1) : 0.0;
+    $consumableSharePct = $totalHematRp > 0 ? round(($totalConsumableRp / $totalHematRp) * 100, 1) : 0.0;
+    $netSharePct = $totalHematRp > 0 ? round(($netSavingsRp / $totalHematRp) * 100, 1) : 0.0;
+
+    $barOsWidth = 0.0;
+    $barConsumableWidth = 0.0;
+    $barNetWidth = 0.0;
+    if ($totalHematRp > 0 || $totalOsRp > 0 || $totalConsumableRp > 0) {
+        if ($netSavingsRp > 0) {
+            $barBase = max(1.0, $totalOsRp + $totalConsumableRp + $netSavingsRp);
+            $barOsWidth = round(($totalOsRp / $barBase) * 100, 1);
+            $barConsumableWidth = $totalConsumableRp > 0 ? max(1.8, round(($totalConsumableRp / $barBase) * 100, 1)) : 0.0;
+            $barNetWidth = max(0.0, round(100.0 - $barOsWidth - $barConsumableWidth, 1));
+        } else {
+            $barBase = max(1.0, $totalOsRp + $totalConsumableRp);
+            $barOsWidth = round(($totalOsRp / $barBase) * 100, 1);
+            $barConsumableWidth = max(0.0, round(100.0 - $barOsWidth, 1));
+        }
+    }
 
     $effRatioPct = max(0.0, min(100.0, (float) ($kpi['efficiency_ratio_percent'] ?? 0)));
     $bengkelKgSharePct = max(0.0, min(100.0, (float) ($kpi['bengkel_kg_share'] ?? 0)));
@@ -341,59 +365,172 @@
                 </p>
             </div>
 
-            <div class="my-5 grid grid-cols-1 items-center gap-5 md:grid-cols-[auto_1fr] md:px-3">
-                {{-- Donut Gauge Efisiensi --}}
-                <div class="flex flex-col items-center justify-center">
+            {{-- Highlight Donut Gauge + Alokasi Proporsi Biaya --}}
+            <div class="mt-3.5 flex flex-col gap-4 rounded-xl border border-[#cce9df] bg-white/85 px-4 py-3.5 sm:flex-row sm:items-center">
+                <div class="flex shrink-0 items-center justify-center">
                     <div class="eff-donut-gauge" style="--eff-gauge-pct: {{ $effRatioPct }}%;">
                         <div class="eff-donut-gauge-inner">
-                            <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500">EFISIENSI</span>
-                            <span class="mt-0.5 text-2xl font-extrabold text-[#106f72]">{{ number_format($kpi['efficiency_ratio_percent'], 0) }}%</span>
+                            <span class="text-[9px] font-bold uppercase tracking-wider text-slate-500">EFISIENSI</span>
+                            <span class="mt-0.5 text-xl font-extrabold text-[#106f72]">{{ number_format($kpi['efficiency_ratio_percent'], 0) }}%</span>
                         </div>
                     </div>
                 </div>
 
-                {{-- 3 Baris Komposisi Biaya --}}
-                <div class="space-y-2.5 text-xs">
-                    <div class="eff-summary-row flex items-center justify-between gap-3">
-                        <span class="font-semibold text-slate-600">Potensi Pihak Ke-3:</span>
-                        <span class="text-sm font-extrabold text-slate-900">Rp {{ number_format($totalHematRp, 0, ',', '.') }}</span>
+                <div class="min-w-0 flex-1 space-y-2.5">
+                    <div class="flex flex-wrap items-baseline justify-between gap-2">
+                        <div>
+                            <div class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Efisiensi Bersih Periode Ini</div>
+                            <div class="mt-0.5 text-xl font-extrabold tracking-tight tabular-nums {{ $netSavingsRp < 0 ? 'text-rose-600' : 'text-[#106f72]' }}">
+                                {{ $netSavingsRp < 0 ? '- Rp '.number_format(abs($netSavingsRp), 0, ',', '.') : 'Rp '.number_format($netSavingsRp, 0, ',', '.') }}
+                            </div>
+                        </div>
+                        <span class="inline-flex items-center rounded-full px-2.5 py-0.5 text-[10px] font-bold {{ $netSavingsRp < 0 ? 'bg-rose-50 text-rose-700 ring-1 ring-rose-200' : 'bg-[#e3f6ef] text-[#106f72] ring-1 ring-[#bfe3d6]' }}">
+                            {{ $netSavingsRp < 0 ? 'Defisit' : number_format($effRatioPct, 1, ',', '.').'% dari Potensi' }}
+                        </span>
                     </div>
-                    <div class="eff-summary-row flex items-center justify-between gap-3">
-                        <div class="flex flex-wrap items-center gap-2">
-                            <span class="font-semibold text-slate-600">Biaya Tenaga Kerja OS:</span>
-                            @if (! $kpi['os_is_configured'])
-                                <a href="{{ route('admin.efficiency.index', ['tab' => 'consumable', 'year' => $year, 'month' => $month]) }}#panel-biaya-os" class="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-700 ring-1 ring-amber-200 hover:bg-amber-100">
-                                    Input Biaya OS
-                                </a>
+
+                    <div>
+                        <div class="flex h-2.5 w-full overflow-hidden rounded-full bg-slate-200/80">
+                            @if ($barOsWidth > 0)
+                                <div class="h-full bg-[#102846] transition-all" style="width: {{ $barOsWidth }}%" title="Biaya OS: {{ number_format($osSharePct, 1, ',', '.') }}%"></div>
+                            @endif
+                            @if ($barConsumableWidth > 0)
+                                <div class="h-full bg-amber-500 transition-all" style="width: {{ $barConsumableWidth }}%" title="Consumable: {{ number_format($consumableSharePct, 1, ',', '.') }}%"></div>
+                            @endif
+                            @if ($barNetWidth > 0)
+                                <div class="h-full bg-[#106f72] transition-all" style="width: {{ $barNetWidth }}%" title="Efisiensi Bersih: {{ number_format($netSharePct, 1, ',', '.') }}%"></div>
                             @endif
                         </div>
-                        <span class="text-sm font-extrabold text-slate-900">Rp {{ number_format($kpi['total_os_rp'], 0, ',', '.') }}</span>
-                    </div>
-                    <div class="eff-summary-row flex items-center justify-between gap-3">
-                        <span class="font-semibold text-slate-600">Pemakaian Consumable:</span>
-                        <span class="text-sm font-extrabold text-[#106f72]">Rp {{ number_format($kpi['total_consumable_rp'], 0, ',', '.') }}</span>
+                        <div class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] font-semibold text-slate-600">
+                            <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-[#102846]"></span> OS ({{ number_format($osSharePct, 1, ',', '.') }}%)</span>
+                            <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-amber-500"></span> Consumable ({{ number_format($consumableSharePct, 1, ',', '.') }}%)</span>
+                            <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-[#106f72]"></span> Bersih ({{ number_format(max(0, $netSharePct), 1, ',', '.') }}%)</span>
+                        </div>
                     </div>
                 </div>
             </div>
 
-            {{-- Split Banner Bawah: ORDER BENGKEL vs ORDER JASA (Selaras Gambar 1) --}}
-            <div class="grid grid-cols-1 overflow-hidden rounded-xl border border-[#cce9df] sm:grid-cols-12">
-                <div class="eff-split-tile sm:col-span-7" style="background: linear-gradient(135deg, #10696d, #1c8586); color: #ffffff;">
+            {{-- Tabel Komposisi Biaya Terstruktur --}}
+            <div class="my-3.5 overflow-hidden rounded-xl border border-[#cce9df] bg-white shadow-2xs">
+                <table class="eff-summary-table min-w-full divide-y divide-[#e3f2ec] text-left text-xs">
+                    <thead class="bg-[#eaf6f1] font-extrabold uppercase text-[#106f72]">
+                        <tr>
+                            <th>Komponen Biaya</th>
+                            <th class="text-right">Porsi</th>
+                            <th class="text-right">Nilai (Rp)</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100 bg-white">
+                        <tr class="hover:bg-[#f7fcf9]">
+                            <td>
+                                <div class="flex items-start gap-2">
+                                    <span class="mt-1 h-2 w-2 shrink-0 rounded-full bg-[#198284]"></span>
+                                    <div class="min-w-0">
+                                        <div class="font-bold text-slate-800">Potensi Pihak Ke-3</div>
+                                        <div class="text-[10px] text-slate-500">
+                                            {{ number_format($kpi['scrap_orders_count']) }} Order &middot; {{ number_format($kpi['total_kg'], 1, ',', '.') }} Kg
+                                        </div>
+                                    </div>
+                                </div>
+                            </td>
+                            <td class="whitespace-nowrap text-right align-middle">
+                                <span class="inline-flex rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-700">100%</span>
+                            </td>
+                            <td class="whitespace-nowrap text-right align-middle font-extrabold text-slate-900 tabular-nums">
+                                Rp {{ number_format($totalHematRp, 0, ',', '.') }}
+                            </td>
+                        </tr>
+                        <tr class="hover:bg-[#f7fcf9]">
+                            <td>
+                                <div class="flex items-start gap-2">
+                                    <span class="mt-1 h-2 w-2 shrink-0 rounded-full bg-[#102846]"></span>
+                                    <div class="min-w-0">
+                                        <div class="flex flex-wrap items-center gap-1.5">
+                                            <span class="font-bold text-slate-800">Biaya Tenaga Kerja OS</span>
+                                            @if (! $kpi['os_is_configured'])
+                                                <a href="{{ route('admin.efficiency.index', ['tab' => 'consumable', 'year' => $year, 'month' => $month]) }}#panel-biaya-os" class="rounded-full bg-amber-50 px-2 py-0.5 text-[9px] font-bold text-amber-700 ring-1 ring-amber-200 hover:bg-amber-100">
+                                                    Input OS
+                                                </a>
+                                            @endif
+                                        </div>
+                                        <div class="text-[10px] text-slate-500">
+                                            @if ($kpi['os_is_configured'])
+                                                {{ number_format((int) ($osDetail['jumlah_personil'] ?? 0)) }} Personil &middot; Lembur Rp {{ number_format((float) ($osDetail['total_lembur'] ?? 0), 0, ',', '.') }}
+                                            @else
+                                                Belum ada data gaji/lembur OS periode ini
+                                            @endif
+                                        </div>
+                                    </div>
+                                </div>
+                            </td>
+                            <td class="whitespace-nowrap text-right align-middle">
+                                <span class="inline-flex rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-700 tabular-nums">
+                                    {{ number_format($osSharePct, 1, ',', '.') }}%
+                                </span>
+                            </td>
+                            <td class="whitespace-nowrap text-right align-middle font-bold text-slate-800 tabular-nums">
+                                &minus; Rp {{ number_format($totalOsRp, 0, ',', '.') }}
+                            </td>
+                        </tr>
+                        <tr class="hover:bg-[#f7fcf9]">
+                            <td>
+                                <div class="flex items-start gap-2">
+                                    <span class="mt-1 h-2 w-2 shrink-0 rounded-full bg-amber-500"></span>
+                                    <div class="min-w-0">
+                                        <div class="font-bold text-slate-800">Pemakaian Consumable</div>
+                                        <div class="text-[10px] text-slate-500">
+                                            Total {{ number_format((float) ($kpi['total_consumable_qty'] ?? 0), 0, ',', '.') }} Qty terpakai
+                                        </div>
+                                    </div>
+                                </div>
+                            </td>
+                            <td class="whitespace-nowrap text-right align-middle">
+                                <span class="inline-flex rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800 ring-1 ring-amber-200/70 tabular-nums">
+                                    {{ number_format($consumableSharePct, 1, ',', '.') }}%
+                                </span>
+                            </td>
+                            <td class="whitespace-nowrap text-right align-middle font-bold text-amber-700 tabular-nums">
+                                &minus; Rp {{ number_format($totalConsumableRp, 0, ',', '.') }}
+                            </td>
+                        </tr>
+                    </tbody>
+                    <tfoot class="border-t border-[#bfe3d6] bg-[#e6f5ef]">
+                        <tr>
+                            <td>
+                                <div class="font-extrabold text-[#0d585b]">Efisiensi Bersih</div>
+                                <div class="text-[10px] text-[#106f72]/80">Potensi &minus; (Biaya OS + Consumable)</div>
+                            </td>
+                            <td class="whitespace-nowrap text-right align-middle">
+                                <span class="inline-flex rounded-full px-2 py-0.5 text-[10px] font-extrabold tabular-nums {{ $netSavingsRp < 0 ? 'bg-rose-100 text-rose-700' : 'bg-[#106f72] text-white' }}">
+                                    {{ number_format($netSharePct, 1, ',', '.') }}%
+                                </span>
+                            </td>
+                            <td class="whitespace-nowrap text-right align-middle text-sm font-extrabold tabular-nums {{ $netSavingsRp < 0 ? 'text-rose-600' : 'text-[#0d585b]' }}">
+                                {{ $netSavingsRp < 0 ? '- Rp '.number_format(abs($netSavingsRp), 0, ',', '.') : 'Rp '.number_format($netSavingsRp, 0, ',', '.') }}
+                            </td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+
+            {{-- Split Banner Bawah: ORDER BENGKEL vs ORDER JASA --}}
+            <div class="grid grid-cols-1 overflow-hidden rounded-xl border border-[#cce9df] sm:grid-cols-2">
+                <div class="eff-split-tile" style="background: linear-gradient(135deg, #10696d, #1c8586); color: #ffffff;">
                     <div class="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-teal-100">
                         <span>ORDER BENGKEL</span>
                         <span>{{ number_format($kpi['bengkel_kg'], 1, ',', '.') }} Kg</span>
                     </div>
-                    <div class="mt-1 text-base font-extrabold text-white sm:text-lg">
-                        Rp {{ number_format($hematBengkelRp, 0, ',', '.') }} ({{ $bengkelRpShare }}%)
+                    <div class="mt-1 text-base font-extrabold text-white tabular-nums">
+                        Rp {{ number_format($hematBengkelRp, 0, ',', '.') }} <span class="text-xs font-bold text-teal-100">({{ $bengkelRpShare }}%)</span>
                     </div>
                 </div>
-                <div class="eff-split-tile sm:col-span-5" style="background: linear-gradient(135deg, #102846, #193c63); color: #ffffff;">
+                <div class="eff-split-tile" style="background: linear-gradient(135deg, #102846, #193c63); color: #ffffff;">
                     <div class="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-300">
                         <span>ORDER JASA</span>
                         <span>{{ number_format($kpi['jasa_kg'], 1, ',', '.') }} Kg</span>
                     </div>
-                    <div class="mt-1 text-base font-extrabold text-white sm:text-lg">
-                        Rp {{ number_format($hematJasaRp, 0, ',', '.') }} ({{ $jasaRpShare }}%)
+                    <div class="mt-1 text-base font-extrabold text-white tabular-nums">
+                        Rp {{ number_format($hematJasaRp, 0, ',', '.') }} <span class="text-xs font-bold text-slate-300">({{ $jasaRpShare }}%)</span>
                     </div>
                 </div>
             </div>

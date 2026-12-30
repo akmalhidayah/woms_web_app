@@ -244,20 +244,20 @@
         }
         @media (min-width: 1024px) {
             .admin-compact .eff-main-grid {
-                grid-template-columns: minmax(0, 1.85fr) minmax(0, 1fr);
+                grid-template-columns: repeat(2, minmax(0, 1fr));
             }
         }
         .admin-compact .eff-right-stack {
             display: grid;
             gap: 0.95rem;
-            grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+            grid-template-rows: auto minmax(0, 1fr);
         }
         .eff-donut-gauge {
             display: grid;
             place-items: center;
-            width: 9.25rem;
-            height: 9.25rem;
-            padding: 0.85rem;
+            width: 7.25rem;
+            height: 7.25rem;
+            padding: 0.72rem;
             border-radius: 9999px;
             background: conic-gradient(#106f72 var(--eff-gauge-pct, 0%), #d3ece3 0);
         }
@@ -271,14 +271,16 @@
             border-radius: 9999px;
             background: #f0faf6;
         }
-        .admin-compact .eff-summary-row {
-            padding: 0.65rem 0.9rem !important;
-            border-radius: 0.65rem !important;
-            border: 1px solid #cce9df;
-            background: #ffffff;
+        .admin-compact .eff-summary-table th {
+            padding: 0.52rem 0.85rem !important;
+            font-size: 0.64rem !important;
+            letter-spacing: 0.06em;
+        }
+        .admin-compact .eff-summary-table td {
+            padding: 0.62rem 0.85rem !important;
         }
         .admin-compact .eff-split-tile {
-            padding: 0.85rem 1.05rem !important;
+            padding: 0.82rem 1rem !important;
         }
         .admin-compact .eff-card {
             border-radius: 1.05rem !important;

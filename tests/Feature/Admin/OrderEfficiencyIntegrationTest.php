@@ -222,61 +222,56 @@ class OrderEfficiencyIntegrationTest extends TestCase
             ->assertSessionMissing('efficiency_prompt_order');
     }
 
-    public function test_efficiency_exclusion_endpoint_hides_recycle_button_and_can_be_re_enabled_via_edit_order(): void
+    public function test_efficiency_prompt_shows_only_two_actions_and_efficiency_icons_always_show_for_eligible_orders(): void
     {
-        $this->actingAs($this->superAdmin)
-            ->post(route('admin.orders.workshop.store'), $this->baseOrderPayload('ORD-EXCL-001', [
+        $workshopResponse = $this->actingAs($this->superAdmin)
+            ->post(route('admin.orders.workshop.store'), $this->baseOrderPayload('ORD-PROMPT-2BTN-001', [
                 'catatan_status' => OrderUserNoteStatus::ApprovedWorkshop->value,
                 'catatan' => Order::WORKSHOP_REGU_FABRIKASI,
             ]));
 
-        $order = Order::query()->where('nomor_order', 'ORD-EXCL-001')->firstOrFail();
-        $this->assertFalse($order->exclude_from_efficiency);
+        $workshopOrder = Order::query()->where('nomor_order', 'ORD-PROMPT-2BTN-001')->firstOrFail();
+
+        $workshopResponse->assertSessionHas('efficiency_prompt_order', function (array $prompt) use ($workshopOrder): bool {
+            return (int) $prompt['order_id'] === $workshopOrder->id
+                && ! array_key_exists('exclusion_url', $prompt);
+        });
 
         $this->actingAs($this->superAdmin)
-            ->patchJson(route('admin.orders.efficiency-exclusion', $order), [
-                'exclude_from_efficiency' => true,
-            ])
+            ->get(route('admin.orders.workshop.index', ['search' => 'ORD-PROMPT-2BTN-001']))
             ->assertOk()
-            ->assertJson([
-                'ok' => true,
-                'exclude_from_efficiency' => true,
-                'order_id' => $order->id,
-            ]);
+            ->assertSee('Ingin langsung mencatat material &amp; efisiensi bengkel untuk order ini?', false)
+            ->assertSee('Nanti Saja')
+            ->assertSee('Catat Material Sekarang')
+            ->assertDontSee('Material Baru (Tanpa Efisiensi)')
+            ->assertDontSee('sembunyikan ikon efisiensi')
+            ->assertSee('data-efficiency-order-id="'.$workshopOrder->id.'"', false);
 
-        $this->assertTrue($order->fresh()->exclude_from_efficiency);
-
-        // Recycle button hidden on workshop table
-        $this->actingAs($this->superAdmin)
-            ->get(route('admin.orders.workshop.index', ['search' => 'ORD-EXCL-001']))
-            ->assertOk()
-            ->assertDontSee('data-efficiency-order-id="'.$order->id.'"', false);
-
-        // Re-enable via Edit Order (exclude_from_efficiency = 0)
-        $this->actingAs($this->superAdmin)
-            ->put(route('admin.orders.update', $order), $this->baseOrderPayload('ORD-EXCL-001', [
-                'catatan_status' => OrderUserNoteStatus::ApprovedWorkshop->value,
+        $jasaOrder = Order::query()->create([
+            ...$this->baseOrderPayload('ORD-PROMPT-2BTN-JASA', [
+                'catatan_status' => OrderUserNoteStatus::ApprovedWorkshopJasa->value,
                 'catatan' => Order::WORKSHOP_REGU_FABRIKASI,
-                'exclude_from_efficiency' => '0',
-            ]))
-            ->assertRedirect();
-
-        $this->assertFalse($order->fresh()->exclude_from_efficiency);
+            ]),
+            'created_by' => $this->superAdmin->id,
+        ]);
 
         $this->actingAs($this->superAdmin)
-            ->get(route('admin.orders.workshop.index', ['search' => 'ORD-EXCL-001']))
+            ->get(route('admin.orders.index', ['search' => 'ORD-PROMPT-2BTN-JASA']))
             ->assertOk()
-            ->assertSee('data-efficiency-order-id="'.$order->id.'"', false);
+            ->assertSee('Nanti Saja')
+            ->assertSee('Catat Material Sekarang')
+            ->assertDontSee('Material Baru (Tanpa Efisiensi)')
+            ->assertDontSee('sembunyikan ikon efisiensi')
+            ->assertSee('data-efficiency-order-id="'.$jasaOrder->id.'"', false);
     }
 
-    public function test_store_scrap_with_internal_return_url_redirects_back_resets_exclusion_and_shows_recorded_indicator(): void
+    public function test_store_scrap_with_internal_return_url_redirects_back_and_shows_recorded_indicator(): void
     {
         $order = Order::query()->create([
             ...$this->baseOrderPayload('ORD-SCRAP-RET-001', [
                 'catatan_status' => OrderUserNoteStatus::ApprovedWorkshopJasa->value,
                 'catatan' => Order::WORKSHOP_REGU_FABRIKASI,
             ]),
-            'exclude_from_efficiency' => true,
             'created_by' => $this->superAdmin->id,
         ]);
 
@@ -308,7 +303,6 @@ class OrderEfficiencyIntegrationTest extends TestCase
                     && ($notice['nomor_order'] ?? '') === 'ORD-SCRAP-RET-001';
             });
 
-        $this->assertFalse($order->fresh()->exclude_from_efficiency);
         $this->assertDatabaseHas('scrap_material_usages', [
             'order_id' => $order->id,
             'nomor_order' => 'ORD-SCRAP-RET-001',

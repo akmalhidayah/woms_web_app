@@ -34,12 +34,10 @@
     <div
         x-data="{
             promptOpen: false,
-            excluding: false,
-            errorText: '',
             order: null,
             init() {
                 window.addEventListener('keydown', (event) => {
-                    if (event.key === 'Escape' && this.promptOpen && !this.excluding) {
+                    if (event.key === 'Escape' && this.promptOpen) {
                         event.preventDefault();
                         event.stopImmediatePropagation();
                         this.chooseLater();
@@ -54,52 +52,10 @@
             openPrompt(payload) {
                 if (!payload || typeof payload !== 'object') return;
                 this.order = payload;
-                this.errorText = '';
-                this.excluding = false;
                 this.promptOpen = true;
                 this.$nextTick(() => window.lucide?.createIcons());
             },
-            async markMaterialBaru() {
-                if (!this.order?.exclusion_url || this.excluding) return;
-                this.excluding = true;
-                this.errorText = '';
-                const csrfToken = document.querySelector('meta[name=\'csrf-token\']')?.getAttribute('content') || '';
-                try {
-                    const response = await fetch(this.order.exclusion_url, {
-                        method: 'PATCH',
-                        headers: {
-                            'Content-Type': 'application/json',
-                            'Accept': 'application/json',
-                            'X-Requested-With': 'XMLHttpRequest',
-                            'X-CSRF-TOKEN': csrfToken,
-                        },
-                        body: JSON.stringify({ exclude_from_efficiency: true }),
-                        credentials: 'same-origin',
-                    });
-                    if (!response.ok) {
-                        throw new Error('Gagal menyimpan pengaturan efisiensi order.');
-                    }
-                    if (this.order.order_id) {
-                        document.querySelectorAll(`[data-efficiency-order-id='${this.order.order_id}']`).forEach((el) => {
-                            el.classList.add('hidden');
-                        });
-                        document.querySelectorAll(`.edit-order-trigger[data-order-id='${this.order.order_id}']`).forEach((btn) => {
-                            btn.dataset.excludeFromEfficiency = '1';
-                        });
-                    }
-                    const currentOrder = this.order;
-                    this.promptOpen = false;
-                    window.dispatchEvent(new CustomEvent('efficiency-prompt-dismissed', {
-                        detail: { action: 'excluded', order: currentOrder },
-                    }));
-                } catch (err) {
-                    this.errorText = err?.message || 'Terjadi kesalahan jaringan. Silakan coba lagi.';
-                } finally {
-                    this.excluding = false;
-                }
-            },
             chooseLater() {
-                if (this.excluding) return;
                 const currentOrder = this.order;
                 this.promptOpen = false;
                 window.dispatchEvent(new CustomEvent('efficiency-prompt-dismissed', {
@@ -107,7 +63,7 @@
                 }));
             },
             recordNow() {
-                if (this.excluding || !this.order) return;
+                if (!this.order) return;
                 const currentOrder = { ...this.order };
                 this.promptOpen = false;
                 window.dispatchEvent(new CustomEvent('open-order-efficiency-modal', {
@@ -138,7 +94,7 @@
                         Order Berhasil Disimpan
                     </h2>
                     <p class="mt-1.5 text-sm font-medium text-slate-700 sm:text-base">
-                        Apakah order ini menggunakan material bekas / efisiensi bengkel?
+                        Ingin langsung mencatat material &amp; efisiensi bengkel untuk order ini?
                     </p>
                 </div>
 
@@ -163,50 +119,29 @@
                     Kamu juga bisa mencatatnya nanti lewat ikon efisiensi kecil di baris order.
                 </p>
 
-                <template x-if="errorText">
-                    <div class="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700" x-text="errorText"></div>
-                </template>
-
-                <div class="mt-6 flex flex-col-reverse gap-2.5 border-t border-slate-100 pt-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+                <div class="mt-6 flex flex-col-reverse gap-2.5 border-t border-slate-100 pt-4 sm:flex-row sm:items-center sm:justify-end">
                     <button
                         type="button"
-                        @click="markMaterialBaru()"
-                        :disabled="excluding"
-                        class="eff-order-prompt-btn inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-100 hover:text-slate-800 disabled:cursor-wait disabled:opacity-60"
+                        @click="chooseLater()"
+                        class="eff-order-prompt-btn inline-flex items-center justify-center rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+                    >
+                        Nanti Saja
+                    </button>
+                    <button
+                        type="button"
+                        @click="recordNow()"
+                        class="eff-order-prompt-btn inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0d1f38] px-4 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-[#163052]"
                     >
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-3.5 w-3.5 shrink-0" aria-hidden="true">
-                            <circle cx="12" cy="12" r="10" />
-                            <path d="m4.9 4.9 14.2 14.2" />
+                            <path d="M7 19H4.815a1.83 1.83 0 0 1-1.57-.881 1.785 1.785 0 0 1-.004-1.784L7.196 9.5" />
+                            <path d="M11 19h8.203a1.83 1.83 0 0 0 1.556-.89 1.784 1.784 0 0 0 0-1.775l-1.226-2.12" />
+                            <path d="m14 16-3 3 3 3" />
+                            <path d="M8.293 13.596 7.196 9.5 3.1 10.598" />
+                            <path d="m9.344 5.811 1.093-1.892A1.83 1.83 0 0 1 11.985 3a1.784 1.784 0 0 1 1.546.888l3.943 6.843" />
+                            <path d="m13.378 9.633 4.096 1.098 1.097-4.096" />
                         </svg>
-                        <span x-text="excluding ? 'Menyimpan...' : 'Material Baru (Tanpa Efisiensi)'"></span>
+                        <span>Catat Material Sekarang</span>
                     </button>
-
-                    <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
-                        <button
-                            type="button"
-                            @click="chooseLater()"
-                            :disabled="excluding"
-                            class="eff-order-prompt-btn inline-flex items-center justify-center rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-60"
-                        >
-                            Nanti Saja
-                        </button>
-                        <button
-                            type="button"
-                            @click="recordNow()"
-                            :disabled="excluding"
-                            class="eff-order-prompt-btn inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0d1f38] px-4 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-[#163052] disabled:opacity-60"
-                        >
-                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-3.5 w-3.5 shrink-0" aria-hidden="true">
-                                <path d="M7 19H4.815a1.83 1.83 0 0 1-1.57-.881 1.785 1.785 0 0 1-.004-1.784L7.196 9.5" />
-                                <path d="M11 19h8.203a1.83 1.83 0 0 0 1.556-.89 1.784 1.784 0 0 0 0-1.775l-1.226-2.12" />
-                                <path d="m14 16-3 3 3 3" />
-                                <path d="M8.293 13.596 7.196 9.5 3.1 10.598" />
-                                <path d="m9.344 5.811 1.093-1.892A1.83 1.83 0 0 1 11.985 3a1.784 1.784 0 0 1 1.546.888l3.943 6.843" />
-                                <path d="m13.378 9.633 4.096 1.098 1.097-4.096" />
-                            </svg>
-                            <span>Catat Material Sekarang</span>
-                        </button>
-                    </div>
                 </div>
             </div>
         </div>

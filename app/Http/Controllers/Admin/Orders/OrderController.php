@@ -155,13 +155,8 @@ class OrderController extends Controller
     public function store(StoreOrderRequest $request): RedirectResponse
     {
         $order = DB::transaction(function () use ($request): Order {
-            $payload = $request->validated();
-            if ($request->has('exclude_from_efficiency')) {
-                $payload['exclude_from_efficiency'] = $request->boolean('exclude_from_efficiency');
-            }
-
             $order = Order::create([
-                ...$payload,
+                ...$request->validated(),
                 'created_by' => $request->user()?->id,
             ]);
 
@@ -175,7 +170,6 @@ class OrderController extends Controller
             ->with('status', 'Order pekerjaan berhasil dibuat.');
 
         if ($order->catatan_status === OrderUserNoteStatus::ApprovedWorkshopJasa
-            && ! $order->exclude_from_efficiency
             && AdminMenuRegistry::canAccess($request->user(), AdminMenuRegistry::MENU_EFISIENSI_MATERIAL_BEKAS)) {
             $redirect->with(
                 'efficiency_prompt_order',
@@ -228,14 +222,7 @@ class OrderController extends Controller
 
         DB::transaction(function () use ($request, $order, &$markedAsMaterialService): void {
             $validated = $request->validated();
-            $orderAttributes = collect($validated)->except(['pic_user', 'pelayanan_material'])->all();
-            if ($request->has('exclude_from_efficiency')) {
-                $orderAttributes['exclude_from_efficiency'] = $request->boolean('exclude_from_efficiency');
-            } else {
-                unset($orderAttributes['exclude_from_efficiency']);
-            }
-
-            $order->update($orderAttributes);
+            $order->update(collect($validated)->except(['pic_user', 'pelayanan_material'])->all());
             $workshop = $this->workshopOrderTaskSyncer->ensureWorkshopLifecycle($order->fresh() ?: $order);
             if ($workshop && array_key_exists('pic_user', $validated)) {
                 $workshop->update(['pic_user' => $validated['pic_user']]);
@@ -249,7 +236,6 @@ class OrderController extends Controller
 
         $shouldPromptEfficiency = $previousStatus !== OrderUserNoteStatus::ApprovedWorkshopJasa->value
             && $order->catatan_status === OrderUserNoteStatus::ApprovedWorkshopJasa
-            && ! $order->exclude_from_efficiency
             && ! $order->scrapMaterialUsages()->exists()
             && AdminMenuRegistry::canAccess($request->user(), AdminMenuRegistry::MENU_EFISIENSI_MATERIAL_BEKAS);
 
@@ -362,7 +348,6 @@ class OrderController extends Controller
 
         $shouldPromptEfficiency = $previousStatus !== OrderUserNoteStatus::ApprovedWorkshopJasa->value
             && $order->catatan_status === OrderUserNoteStatus::ApprovedWorkshopJasa
-            && ! $order->exclude_from_efficiency
             && ! $order->scrapMaterialUsages()->exists()
             && AdminMenuRegistry::canAccess($request->user(), AdminMenuRegistry::MENU_EFISIENSI_MATERIAL_BEKAS);
 
@@ -378,30 +363,6 @@ class OrderController extends Controller
                 ? $order->buildEfficiencyModalPayload('jasa', route('admin.orders.index', [], false))
                 : null,
         ]);
-    }
-
-    /**
-     * Tandai / cabut penanda "Material Baru (Tanpa Efisiensi)" pada sebuah order.
-     */
-    public function updateEfficiencyExclusion(Request $request, Order $order): JsonResponse|RedirectResponse
-    {
-        $request->validate([
-            'exclude_from_efficiency' => ['required', 'boolean'],
-        ]);
-
-        $order->update([
-            'exclude_from_efficiency' => $request->boolean('exclude_from_efficiency'),
-        ]);
-
-        if ($request->expectsJson()) {
-            return response()->json([
-                'ok' => true,
-                'exclude_from_efficiency' => (bool) $order->exclude_from_efficiency,
-                'order_id' => $order->id,
-            ]);
-        }
-
-        return back()->with('status', 'Pengaturan efisiensi order berhasil diperbarui.');
     }
 
     /**

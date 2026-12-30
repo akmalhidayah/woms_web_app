@@ -156,13 +156,8 @@ class OrderWorkshopController extends Controller
 
         try {
             $order = DB::transaction(function () use ($request, $validated, $isMaterialService, &$orderInserted): Order {
-                $orderPayload = collect($validated)->except(['pic_user', 'pelayanan_material'])->all();
-                if ($request->has('exclude_from_efficiency')) {
-                    $orderPayload['exclude_from_efficiency'] = $request->boolean('exclude_from_efficiency');
-                }
-
                 $order = Order::create([
-                    ...$orderPayload,
+                    ...collect($validated)->except(['pic_user', 'pelayanan_material'])->all(),
                     'biaya' => $validated['biaya'] ?? null,
                     'created_by' => $request->user()?->id,
                 ]);
@@ -203,8 +198,7 @@ class OrderWorkshopController extends Controller
             throw ValidationException::withMessages($errors);
         }
 
-        $shouldPromptEfficiency = ! $order->exclude_from_efficiency
-            && ! $order->scrapMaterialUsages()->exists()
+        $shouldPromptEfficiency = ! $order->scrapMaterialUsages()->exists()
             && AdminMenuRegistry::canAccess($request->user(), AdminMenuRegistry::MENU_EFISIENSI_MATERIAL_BEKAS);
 
         if ($isMaterialService) {

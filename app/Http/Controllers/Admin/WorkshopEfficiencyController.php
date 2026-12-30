@@ -455,13 +455,6 @@ class WorkshopEfficiencyController extends Controller
 
         $usage = ScrapMaterialUsage::query()->create($payload);
 
-        if ($usage->order_id) {
-            Order::query()
-                ->whereKey($usage->order_id)
-                ->where('exclude_from_efficiency', true)
-                ->update(['exclude_from_efficiency' => false]);
-        }
-
         $safeReturnUrl = $this->resolveSafeInternalReturnUrl(
             is_string($request->input('_return_url')) ? $request->input('_return_url') : null,
             $request,

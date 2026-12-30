@@ -542,7 +542,6 @@ $initialWorkFlowSummary = match (true) {
                                                         data-catatan-status="{{ $currentNoteStatus }}"
                                                         data-catatan="{{ $order->catatan }}"
                                                         data-tanggal-order="{{ optional($order->tanggal_order)->format('Y-m-d') }}"
-                                                        data-exclude-from-efficiency="{{ $order->exclude_from_efficiency ? '1' : '0' }}"
                                                         title="Edit"
                                                     >
                                                         <i data-lucide="pencil" class="h-3 w-3"></i>
@@ -893,20 +892,6 @@ $initialWorkFlowSummary = match (true) {
                             <textarea id="editCatatanTextarea" rows="3" placeholder="Catatan (opsional)" class="hidden w-full rounded-lg border border-slate-400 px-4 py-3 text-sm focus:border-blue-500 focus:outline-none"></textarea>
                             <input type="hidden" name="catatan" id="editCatatan" value="{{ old('form_context') === 'edit' ? old('catatan') : '' }}">
                         </div>
-                    </div>
-                    <div class="md:col-span-2">
-                        <label for="editExcludeFromEfficiency" class="flex cursor-pointer items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs font-medium text-slate-700 transition hover:bg-slate-100/70">
-                            <input type="hidden" name="exclude_from_efficiency" value="0">
-                            <input
-                                id="editExcludeFromEfficiency"
-                                name="exclude_from_efficiency"
-                                type="checkbox"
-                                value="1"
-                                class="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
-                                @checked(old('form_context') === 'edit' && (bool) old('exclude_from_efficiency'))
-                            >
-                            <span>Order ini pakai material baru (sembunyikan ikon efisiensi)</span>
-                        </label>
                     </div>
                 </div>
 
@@ -1446,10 +1431,6 @@ $initialWorkFlowSummary = match (true) {
                         { allowLegacy: true }
                     );
                     syncModalNoteField('edit', button.dataset.catatanStatus || 'pending', button.dataset.catatan || '');
-                    const excludeCheckbox = document.getElementById('editExcludeFromEfficiency');
-                    if (excludeCheckbox) {
-                        excludeCheckbox.checked = button.dataset.excludeFromEfficiency === '1';
-                    }
 
                     openModal(editModal);
                 });
@@ -1511,10 +1492,6 @@ $initialWorkFlowSummary = match (true) {
                         { allowLegacy: true }
                     );
                     syncModalNoteField('edit', @json(old('catatan_status', 'pending')), @json(old('catatan', '')));
-                    const excludeCheckbox = document.getElementById('editExcludeFromEfficiency');
-                    if (excludeCheckbox) {
-                        excludeCheckbox.checked = @json((bool) old('exclude_from_efficiency'));
-                    }
                     openModal(editModal);
                 }
             }

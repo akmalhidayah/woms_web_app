@@ -588,7 +588,6 @@
                                                 data-tanggal-order="{{ optional($order->tanggal_order)->format('Y-m-d') }}"
                                                 data-pelayanan-material="{{ $workshop?->legacyCompleted() ? '1' : '0' }}"
                                                 data-pelayanan-material-locked="{{ $order->workshopHandover ? '1' : '0' }}"
-                                                data-exclude-from-efficiency="{{ $order->exclude_from_efficiency ? '1' : '0' }}"
                                             >
                                                 <i data-lucide="pencil" class="h-3.5 w-3.5"></i>
                                             </button>
@@ -1012,20 +1011,6 @@
                                 <p class="mt-1 text-xs font-medium text-rose-600">{{ $message }}</p>
                             @enderror
                         @endif
-                    </div>
-                    <div class="md:col-span-2">
-                        <label for="editExcludeFromEfficiency" class="flex cursor-pointer items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs font-medium text-slate-700 transition hover:bg-slate-100/70">
-                            <input type="hidden" name="exclude_from_efficiency" value="0">
-                            <input
-                                id="editExcludeFromEfficiency"
-                                name="exclude_from_efficiency"
-                                type="checkbox"
-                                value="1"
-                                class="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
-                                @checked(old('form_context') === 'edit' && (bool) old('exclude_from_efficiency'))
-                            >
-                            <span>Order ini pakai material baru (sembunyikan ikon efisiensi)</span>
-                        </label>
                     </div>
                 </div>
 
@@ -1644,10 +1629,6 @@
                     );
                     syncModalNoteField('edit', button.dataset.catatanStatus || defaultWorkshopStatus, button.dataset.catatan || '');
                     setMaterialService('edit', button.dataset.pelayananMaterial === '1', button.dataset.pelayananMaterialLocked === '1');
-                    const excludeCheckbox = document.getElementById('editExcludeFromEfficiency');
-                    if (excludeCheckbox) {
-                        excludeCheckbox.checked = button.dataset.excludeFromEfficiency === '1';
-                    }
 
                     closeRowActionMenus();
                     openEditOrderModal();
@@ -1698,10 +1679,6 @@
                     );
                     syncModalNoteField('edit', @json(old('catatan_status', \App\Domain\Orders\Enums\OrderUserNoteStatus::ApprovedWorkshop->value)), @json(old('catatan', '')));
                     setMaterialService('edit', @json((bool) old('pelayanan_material')), editTrigger.dataset.pelayananMaterialLocked === '1');
-                    const excludeCheckbox = document.getElementById('editExcludeFromEfficiency');
-                    if (excludeCheckbox) {
-                        excludeCheckbox.checked = @json((bool) old('exclude_from_efficiency'));
-                    }
                     openEditOrderModal();
                 }
             }

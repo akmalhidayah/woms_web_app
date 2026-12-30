@@ -47,7 +47,6 @@ class Order extends Model
         'target_selesai',
         'biaya',
         'catatan',
-        'exclude_from_efficiency',
         'created_by',
     ];
 
@@ -63,7 +62,6 @@ class Order extends Model
             'tanggal_order' => 'date',
             'target_selesai' => 'date',
             'biaya' => 'decimal:2',
-            'exclude_from_efficiency' => 'boolean',
         ];
     }
 
@@ -399,10 +397,6 @@ class Order extends Model
      */
     public function canShowEfficiencyAction(?string $context = null): bool
     {
-        if ($this->exclude_from_efficiency) {
-            return false;
-        }
-
         if ($context === 'bengkel') {
             return in_array($this->catatan_status?->value, [
                 OrderUserNoteStatus::ApprovedWorkshop->value,
@@ -473,7 +467,6 @@ class Order extends Model
                 'month' => 0,
                 'search' => $this->nomor_order,
             ]),
-            'exclusion_url' => route('admin.orders.efficiency-exclusion', $this),
             'return_url' => $returnUrl ?? request()->getRequestUri(),
         ];
     }

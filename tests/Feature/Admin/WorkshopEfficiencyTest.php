@@ -7,6 +7,7 @@ use App\Exceptions\AppSheet\GoogleOAuthException;
 use App\Http\Controllers\Admin\WorkshopEfficiencyController;
 use App\Models\AdminRoleMenuAccess;
 use App\Models\Department;
+use App\Models\FabricationConstructionContract;
 use App\Models\Order;
 use App\Models\ScrapMaterialUsage;
 use App\Models\UnitWork;
@@ -142,15 +143,24 @@ class WorkshopEfficiencyTest extends TestCase
             'admin_role' => User::ADMIN_ROLE_SUPER_ADMIN,
         ]);
 
-        $strukturPrice = WorkshopReferencePrice::query()->create([
-            'kode' => 'Fab.S.Struktur',
-            'kategori' => 'Steel Structure',
+        $materialContract = FabricationConstructionContract::query()->create([
+            'tahun' => 2026,
+            'jenis_item' => FabricationConstructionContract::JENIS_MATERIAL,
+            'sub_jenis_item' => 'STEEL STRUCTURE',
+            'kategori_item' => 'Profil',
             'nama_item' => 'Profil U, L, & Rebar',
             'satuan' => 'Kg',
-            'harga_material' => 20812.50,
-            'harga_consumable' => 3733.56,
-            'harga_upah' => 4600.00,
-            'is_active' => true,
+            'harga_satuan' => 20812.50,
+        ]);
+
+        $serviceContract = FabricationConstructionContract::query()->create([
+            'tahun' => 2026,
+            'jenis_item' => FabricationConstructionContract::JENIS_JASA_FABRIKASI,
+            'sub_jenis_item' => 'STEEL STRUCTURE',
+            'kategori_item' => 'Fabrikasi',
+            'nama_item' => 'Jasa Fabrikasi Profil U, L, & Rebar',
+            'satuan' => 'Kg',
+            'harga_satuan' => 8333.56,
         ]);
 
         $order = Order::query()->create([
@@ -181,7 +191,8 @@ class WorkshopEfficiencyTest extends TestCase
                 'tanggal' => '2026-12-10',
                 'tipe_order' => 'bengkel',
                 'nama_pekerjaan' => 'Tes Berat Nol',
-                'reference_price_id' => $strukturPrice->id,
+                'material_contract_id' => $materialContract->id,
+                'service_contract_id' => $serviceContract->id,
                 'nama_material_bekas' => 'Plat MS Bekas',
                 'bentuk_material' => 'manual',
                 'berat_kg' => 0,
@@ -195,7 +206,8 @@ class WorkshopEfficiencyTest extends TestCase
                 'order_id' => $order->id,
                 'tipe_order' => 'bengkel',
                 'sumber_material' => 'material_bekas',
-                'reference_price_id' => $strukturPrice->id,
+                'material_contract_id' => $materialContract->id,
+                'service_contract_id' => $serviceContract->id,
                 'nama_material_bekas' => 'Besi Siku L50x50 Eks Bongkaran',
                 'bentuk_material' => 'profil_standar',
                 'profile_group' => 'besi_siku',
@@ -207,18 +219,19 @@ class WorkshopEfficiencyTest extends TestCase
             ->assertRedirect()
             ->assertSessionHas('prefill_scrap_order', fn (array $prefill): bool => $prefill['nomor_order'] === '17059988'
                 && $prefill['nama_pekerjaan'] === 'Pemasangan Frame Baliho'
+                && $prefill['material_contract_id'] === (string) $materialContract->id
+                && $prefill['service_contract_id'] === (string) $serviceContract->id
                 && $prefill['bentuk_material'] === 'profil_standar');
 
         $bengkelUsage = ScrapMaterialUsage::query()->where('order_id', $order->id)->firstOrFail();
-        // Excel "Item Pekerjaan Via BMS" baris 14: 16.1 Kg x 29146.06 = Rp 469,251.57
+        // 16.1 Kg x (20812.50 + 8333.56 = 29146.06) = Rp 469,251.57
         $this->assertSame('16.100', (string) $bengkelUsage->berat_kg);
         $this->assertSame('29146.06', (string) $bengkelUsage->snapshot_harga_satuan_efektif);
         $this->assertSame('469251.57', (string) $bengkelUsage->total_penghematan);
 
-        // Master price changes & becomes inactive -> historical snapshot remains immutable on edit
-        $strukturPrice->update([
-            'harga_material' => 55000.00,
-            'is_active' => false,
+        // Master contract price changes -> historical snapshot remains immutable on edit
+        $materialContract->update([
+            'harga_satuan' => 55000.00,
         ]);
 
         $this->actingAs($superAdmin)
@@ -227,7 +240,8 @@ class WorkshopEfficiencyTest extends TestCase
                 'order_id' => $order->id,
                 'tipe_order' => 'bengkel',
                 'sumber_material' => 'material_bekas',
-                'reference_price_id' => $strukturPrice->id,
+                'material_contract_id' => $materialContract->id,
+                'service_contract_id' => $serviceContract->id,
                 'nama_material_bekas' => 'Besi Siku L50x50 Eks Bongkaran (Revisi Catatan)',
                 'bentuk_material' => 'profil_standar',
                 'profile_group' => 'besi_siku',
@@ -666,15 +680,14 @@ class WorkshopEfficiencyTest extends TestCase
             'admin_role' => User::ADMIN_ROLE_SUPER_ADMIN,
         ]);
 
-        $ref = WorkshopReferencePrice::query()->create([
-            'kode' => 'FAB-LAZY',
-            'kategori' => 'Plate Work',
-            'nama_item' => 'Fabrikasi Lazy Test',
+        $contract = FabricationConstructionContract::query()->create([
+            'tahun' => 2026,
+            'jenis_item' => FabricationConstructionContract::JENIS_MATERIAL,
+            'sub_jenis_item' => 'PLATE WORK',
+            'kategori_item' => 'Mild Steel',
+            'nama_item' => 'Plat MS Lazy Test',
             'satuan' => 'Kg',
-            'harga_material' => 20000,
-            'harga_consumable' => 5000,
-            'harga_upah' => 5000,
-            'is_active' => true,
+            'harga_satuan' => 20000,
         ]);
 
         WorkshopConsumablePrice::query()->create([
@@ -691,14 +704,16 @@ class WorkshopEfficiencyTest extends TestCase
             'tipe_order' => ScrapMaterialUsage::TIPE_BENGKEL,
             'sumber_material' => ScrapMaterialUsage::SUMBER_MATERIAL_BEKAS,
             'nama_pekerjaan' => 'Lazy Test Job',
-            'reference_price_id' => $ref->id,
-            'kode_harga_snapshot' => $ref->kode,
+            'material_contract_id' => $contract->id,
+            'kode_harga_snapshot' => 'KTR-2026 (Mat)',
+            'contract_year_snapshot' => '2026',
+            'material_contract_name_snapshot' => $contract->nama_item,
             'nama_material_bekas' => 'Plat 10mm',
             'bentuk_material' => ScrapMaterialUsage::BENTUK_MANUAL,
             'berat_kg' => 100.0,
             'snapshot_harga_material' => 20000,
-            'snapshot_harga_consumable' => 5000,
-            'snapshot_harga_upah' => 5000,
+            'snapshot_harga_consumable' => 0,
+            'snapshot_harga_upah' => 10000,
             'snapshot_harga_satuan_efektif' => 30000,
             'total_penghematan' => 3000000,
             'created_by' => $superAdmin->id,
@@ -723,17 +738,18 @@ class WorkshopEfficiencyTest extends TestCase
         $this->assertSame(2850000.0, (float) $dashRes->viewData('dashboard')['kpi']['net_savings_rp']);
         $this->assertSame(0, $dashRes->viewData('scrapUsages')->total());
         $this->assertSame([], $dashRes->viewData('recap'));
-        $this->assertCount(0, $dashRes->viewData('referencePrices'));
+        $this->assertCount(0, $dashRes->viewData('officialContracts'));
         $this->assertSame(1, $dashRes->viewData('stats')['scrap_usages_count']);
         $this->assertSame(1, $dashRes->viewData('stats')['consumable_usages_count']);
+        $this->assertSame(1, $dashRes->viewData('stats')['reference_prices_count']);
 
-        // Material Bekas tab: loads scrapUsages & reference prices, skips recap & consumable rows
+        // Material Bekas tab: loads scrapUsages & official contracts for calculator, skips recap & consumable rows
         $scrapRes = $this->actingAs($superAdmin)
             ->get(route('admin.efficiency.index', ['tab' => 'material-bekas', 'year' => 2026, 'month' => 12]))
             ->assertOk();
         $this->assertSame(1, $scrapRes->viewData('scrapUsages')->total());
         $this->assertSame(2850000.0, (float) $scrapRes->viewData('dashboard')['kpi']['net_savings_rp']);
-        $this->assertCount(1, $scrapRes->viewData('activeReferencePrices'));
+        $this->assertCount(1, $scrapRes->viewData('materialContracts'));
         $this->assertCount(0, $scrapRes->viewData('consumableGrouped'));
         $this->assertSame([], $scrapRes->viewData('recap'));
 
@@ -759,13 +775,13 @@ class WorkshopEfficiencyTest extends TestCase
             ->assertOk();
         $this->assertNotEmpty($recapRes->viewData('recap'));
         $this->assertSame(0, $recapRes->viewData('scrapUsages')->total());
-        $this->assertCount(0, $recapRes->viewData('referencePrices'));
+        $this->assertCount(0, $recapRes->viewData('officialContracts'));
 
-        // Master Harga tab: loads master tables only
+        // Master Harga tab: loads live official contracts & consumable prices only
         $masterRes = $this->actingAs($superAdmin)
             ->get(route('admin.efficiency.index', ['tab' => 'master-harga', 'year' => 2026, 'month' => 12]))
             ->assertOk();
-        $this->assertCount(1, $masterRes->viewData('referencePrices'));
+        $this->assertCount(1, $masterRes->viewData('officialContracts'));
         $this->assertCount(1, $masterRes->viewData('consumablePrices'));
         $this->assertSame(0, $masterRes->viewData('scrapUsages')->total());
     }

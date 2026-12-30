@@ -38,7 +38,12 @@ class ScrapMaterialUsage extends Model
         'unit_kerja',
         'seksi',
         'reference_price_id',
+        'material_contract_id',
+        'service_contract_id',
         'kode_harga_snapshot',
+        'contract_year_snapshot',
+        'material_contract_name_snapshot',
+        'service_contract_name_snapshot',
         'nama_material_bekas',
         'bentuk_material',
         'dimensi_json',
@@ -56,6 +61,9 @@ class ScrapMaterialUsage extends Model
     {
         return [
             'tanggal' => 'date',
+            'material_contract_id' => 'integer',
+            'service_contract_id' => 'integer',
+            'contract_year_snapshot' => 'string',
             'dimensi_json' => 'array',
             'berat_kg' => 'decimal:3',
             'snapshot_harga_material' => 'decimal:2',
@@ -76,9 +84,48 @@ class ScrapMaterialUsage extends Model
         return $this->belongsTo(WorkshopReferencePrice::class, 'reference_price_id');
     }
 
+    public function materialContract(): BelongsTo
+    {
+        return $this->belongsTo(FabricationConstructionContract::class, 'material_contract_id');
+    }
+
+    public function serviceContract(): BelongsTo
+    {
+        return $this->belongsTo(FabricationConstructionContract::class, 'service_contract_id');
+    }
+
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
+    }
+
+    public function usesOfficialContract(): bool
+    {
+        return $this->material_contract_id !== null
+            || $this->service_contract_id !== null
+            || filled($this->material_contract_name_snapshot)
+            || filled($this->service_contract_name_snapshot);
+    }
+
+    public function contractSummaryLabel(): string
+    {
+        $parts = [];
+
+        if (filled($this->material_contract_name_snapshot)) {
+            $parts[] = 'Material: '.trim((string) $this->material_contract_name_snapshot);
+        }
+
+        if (filled($this->service_contract_name_snapshot)) {
+            $parts[] = 'Jasa: '.trim((string) $this->service_contract_name_snapshot);
+        }
+
+        if ($parts !== []) {
+            $prefix = filled($this->contract_year_snapshot) ? '['.$this->contract_year_snapshot.'] ' : '';
+
+            return $prefix.implode(' + ', $parts);
+        }
+
+        return $this->kode_harga_snapshot ?: '-';
     }
 
     public function tipeLabel(): string

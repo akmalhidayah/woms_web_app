@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\StoreFabricationConstructionContractRequest;
 use App\Models\FabricationConstructionContract;
+use App\Models\ScrapMaterialUsage;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -76,7 +77,7 @@ class FabricationConstructionContractController extends Controller
 
     public function store(StoreFabricationConstructionContractRequest $request): RedirectResponse
     {
-        $item = new FabricationConstructionContract();
+        $item = new FabricationConstructionContract;
         $this->fillItem($item, $request->validated());
         $item->created_by = $request->user()?->id;
         $item->updated_by = $request->user()?->id;
@@ -100,6 +101,14 @@ class FabricationConstructionContractController extends Controller
 
     public function destroy(FabricationConstructionContract $contract): RedirectResponse
     {
+        ScrapMaterialUsage::query()
+            ->where('material_contract_id', $contract->id)
+            ->update(['material_contract_id' => null]);
+
+        ScrapMaterialUsage::query()
+            ->where('service_contract_id', $contract->id)
+            ->update(['service_contract_id' => null]);
+
         $contract->delete();
 
         return redirect()
@@ -108,7 +117,7 @@ class FabricationConstructionContractController extends Controller
     }
 
     /**
-     * @param array<string, mixed> $validated
+     * @param  array<string, mixed>  $validated
      */
     private function fillItem(FabricationConstructionContract $item, array $validated): void
     {

@@ -1,19 +1,36 @@
 @php
-    $activeReferencePrices = $activeReferencePrices ?? collect();
-    $allRefCollection = $allReferencePrices ?? $activeReferencePrices;
-    $inactiveReferencePrices = $allRefCollection->where('is_active', false)->values();
-    $referencePriceMap = $allRefCollection->mapWithKeys(fn ($p) => [
-        $p->id => [
-            'id' => $p->id,
-            'kode' => $p->kode,
-            'nama_item' => $p->nama_item,
-            'satuan' => $p->satuan,
-            'is_active' => (bool) $p->is_active,
-            'harga_material' => (float) $p->harga_material,
-            'harga_consumable' => (float) $p->harga_consumable,
-            'harga_upah' => (float) $p->harga_upah,
-        ],
-    ]);
+    $contractYearList = collect($contractYears ?? [])
+        ->map(static fn ($y): string => (string) $y)
+        ->unique()
+        ->values()
+        ->all();
+    $defaultContractYearValue = (string) ($defaultContractYear ?? ($contractYearList[0] ?? now()->year));
+    if ($defaultContractYearValue !== '' && ! in_array($defaultContractYearValue, $contractYearList, true)) {
+        array_unshift($contractYearList, $defaultContractYearValue);
+    }
+
+    $materialContractList = collect($materialContracts ?? [])->map(static fn ($c): array => [
+        'id' => (string) $c->id,
+        'tahun' => (string) $c->tahun,
+        'jenis_item' => (string) $c->jenis_item,
+        'sub_jenis_item' => (string) ($c->sub_jenis_item ?? ''),
+        'kategori_item' => (string) ($c->kategori_item ?? ''),
+        'nama_item' => (string) $c->nama_item,
+        'satuan' => (string) ($c->satuan ?: 'Kg'),
+        'harga_satuan' => (float) $c->harga_satuan,
+    ])->values()->all();
+
+    $serviceContractList = collect($serviceContracts ?? [])->map(static fn ($c): array => [
+        'id' => (string) $c->id,
+        'tahun' => (string) $c->tahun,
+        'jenis_item' => (string) $c->jenis_item,
+        'sub_jenis_item' => (string) ($c->sub_jenis_item ?? ''),
+        'kategori_item' => (string) ($c->kategori_item ?? ''),
+        'nama_item' => (string) $c->nama_item,
+        'satuan' => (string) ($c->satuan ?: 'Kg'),
+        'harga_satuan' => (float) $c->harga_satuan,
+    ])->values()->all();
+
     $prefillScrapOrder = session('prefill_scrap_order');
     $densityPresetList = $densityPresets ?? \App\Services\WorkshopEfficiency\ScrapWeightCalculator::densityPresets();
     $profileGroupCatalog = $standardProfileGroups ?? \App\Services\WorkshopEfficiency\ScrapWeightCalculator::standardProfileGroups();
@@ -30,7 +47,9 @@
         'nama_pekerjaan' => (string) old('nama_pekerjaan', ''),
         'unit_kerja' => (string) old('unit_kerja', ''),
         'seksi' => (string) old('seksi', ''),
-        'reference_price_id' => (string) old('reference_price_id', (string) ($activeReferencePrices->first()?->id ?? '')),
+        'contract_year' => (string) old('contract_year', $defaultContractYearValue),
+        'material_contract_id' => (string) old('material_contract_id', ''),
+        'service_contract_id' => (string) old('service_contract_id', ''),
         'nama_material_bekas' => (string) old('nama_material_bekas', ''),
         'bentuk_material' => (string) old('bentuk_material', 'plat'),
         'profile_group' => (string) old('profile_group', 'besi_siku'),
@@ -118,13 +137,22 @@
     x-data="{
         modalOpen: false,
         editMode: false,
+        isLegacyRecord: false,
         originalRefId: '',
+        originalMaterialContractId: '',
+        originalServiceContractId: '',
+        originalMaterialNameSnapshot: '',
+        originalServiceNameSnapshot: '',
         snapshotPrices: null,
         refreshPriceSnapshot: false,
+        contractValidationError: '',
         returnUrl: '',
         orderContextInfo: null,
         formAction: @js(route('admin.efficiency.scrap.store')),
-        referencePrices: @js($referencePriceMap),
+        contractYears: @js($contractYearList),
+        defaultContractYear: @js($defaultContractYearValue),
+        materialContracts: @js($materialContractList),
+        serviceContracts: @js($serviceContractList),
         densityPresets: @js($densityPresetList),
         selectedDensityKey: 'mild_steel',
         profileGroups: @js($profileGroupCatalog),
@@ -142,7 +170,9 @@
             nama_pekerjaan: '',
             unit_kerja: '',
             seksi: '',
-            reference_price_id: @js((string) ($activeReferencePrices->first()?->id ?? '')),
+            contract_year: @js($defaultContractYearValue),
+            material_contract_id: '',
+            service_contract_id: '',
             nama_material_bekas: '',
             bentuk_material: 'plat',
             profile_group: 'besi_siku',
@@ -185,6 +215,68 @@
         closeModal() {
             this.modalOpen = false;
             this.orderDropdownOpen = false;
+            this.contractValidationError = '';
+        },
+        availableContractYears() {
+            const years = [...this.contractYears];
+            if (this.form.contract_year && !years.includes(String(this.form.contract_year))) {
+                years.unshift(String(this.form.contract_year));
+            }
+            return years;
+        },
+        filteredMaterialContracts() {
+            const year = String(this.form.contract_year || '');
+            return year
+                ? this.materialContracts.filter((c) => String(c.tahun) === year)
+                : this.materialContracts;
+        },
+        filteredServiceContracts() {
+            const year = String(this.form.contract_year || '');
+            return year
+                ? this.serviceContracts.filter((c) => String(c.tahun) === year)
+                : this.serviceContracts;
+        },
+        filteredServiceContractGroups() {
+            const groups = [];
+            const map = {};
+            for (const item of this.filteredServiceContracts()) {
+                const label = (item.sub_jenis_item || '').trim() || (item.jenis_item || '').trim() || 'Jasa Lainnya';
+                if (!map[label]) {
+                    map[label] = { label, items: [] };
+                    groups.push(map[label]);
+                }
+                map[label].items.push(item);
+            }
+            return groups;
+        },
+        findMaterialContract(id) {
+            if (!id) return null;
+            return this.materialContracts.find((c) => String(c.id) === String(id)) || null;
+        },
+        findServiceContract(id) {
+            if (!id) return null;
+            return this.serviceContracts.find((c) => String(c.id) === String(id)) || null;
+        },
+        formatContractOption(item) {
+            if (!item) return '';
+            return `${item.nama_item} — ${this.formatRupiah(item.harga_satuan)} / ${item.satuan || 'Kg'}`;
+        },
+        onChangeContractYear() {
+            const matStillValid = this.filteredMaterialContracts().some((c) => String(c.id) === String(this.form.material_contract_id));
+            if (!matStillValid) {
+                this.form.material_contract_id = '';
+            }
+            const svcStillValid = this.filteredServiceContracts().some((c) => String(c.id) === String(this.form.service_contract_id));
+            if (!svcStillValid) {
+                this.form.service_contract_id = '';
+            }
+            this.contractValidationError = '';
+        },
+        onChangeTipeOrder() {
+            if (this.form.tipe_order === 'jasa') {
+                this.form.service_contract_id = '';
+            }
+            this.contractValidationError = '';
         },
         defaultProfileCodeForGroup(groupKey) {
             const grp = this.profileGroups[groupKey];
@@ -206,11 +298,20 @@
                 this.form.nama_material_bekas = item.label.replace(/\s*\([^)]*\)\s*$/, '');
             }
         },
-        openCreate() {
+        resetEditTracking() {
             this.editMode = false;
+            this.isLegacyRecord = false;
             this.originalRefId = '';
+            this.originalMaterialContractId = '';
+            this.originalServiceContractId = '';
+            this.originalMaterialNameSnapshot = '';
+            this.originalServiceNameSnapshot = '';
             this.snapshotPrices = null;
             this.refreshPriceSnapshot = false;
+            this.contractValidationError = '';
+        },
+        openCreate() {
+            this.resetEditTracking();
             this.returnUrl = '';
             this.orderContextInfo = null;
             this.formAction = @js(route('admin.efficiency.scrap.store'));
@@ -227,7 +328,9 @@
                 nama_pekerjaan: '',
                 unit_kerja: '',
                 seksi: '',
-                reference_price_id: @js((string) ($activeReferencePrices->first()?->id ?? '')),
+                contract_year: this.defaultContractYear,
+                material_contract_id: '',
+                service_contract_id: '',
                 nama_material_bekas: '',
                 bentuk_material: 'plat',
                 profile_group: 'besi_siku',
@@ -271,6 +374,13 @@
         openCreateWithPrefill(prefill) {
             this.openCreate();
             const grp = prefill.profile_group || 'besi_siku';
+            const matId = prefill.material_contract_id ? String(prefill.material_contract_id) : '';
+            const svcId = prefill.service_contract_id ? String(prefill.service_contract_id) : '';
+            const resolvedYear = prefill.contract_year
+                || this.findMaterialContract(matId)?.tahun
+                || this.findServiceContract(svcId)?.tahun
+                || this.defaultContractYear;
+
             this.form.tanggal = prefill.tanggal || this.form.tanggal;
             this.form.order_id = prefill.order_id ? String(prefill.order_id) : '';
             this.form.nomor_order = prefill.nomor_order || '';
@@ -279,9 +389,7 @@
             this.form.nama_pekerjaan = prefill.nama_pekerjaan || '';
             this.form.unit_kerja = prefill.unit_kerja || '';
             this.form.seksi = prefill.seksi || '';
-            if (prefill.reference_price_id) {
-                this.form.reference_price_id = String(prefill.reference_price_id);
-            }
+            this.form.contract_year = String(resolvedYear);
             this.form.bentuk_material = prefill.bentuk_material || 'plat';
             this.form.profile_group = grp;
             this.form.profile_code = this.defaultProfileCodeForGroup(grp);
@@ -298,10 +406,21 @@
             if (prefill.nomor_order || prefill.nama_pekerjaan) {
                 this.orderQuery = [prefill.nomor_order, prefill.nama_pekerjaan].filter(Boolean).join(' — ');
             }
+            this.$nextTick(() => {
+                this.form.material_contract_id = matId;
+                this.form.service_contract_id = this.form.tipe_order === 'bengkel' ? svcId : '';
+            });
         },
         openWithOldInput(oldInput) {
             this.openCreate();
             const grp = oldInput.profile_group || 'besi_siku';
+            const matId = oldInput.material_contract_id ? String(oldInput.material_contract_id) : '';
+            const svcId = oldInput.service_contract_id ? String(oldInput.service_contract_id) : '';
+            const resolvedYear = oldInput.contract_year
+                || this.findMaterialContract(matId)?.tahun
+                || this.findServiceContract(svcId)?.tahun
+                || this.defaultContractYear;
+
             this.form.tanggal = oldInput.tanggal || this.form.tanggal;
             this.form.order_id = oldInput.order_id ? String(oldInput.order_id) : '';
             this.form.nomor_order = oldInput.nomor_order || '';
@@ -310,7 +429,7 @@
             this.form.nama_pekerjaan = oldInput.nama_pekerjaan || '';
             this.form.unit_kerja = oldInput.unit_kerja || '';
             this.form.seksi = oldInput.seksi || '';
-            this.form.reference_price_id = oldInput.reference_price_id ? String(oldInput.reference_price_id) : this.form.reference_price_id;
+            this.form.contract_year = String(resolvedYear);
             this.form.nama_material_bekas = oldInput.nama_material_bekas || '';
             this.form.bentuk_material = oldInput.bentuk_material || 'plat';
             this.form.profile_group = grp;
@@ -330,14 +449,30 @@
             if (oldInput.nomor_order || oldInput.nama_pekerjaan) {
                 this.orderQuery = [oldInput.nomor_order, oldInput.nama_pekerjaan].filter(Boolean).join(' — ');
             }
+            this.$nextTick(() => {
+                this.form.material_contract_id = matId;
+                this.form.service_contract_id = this.form.tipe_order === 'bengkel' ? svcId : '';
+            });
         },
         openEdit(item, updateUrl) {
             if (!item || !updateUrl) return;
+            this.resetEditTracking();
             this.editMode = true;
             this.formAction = updateUrl;
             this.returnUrl = '';
             this.orderContextInfo = null;
+
+            const matId = item.material_contract_id ? String(item.material_contract_id) : '';
+            const svcId = item.service_contract_id ? String(item.service_contract_id) : '';
+            const matSnapName = item.material_contract_name_snapshot || '';
+            const svcSnapName = item.service_contract_name_snapshot || '';
+
             this.originalRefId = item.reference_price_id ? String(item.reference_price_id) : '';
+            this.originalMaterialContractId = matId;
+            this.originalServiceContractId = svcId;
+            this.originalMaterialNameSnapshot = matSnapName;
+            this.originalServiceNameSnapshot = svcSnapName;
+            this.isLegacyRecord = !matId && !svcId && !matSnapName && !svcSnapName;
             this.snapshotPrices = {
                 harga_material: Number(item.snapshot_harga_material) || 0,
                 harga_consumable: Number(item.snapshot_harga_consumable) || 0,
@@ -345,6 +480,12 @@
                 kode: item.kode_harga_snapshot || 'MANUAL',
             };
             this.refreshPriceSnapshot = false;
+
+            const resolvedYear = item.contract_year_snapshot
+                || this.findMaterialContract(matId)?.tahun
+                || this.findServiceContract(svcId)?.tahun
+                || this.defaultContractYear;
+
             this.orderQuery = item.nomor_order || '';
             this.orderResults = [];
             this.orderDropdownOpen = false;
@@ -360,7 +501,9 @@
                 nama_pekerjaan: item.nama_pekerjaan || '',
                 unit_kerja: item.unit_kerja || '',
                 seksi: item.seksi || '',
-                reference_price_id: item.reference_price_id ? String(item.reference_price_id) : '',
+                contract_year: String(resolvedYear),
+                material_contract_id: '',
+                service_contract_id: '',
                 nama_material_bekas: item.nama_material_bekas || '',
                 bentuk_material: item.bentuk_material || 'manual',
                 profile_group: pGroup,
@@ -378,7 +521,11 @@
             this.selectedDensityKey = '';
             this.syncDensityKeyFromValue(this.form.density);
             this.modalOpen = true;
-            this.$nextTick(() => window.lucide?.createIcons());
+            this.$nextTick(() => {
+                this.form.material_contract_id = matId;
+                this.form.service_contract_id = this.form.tipe_order === 'bengkel' ? svcId : '';
+                window.lucide?.createIcons();
+            });
         },
         async fetchOrders() {
             this.orderLoading = true;
@@ -403,6 +550,7 @@
             this.form.unit_kerja = order.unit_kerja || '';
             this.form.seksi = order.seksi || '';
             this.form.tipe_order = order.tipe_order || 'bengkel';
+            this.onChangeTipeOrder();
             this.orderQuery = `${order.nomor_order} — ${order.nama_pekerjaan}`;
             this.orderDropdownOpen = false;
         },
@@ -471,31 +619,85 @@
             }
             return Math.round(Math.max(0, parseFloat(this.form.berat_kg) || 0) * 1000) / 1000;
         },
-        activePriceSource() {
-            const useSnapshot = this.editMode
-                && this.snapshotPrices !== null
-                && String(this.form.reference_price_id) === String(this.originalRefId)
+        preservingLegacySnapshot() {
+            return this.editMode
+                && this.isLegacyRecord
+                && !this.form.material_contract_id
+                && !(this.form.tipe_order === 'bengkel' && this.form.service_contract_id)
                 && !this.refreshPriceSnapshot;
-
-            if (useSnapshot) {
-                return this.snapshotPrices;
+        },
+        isSameOfficialSelection() {
+            if (!this.editMode || this.isLegacyRecord) return false;
+            const currentSvc = this.form.tipe_order === 'bengkel' ? String(this.form.service_contract_id || '') : '';
+            return String(this.form.material_contract_id || '') === String(this.originalMaterialContractId || '')
+                && currentSvc === String(this.originalServiceContractId || '');
+        },
+        preservingOfficialSnapshot() {
+            return this.isSameOfficialSelection() && !this.refreshPriceSnapshot && this.snapshotPrices !== null;
+        },
+        activeMaterialPrice() {
+            if (this.preservingLegacySnapshot() || this.preservingOfficialSnapshot()) {
+                return Math.max(0, Number(this.snapshotPrices?.harga_material) || 0);
             }
-
-            return this.referencePrices[this.form.reference_price_id] || null;
+            const mat = this.findMaterialContract(this.form.material_contract_id);
+            return mat ? Math.max(0, Number(mat.harga_satuan) || 0) : 0;
+        },
+        activeLegacyConsumablePrice() {
+            if (this.preservingLegacySnapshot() && this.form.tipe_order === 'bengkel') {
+                return Math.max(0, Number(this.snapshotPrices?.harga_consumable) || 0);
+            }
+            return 0;
+        },
+        activeServicePrice() {
+            if (this.form.tipe_order !== 'bengkel') {
+                return 0;
+            }
+            if (this.preservingLegacySnapshot() || this.preservingOfficialSnapshot()) {
+                return Math.max(0, Number(this.snapshotPrices?.harga_upah) || 0);
+            }
+            const svc = this.findServiceContract(this.form.service_contract_id);
+            return svc ? Math.max(0, Number(svc.harga_satuan) || 0) : 0;
+        },
+        effectiveUnitLabel() {
+            const mat = this.findMaterialContract(this.form.material_contract_id);
+            const svc = this.form.tipe_order === 'bengkel' ? this.findServiceContract(this.form.service_contract_id) : null;
+            return mat?.satuan || svc?.satuan || 'Kg';
         },
         effectiveUnitPrice() {
-            const p = this.activePriceSource();
-            if (!p) return 0;
-            if (this.form.tipe_order === 'jasa') {
-                return Math.round(Math.max(0, Number(p.harga_material) || 0) * 100) / 100;
+            const total = this.activeMaterialPrice() + this.activeLegacyConsumablePrice() + this.activeServicePrice();
+            return Math.round(total * 100) / 100;
+        },
+        effectiveBreakdownLabel() {
+            const unit = this.effectiveUnitLabel();
+            if (this.preservingLegacySnapshot()) {
+                return `Snapshot Historis (${this.snapshotPrices?.kode || 'LAMA'}): ${this.formatRupiah(this.effectiveUnitPrice())}/${unit}`;
             }
-            const sum = Math.max(0, Number(p.harga_material) || 0)
-                + Math.max(0, Number(p.harga_consumable) || 0)
-                + Math.max(0, Number(p.harga_upah) || 0);
-            return Math.round(sum * 100) / 100;
+            if (this.form.tipe_order === 'jasa') {
+                return `Order Jasa: Harga Material Kontrak (${this.formatRupiah(this.activeMaterialPrice())}/${unit})`;
+            }
+            return `Order Bengkel: Material ${this.formatRupiah(this.activeMaterialPrice())} + Jasa ${this.formatRupiah(this.activeServicePrice())} = ${this.formatRupiah(this.effectiveUnitPrice())}/${unit}`;
+        },
+        hasValidContractSelection() {
+            if (this.preservingLegacySnapshot() || this.preservingOfficialSnapshot()) {
+                return true;
+            }
+            if (this.form.tipe_order === 'jasa') {
+                return Boolean(this.form.material_contract_id);
+            }
+            return Boolean(this.form.material_contract_id) || Boolean(this.form.service_contract_id);
         },
         previewSavings() {
             return Math.round((this.computedWeightKg() * this.effectiveUnitPrice()) * 100) / 100;
+        },
+        handleFormSubmit(event) {
+            if (!this.hasValidContractSelection()) {
+                event.preventDefault();
+                this.contractValidationError = this.form.tipe_order === 'jasa'
+                    ? 'Pilih Item Material Kontrak dari Master Data sebelum menyimpan Order Jasa.'
+                    : 'Pilih minimal satu Item Material Kontrak atau Item Jasa Fabrikasi / Konstruksi untuk Order Bengkel.';
+                return;
+            }
+            this.contractValidationError = '';
         },
         formatRupiah(val) {
             return 'Rp ' + new Intl.NumberFormat('id-ID').format(Math.round(Number(val) || 0));
@@ -521,7 +723,7 @@
                     </div>
                     <div>
                         <h2 class="text-base font-bold tracking-tight text-white sm:text-lg" x-text="editMode ? 'Edit Pemakaian Material & Pekerjaan' : 'Catat Pemakaian Material Bekas / Pekerjaan BMS'"></h2>
-                        <p class="mt-0.5 text-xs text-blue-100">Pilih Order WOMS atau input manual, lalu hitung berat otomatis (Plat, Siku, UNP, CNP, WF, H-Beam, Pipa SCH 40/80)</p>
+                        <p class="mt-0.5 text-xs text-blue-100">Pilih Order WOMS atau input manual, lalu pilih item resmi Kontrak Jasa Fabrikasi &amp; Konstruksi</p>
                     </div>
                 </div>
                 <button type="button" @click="closeModal()" class="efficiency-close-btn flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white/10 text-white ring-1 ring-white/20 transition hover:bg-white/20" aria-label="Tutup modal">
@@ -529,7 +731,7 @@
                 </button>
             </div>
 
-            <form method="POST" :action="formAction" class="flex min-h-0 flex-1 flex-col">
+            <form method="POST" :action="formAction" @submit="handleFormSubmit($event)" class="flex min-h-0 flex-1 flex-col">
                 @csrf
                 <input type="hidden" name="form_context" value="efficiency_scrap">
                 <input type="hidden" name="_return_url" :value="returnUrl">
@@ -550,6 +752,8 @@
                             </ul>
                         </div>
                     @endif
+
+                    <div x-show="contractValidationError" x-cloak class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-800" x-text="contractValidationError"></div>
 
                     <template x-if="!editMode && orderContextInfo && Number(orderContextInfo.existing_count) > 0">
                         <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-teal-200 bg-teal-50/80 px-4 py-3 text-xs text-teal-900">
@@ -573,7 +777,7 @@
                     </template>
 
                     <p class="text-xs text-slate-500">
-                        <span class="font-bold text-rose-500">*</span> Isian wajib diisi &nbsp;&middot;&nbsp; Berat dan estimasi penghematan dihitung otomatis oleh sistem.
+                        <span class="font-bold text-rose-500">*</span> Isian wajib diisi &nbsp;&middot;&nbsp; Harga pembanding diambil langsung dari Master Data Kontrak Jasa Fabrikasi &amp; Konstruksi.
                     </p>
 
                     {{-- Section 1: Identitas Order & Pekerjaan --}}
@@ -630,9 +834,9 @@
                             </div>
                             <div class="lg:col-span-4">
                                 <label class="mb-1.5 block text-xs font-semibold text-slate-700">Tipe Order <span class="text-rose-500">*</span></label>
-                                <select name="tipe_order" x-model="form.tipe_order" required class="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-800 shadow-xs transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none">
-                                    <option value="bengkel">Order Bengkel (Mat + Cons + Upah)</option>
-                                    <option value="jasa">Order Jasa (Hanya Material)</option>
+                                <select name="tipe_order" x-model="form.tipe_order" @change="onChangeTipeOrder()" required class="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-800 shadow-xs transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none">
+                                    <option value="bengkel">Order Bengkel (Material + Jasa Kontrak)</option>
+                                    <option value="jasa">Order Jasa (Hanya Material Kontrak)</option>
                                 </select>
                             </div>
                             <div class="lg:col-span-3">
@@ -657,45 +861,106 @@
                         </div>
                     </div>
 
-                    {{-- Section 2: Kategori Harga & Spesifikasi Material --}}
+                    {{-- Section 2: Kategori Harga Kontrak Resmi & Spesifikasi Material --}}
                     <div class="efficiency-modal-section space-y-4 rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
-                        <div class="flex items-center gap-2 border-b border-slate-100 pb-2.5">
-                            <span class="inline-flex h-5 w-5 items-center justify-center rounded-full bg-blue-600 text-[11px] font-bold text-white">2</span>
-                            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-800">Kategori Harga Kontrak &amp; Spesifikasi Material</h3>
+                        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
+                            <div class="flex items-center gap-2">
+                                <span class="inline-flex h-5 w-5 items-center justify-center rounded-full bg-blue-600 text-[11px] font-bold text-white">2</span>
+                                <h3 class="text-xs font-bold uppercase tracking-wider text-slate-800">Kategori Harga Kontrak &amp; Spesifikasi Material</h3>
+                            </div>
+                            <span class="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600">
+                                Sumber: Master Data Kontrak Jasa Fabrikasi &amp; Konstruksi
+                            </span>
                         </div>
 
-                        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                            <div>
-                                <label class="mb-1.5 block text-xs font-semibold text-slate-700">Job Type / Kategori Harga Kontrak <span class="text-rose-500">*</span></label>
-                                <select name="reference_price_id" x-model="form.reference_price_id" :required="!editMode || Boolean(originalRefId)" class="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-800 shadow-xs transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none">
-                                    <option
-                                        value=""
-                                        :disabled="!(editMode && !originalRefId)"
-                                        :hidden="!(editMode && !originalRefId)"
-                                    >Snapshot Historis (Master Terhapus)</option>
-                                    @foreach ($activeReferencePrices as $ref)
-                                        <option value="{{ $ref->id }}">{{ $ref->kode }} — {{ $ref->nama_item }}</option>
-                                    @endforeach
-                                    @foreach ($inactiveReferencePrices as $inactiveRef)
-                                        <option
-                                            value="{{ $inactiveRef->id }}"
-                                            :disabled="!(editMode && String(originalRefId) === '{{ $inactiveRef->id }}')"
-                                            :hidden="!(editMode && String(originalRefId) === '{{ $inactiveRef->id }}')"
-                                        >{{ $inactiveRef->kode }} — {{ $inactiveRef->nama_item }} (Nonaktif)</option>
-                                    @endforeach
-                                </select>
-                                <template x-if="editMode && String(form.reference_price_id) === String(originalRefId) && originalRefId !== ''">
-                                    <label class="mt-2 inline-flex items-center gap-2 text-xs font-medium text-slate-600">
-                                        <input type="checkbox" name="refresh_price_snapshot" value="1" x-model="refreshPriceSnapshot" class="h-4 w-4 rounded border-slate-300 text-blue-600">
-                                        <span>Perbarui snapshot dengan harga Master terbaru</span>
-                                    </label>
-                                </template>
+                        {{-- Banner Mode Edit Data Historis Lama --}}
+                        <template x-if="editMode && isLegacyRecord">
+                            <div class="rounded-xl border border-amber-200 bg-amber-50/80 px-4 py-3 text-xs text-amber-900">
+                                <div class="font-bold">Snapshot Historis Lama (<span x-text="snapshotPrices?.kode || 'MANUAL'"></span>)</div>
+                                <p class="mt-0.5 text-amber-800">
+                                    Baris ini memakai snapshot harga lama (Material <strong x-text="formatRupiah(snapshotPrices?.harga_material)"></strong>, Consumable <strong x-text="formatRupiah(snapshotPrices?.harga_consumable)"></strong>, Upah <strong x-text="formatRupiah(snapshotPrices?.harga_upah)"></strong>).
+                                    Biarkan pilihan kontrak di bawah kosong untuk mempertahankan snapshot lama, atau pilih item resmi dari Master Data untuk memperbaruinya.
+                                </p>
                             </div>
-                            <div>
+                        </template>
+
+                        {{-- Banner Jika Master Kontrak Masih Kosong --}}
+                        <template x-if="materialContracts.length === 0 && serviceContracts.length === 0 && !editMode">
+                            <div class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
+                                Belum ada data item kontrak di <strong>Master Data &rarr; Kontrak Jasa Fabrikasi Konstruksi</strong>. Silakan lengkapi master kontrak terlebih dahulu.
+                            </div>
+                        </template>
+
+                        <div class="grid grid-cols-1 gap-4 sm:grid-cols-12">
+                            <div class="sm:col-span-3">
+                                <label class="mb-1.5 block text-xs font-semibold text-slate-700">Tahun Kontrak</label>
+                                <select name="contract_year" x-model="form.contract_year" @change="onChangeContractYear()" class="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-800 shadow-xs transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none">
+                                    <template x-for="yr in availableContractYears()" :key="yr">
+                                        <option :value="yr" :selected="String(yr) === String(form.contract_year)" x-text="'Kontrak ' + yr"></option>
+                                    </template>
+                                </select>
+                            </div>
+                            <div class="sm:col-span-9">
                                 <label class="mb-1.5 block text-xs font-semibold text-slate-700">Uraian Material / Spesifikasi <span class="text-rose-500">*</span></label>
                                 <input type="text" name="nama_material_bekas" x-model="form.nama_material_bekas" required placeholder="Contoh: Plat MS 10mm Bekas / Besi Siku L50" class="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-800 shadow-xs transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none">
                             </div>
                         </div>
+
+                        <div class="grid grid-cols-1 gap-4" :class="form.tipe_order === 'bengkel' ? 'sm:grid-cols-2' : 'sm:grid-cols-1'">
+                            <div>
+                                <div class="mb-1.5 flex items-center justify-between gap-2">
+                                    <label class="text-xs font-semibold text-slate-700">
+                                        Item Material Kontrak
+                                        <span x-show="form.tipe_order === 'jasa' && !preservingLegacySnapshot()" class="text-rose-500">*</span>
+                                        <span x-show="form.tipe_order === 'bengkel'" class="font-normal text-slate-400">(Opsional bila murni jasa)</span>
+                                    </label>
+                                </div>
+                                <select
+                                    name="material_contract_id"
+                                    x-model="form.material_contract_id"
+                                    @change="contractValidationError = ''"
+                                    :required="form.tipe_order === 'jasa' && !preservingLegacySnapshot() && !preservingOfficialSnapshot()"
+                                    class="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-800 shadow-xs transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none"
+                                >
+                                    <option value="" x-text="form.tipe_order === 'jasa' ? '-- Pilih Item Material Kontrak --' : '-- Tanpa Material Kontrak (Opsional) --'"></option>
+                                    <template x-for="mat in filteredMaterialContracts()" :key="mat.id">
+                                        <option :value="mat.id" :selected="String(mat.id) === String(form.material_contract_id)" x-text="formatContractOption(mat)"></option>
+                                    </template>
+                                </select>
+                            </div>
+
+                            <div x-show="form.tipe_order === 'bengkel'">
+                                <div class="mb-1.5 flex items-center justify-between gap-2">
+                                    <label class="text-xs font-semibold text-slate-700">
+                                        Item Jasa Fabrikasi / Konstruksi
+                                        <span class="font-normal text-slate-400">(Opsional / digabung Material)</span>
+                                    </label>
+                                </div>
+                                <select
+                                    name="service_contract_id"
+                                    x-model="form.service_contract_id"
+                                    @change="contractValidationError = ''"
+                                    :disabled="form.tipe_order !== 'bengkel'"
+                                    class="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-800 shadow-xs transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none"
+                                >
+                                    <option value="">-- Tanpa Jasa Kontrak (Hanya Material) --</option>
+                                    <template x-for="group in filteredServiceContractGroups()" :key="group.label">
+                                        <optgroup :label="group.label">
+                                            <template x-for="svc in group.items" :key="svc.id">
+                                                <option :value="svc.id" :selected="String(svc.id) === String(form.service_contract_id)" x-text="formatContractOption(svc)"></option>
+                                            </template>
+                                        </optgroup>
+                                    </template>
+                                </select>
+                            </div>
+                        </div>
+
+                        <template x-if="editMode && !isLegacyRecord && isSameOfficialSelection() && (originalMaterialContractId !== '' || originalServiceContractId !== '')">
+                            <label class="inline-flex items-center gap-2 text-xs font-medium text-slate-600">
+                                <input type="checkbox" name="refresh_price_snapshot" value="1" x-model="refreshPriceSnapshot" class="h-4 w-4 rounded border-slate-300 text-blue-600">
+                                <span>Perbarui snapshot dengan harga Master terbaru</span>
+                            </label>
+                        </template>
                     </div>
 
                     {{-- Section 3: Kalkulator Berat Otomatis --}}
@@ -855,19 +1120,29 @@
                         </div>
 
                         {{-- Ringkasan Hasil Kalkulasi --}}
-                        <div class="efficiency-summary-bar flex flex-wrap items-center justify-between gap-3 rounded-xl px-4 py-3 text-sm ring-1" :class="computedWeightKg() > 0 ? 'bg-blue-50 ring-blue-200' : 'bg-amber-50 ring-amber-200'">
-                            <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
-                                <div>
-                                    <span class="text-slate-600">Volume Terhitung:</span>
-                                    <span class="ml-1 font-bold text-slate-900" x-text="computedWeightKg().toLocaleString('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 3 }) + ' Kg'"></span>
+                        <div
+                            class="efficiency-summary-bar flex flex-wrap items-center justify-between gap-3 rounded-xl px-4 py-3 text-sm ring-1"
+                            :class="(computedWeightKg() > 0 && hasValidContractSelection()) ? 'bg-blue-50 ring-blue-200' : 'bg-amber-50 ring-amber-200'"
+                        >
+                            <div class="space-y-1">
+                                <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
+                                    <div>
+                                        <span class="text-slate-600">Volume Terhitung:</span>
+                                        <span class="ml-1 font-bold text-slate-900" x-text="computedWeightKg().toLocaleString('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 3 }) + ' ' + effectiveUnitLabel()"></span>
+                                    </div>
+                                    <span class="hidden text-slate-300 sm:inline">|</span>
+                                    <div>
+                                        <span class="text-slate-600">Harga Efektif:</span>
+                                        <span class="ml-1 font-semibold text-slate-800" x-text="formatRupiah(effectiveUnitPrice()) + '/' + effectiveUnitLabel()"></span>
+                                    </div>
                                 </div>
-                                <span class="hidden text-slate-300 sm:inline">|</span>
-                                <div>
-                                    <span class="text-slate-600">Harga Efektif:</span>
-                                    <span class="ml-1 font-semibold text-slate-800" x-text="formatRupiah(effectiveUnitPrice()) + '/Kg'"></span>
-                                </div>
+                                <div class="text-xs text-slate-600" x-text="hasValidContractSelection() ? effectiveBreakdownLabel() : (form.tipe_order === 'jasa' ? 'Pilih Item Material Kontrak untuk menghitung penghematan Order Jasa.' : 'Pilih minimal satu Item Material atau Item Jasa Kontrak untuk menghitung penghematan Order Bengkel.')"></div>
                             </div>
-                            <div class="font-bold" :class="computedWeightKg() > 0 ? 'text-blue-700' : 'text-amber-800'" x-text="computedWeightKg() > 0 ? ('Estimasi Potensi / Hemat: ' + formatRupiah(previewSavings())) : 'Lengkapi dimensi / berat (> 0 Kg)'"></div>
+                            <div
+                                class="font-bold"
+                                :class="(computedWeightKg() > 0 && hasValidContractSelection()) ? 'text-blue-700' : 'text-amber-800'"
+                                x-text="!hasValidContractSelection() ? 'Pilih item kontrak terlebih dahulu' : (computedWeightKg() > 0 ? ('Estimasi Potensi / Hemat: ' + formatRupiah(previewSavings())) : 'Lengkapi dimensi / volume (> 0)')"
+                            ></div>
                         </div>
                     </div>
 

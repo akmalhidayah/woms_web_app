@@ -103,7 +103,12 @@
                                 'unit_kerja' => $item->unit_kerja,
                                 'seksi' => $item->seksi,
                                 'reference_price_id' => $item->reference_price_id,
+                                'material_contract_id' => $item->material_contract_id,
+                                'service_contract_id' => $item->service_contract_id,
                                 'kode_harga_snapshot' => $item->kode_harga_snapshot,
+                                'contract_year_snapshot' => $item->contract_year_snapshot,
+                                'material_contract_name_snapshot' => $item->material_contract_name_snapshot,
+                                'service_contract_name_snapshot' => $item->service_contract_name_snapshot,
                                 'snapshot_harga_material' => (float) $item->snapshot_harga_material,
                                 'snapshot_harga_consumable' => (float) $item->snapshot_harga_consumable,
                                 'snapshot_harga_upah' => (float) $item->snapshot_harga_upah,
@@ -142,8 +147,8 @@
                                     @endif
                                 </div>
                                 <div class="mt-0.5 text-[11px] text-slate-500">
-                                    {{ $item->kode_harga_snapshot ?: '-' }} &middot; {{ strtoupper($item->bentuk_material) }}
-                                    @if ($item->referencePrice && ! $item->referencePrice->is_active)
+                                    {{ $item->contractSummaryLabel() }} &middot; {{ strtoupper($item->bentuk_material) }}
+                                    @if (! $item->usesOfficialContract() && $item->referencePrice && ! $item->referencePrice->is_active)
                                         <span class="ml-1 rounded bg-amber-50 px-1.5 py-0.5 text-[9px] font-semibold text-amber-700 ring-1 ring-amber-200">Ref Nonaktif</span>
                                     @endif
                                 </div>

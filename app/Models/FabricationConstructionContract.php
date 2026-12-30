@@ -11,6 +11,20 @@ class FabricationConstructionContract extends Model
 {
     use HasFactory;
 
+    public const JENIS_MATERIAL = 'MATERIAL';
+
+    public const JENIS_JASA_FABRIKASI = 'JASA FABRIKASI';
+
+    public const JENIS_JASA_KONSTRUKSI = 'JASA PEKERJAAN KONSTRUKSI';
+
+    /**
+     * @var list<string>
+     */
+    public const SERVICE_JENIS_ITEMS = [
+        self::JENIS_JASA_FABRIKASI,
+        self::JENIS_JASA_KONSTRUKSI,
+    ];
+
     /**
      * @var list<string>
      */

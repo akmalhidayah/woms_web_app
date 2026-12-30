@@ -6,6 +6,7 @@ use App\Domain\Orders\Enums\OrderUserNoteStatus;
 use App\Exceptions\AppSheet\GoogleOAuthException;
 use App\Exceptions\AppSheet\GoogleSheetsException;
 use App\Http\Controllers\Controller;
+use App\Models\FabricationConstructionContract;
 use App\Models\Order;
 use App\Models\ScrapMaterialUsage;
 use App\Models\UnitWorkSection;
@@ -57,11 +58,14 @@ class WorkshopEfficiencyController extends Controller
     ) {}
 
     /**
-     * Data ringan khusus modal kalkulator material bekas untuk halaman Order (tanpa query analitik).
+     * Data ringan khusus modal kalkulator material bekas untuk halaman Order & Efisiensi (tanpa query analitik).
      *
      * @return array{
      *     canManageEfficiency: bool,
-     *     activeReferencePrices: Collection<int, WorkshopReferencePrice>,
+     *     contractYears: list<int>,
+     *     defaultContractYear: int,
+     *     materialContracts: Collection<int, FabricationConstructionContract>,
+     *     serviceContracts: Collection<int, FabricationConstructionContract>,
      *     densityPresets: list<array<string, mixed>>,
      *     standardProfileGroups: array<string, mixed>
      * }
@@ -69,23 +73,58 @@ class WorkshopEfficiencyController extends Controller
     public static function calculatorModalViewData(?User $user): array
     {
         $canManageEfficiency = AdminMenuRegistry::canAccess($user, AdminMenuRegistry::MENU_EFISIENSI_MATERIAL_BEKAS);
+        $currentYear = (int) now()->year;
 
         if (! $canManageEfficiency) {
             return [
                 'canManageEfficiency' => false,
-                'activeReferencePrices' => collect(),
+                'contractYears' => [],
+                'defaultContractYear' => $currentYear,
+                'materialContracts' => collect(),
+                'serviceContracts' => collect(),
                 'densityPresets' => [],
                 'standardProfileGroups' => [],
             ];
         }
 
+        $contracts = FabricationConstructionContract::query()
+            ->whereIn('jenis_item', [
+                FabricationConstructionContract::JENIS_MATERIAL,
+                ...FabricationConstructionContract::SERVICE_JENIS_ITEMS,
+            ])
+            ->orderByDesc('tahun')
+            ->orderBy('jenis_item')
+            ->orderBy('sub_jenis_item')
+            ->orderBy('kategori_item')
+            ->orderBy('nama_item')
+            ->get(['id', 'tahun', 'jenis_item', 'sub_jenis_item', 'kategori_item', 'nama_item', 'satuan', 'harga_satuan']);
+
+        $contractYears = $contracts
+            ->pluck('tahun')
+            ->map(static fn (mixed $year): int => (int) $year)
+            ->unique()
+            ->sortDesc()
+            ->values()
+            ->all();
+
+        $defaultContractYear = in_array($currentYear, $contractYears, true)
+            ? $currentYear
+            : ($contractYears[0] ?? $currentYear);
+
+        $materialContracts = $contracts
+            ->filter(static fn (FabricationConstructionContract $item): bool => strtoupper(trim((string) $item->jenis_item)) === FabricationConstructionContract::JENIS_MATERIAL)
+            ->values();
+
+        $serviceContracts = $contracts
+            ->filter(static fn (FabricationConstructionContract $item): bool => in_array(strtoupper(trim((string) $item->jenis_item)), FabricationConstructionContract::SERVICE_JENIS_ITEMS, true))
+            ->values();
+
         return [
             'canManageEfficiency' => true,
-            'activeReferencePrices' => WorkshopReferencePrice::query()
-                ->where('is_active', true)
-                ->orderBy('kategori')
-                ->orderBy('kode')
-                ->get(),
+            'contractYears' => $contractYears,
+            'defaultContractYear' => $defaultContractYear,
+            'materialContracts' => $materialContracts,
+            'serviceContracts' => $serviceContracts,
             'densityPresets' => ScrapWeightCalculator::densityPresets(),
             'standardProfileGroups' => ScrapWeightCalculator::standardProfileGroups(),
         ];
@@ -105,6 +144,19 @@ class WorkshopEfficiencyController extends Controller
         if (! in_array($masterStatus, ['all', 'active', 'inactive'], true)) {
             $masterStatus = 'all';
         }
+        $contractYearFilter = trim((string) $request->query('contract_year', ''));
+        if ($contractYearFilter !== '' && ! ctype_digit($contractYearFilter)) {
+            $contractYearFilter = '';
+        }
+        $rawContractJenis = trim((string) $request->query('contract_jenis', 'all'));
+        $allowedContractJenis = [
+            FabricationConstructionContract::JENIS_MATERIAL,
+            FabricationConstructionContract::JENIS_JASA_FABRIKASI,
+            FabricationConstructionContract::JENIS_JASA_KONSTRUKSI,
+        ];
+        $contractJenisFilter = in_array(strtoupper($rawContractJenis), $allowedContractJenis, true)
+            ? strtoupper($rawContractJenis)
+            : 'all';
 
         $consumableView = $request->query('consumable_view') === 'detail' ? 'detail' : 'grouped';
 
@@ -127,7 +179,7 @@ class WorkshopEfficiencyController extends Controller
         // Query ringan yang selalu dibutuhkan Hero Header & badge angka tab
         $scrapCount = (clone $scrapPeriodQuery)->count();
         $consumableCount = (clone $consumablePeriodQuery)->count();
-        $activeReferencePricesCount = WorkshopReferencePrice::query()->where('is_active', true)->count();
+        $officialContractsCount = FabricationConstructionContract::query()->count();
         $activeConsumablePricesCount = WorkshopConsumablePrice::query()->where('is_active', true)->count();
 
         // Fallback aman untuk tab yang tidak aktif
@@ -169,9 +221,13 @@ class WorkshopEfficiencyController extends Controller
         $osLaborCost = null;
         $previousOsLaborCost = null;
         $osSummaryDetail = null;
-        $allReferencePrices = collect();
-        $activeReferencePrices = collect();
-        $referencePrices = collect();
+        $contractYears = [];
+        $defaultContractYear = (int) now()->year;
+        $materialContracts = collect();
+        $serviceContracts = collect();
+        $officialContracts = collect();
+        $masterContractYears = [];
+        $canManageMasterContracts = false;
         $consumablePrices = collect();
         $activeConsumablePrices = collect();
 
@@ -199,7 +255,11 @@ class WorkshopEfficiencyController extends Controller
                 ->first();
 
             $scrapFilteredQuery = (clone $scrapPeriodQuery)
-                ->with('referencePrice')
+                ->with([
+                    'materialContract:id,tahun,jenis_item,nama_item,satuan,harga_satuan',
+                    'serviceContract:id,tahun,jenis_item,sub_jenis_item,nama_item,satuan,harga_satuan',
+                    'referencePrice:id,kode,nama_item,is_active',
+                ])
                 ->when($search !== '', function ($query) use ($search): void {
                     $query->where(function ($sub) use ($search): void {
                         $sub->where('nomor_order', 'like', "%{$search}%")
@@ -207,7 +267,9 @@ class WorkshopEfficiencyController extends Controller
                             ->orWhere('nama_material_bekas', 'like', "%{$search}%")
                             ->orWhere('unit_kerja', 'like', "%{$search}%")
                             ->orWhere('seksi', 'like', "%{$search}%")
-                            ->orWhere('kode_harga_snapshot', 'like', "%{$search}%");
+                            ->orWhere('kode_harga_snapshot', 'like', "%{$search}%")
+                            ->orWhere('material_contract_name_snapshot', 'like', "%{$search}%")
+                            ->orWhere('service_contract_name_snapshot', 'like', "%{$search}%");
                     });
                 });
 
@@ -232,11 +294,11 @@ class WorkshopEfficiencyController extends Controller
                 'filtered_count' => $scrapUsages->total(),
             ];
 
-            $allReferencePrices = WorkshopReferencePrice::query()
-                ->orderBy('kategori')
-                ->orderBy('kode')
-                ->get();
-            $activeReferencePrices = $allReferencePrices->where('is_active', true)->values();
+            $modalData = self::calculatorModalViewData($request->user());
+            $contractYears = $modalData['contractYears'];
+            $defaultContractYear = $modalData['defaultContractYear'];
+            $materialContracts = $modalData['materialContracts'];
+            $serviceContracts = $modalData['serviceContracts'];
         } elseif ($activeTab === 'consumable') {
             $heroKpi = $this->analyticsService->buildHeroKpiSummary($year, $month, $tipe, $sumber);
             $dashboard['kpi'] = $heroKpi;
@@ -358,20 +420,30 @@ class WorkshopEfficiencyController extends Controller
             $heroKpi = $this->analyticsService->buildHeroKpiSummary($year, $month, $tipe, $sumber);
             $dashboard['kpi'] = $heroKpi;
 
-            $referencePrices = WorkshopReferencePrice::query()
-                ->when($masterStatus !== 'all', function ($query) use ($masterStatus): void {
-                    $query->where('is_active', $masterStatus === 'active');
-                })
-                ->when($search !== '', function ($query) use ($search): void {
-                    $query->where(function ($sub) use ($search): void {
-                        $sub->where('kode', 'like', "%{$search}%")
-                            ->orWhere('kategori', 'like', "%{$search}%")
-                            ->orWhere('nama_item', 'like', "%{$search}%");
-                    });
-                })
-                ->orderBy('kategori')
-                ->orderBy('kode')
-                ->get();
+            $canManageMasterContracts = AdminMenuRegistry::canAccess(
+                $request->user(),
+                AdminMenuRegistry::MENU_KONTRAK_JASA_FABRIKASI_KONSTRUKSI,
+            );
+
+            $masterContractYears = FabricationConstructionContract::query()
+                ->select('tahun')
+                ->distinct()
+                ->orderByDesc('tahun')
+                ->pluck('tahun')
+                ->map(static fn (mixed $y): int => (int) $y)
+                ->values()
+                ->all();
+
+            $officialContracts = FabricationConstructionContract::query()
+                ->when($contractYearFilter !== '', fn ($query) => $query->where('tahun', (int) $contractYearFilter))
+                ->when($contractJenisFilter !== 'all', fn ($query) => $query->where('jenis_item', $contractJenisFilter))
+                ->when($search !== '', fn ($query) => $query->search($search))
+                ->orderByDesc('tahun')
+                ->orderBy('jenis_item')
+                ->orderBy('sub_jenis_item')
+                ->orderBy('kategori_item')
+                ->orderBy('nama_item')
+                ->get(['id', 'tahun', 'jenis_item', 'sub_jenis_item', 'kategori_item', 'nama_item', 'satuan', 'harga_satuan']);
 
             $consumablePrices = WorkshopConsumablePrice::query()
                 ->when($masterStatus !== 'all', function ($query) use ($masterStatus): void {
@@ -403,6 +475,8 @@ class WorkshopEfficiencyController extends Controller
             'sumber' => $sumber,
             'search' => $search,
             'masterStatus' => $masterStatus,
+            'contractYearFilter' => $contractYearFilter,
+            'contractJenisFilter' => $contractJenisFilter,
             'dashboard' => $dashboard,
             'recap' => $recap,
             'scrapSummary' => $scrapSummary,
@@ -418,13 +492,19 @@ class WorkshopEfficiencyController extends Controller
             'consumableGroupedCount' => $consumableGroupedCount,
             'consumableDetailCount' => $consumableDetailCount,
             'consumableUsages' => $consumableUsages,
-            'allReferencePrices' => $allReferencePrices,
-            'referencePrices' => $referencePrices,
+            'contractYears' => $contractYears,
+            'defaultContractYear' => $defaultContractYear,
+            'materialContracts' => $materialContracts,
+            'serviceContracts' => $serviceContracts,
+            'officialContracts' => $officialContracts,
+            'officialContractsCount' => $officialContractsCount,
+            'masterContractYears' => $masterContractYears,
+            'canManageMasterContracts' => $canManageMasterContracts,
             'consumablePrices' => $consumablePrices,
-            'activeReferencePrices' => $activeReferencePrices,
             'activeConsumablePrices' => $activeConsumablePrices,
             'stats' => [
-                'reference_prices_count' => $activeReferencePricesCount,
+                'reference_prices_count' => $officialContractsCount,
+                'official_contracts_count' => $officialContractsCount,
                 'consumable_prices_count' => $activeConsumablePricesCount,
                 'scrap_usages_count' => $scrapCount,
                 'consumable_usages_count' => $consumableCount,
@@ -489,7 +569,9 @@ class WorkshopEfficiencyController extends Controller
                         'nama_pekerjaan' => $usage->nama_pekerjaan,
                         'unit_kerja' => (string) ($usage->unit_kerja ?? ''),
                         'seksi' => (string) ($usage->seksi ?? ''),
-                        'reference_price_id' => $usage->reference_price_id ? (string) $usage->reference_price_id : '',
+                        'contract_year' => (string) ($usage->contract_year_snapshot ?? ''),
+                        'material_contract_id' => $usage->material_contract_id ? (string) $usage->material_contract_id : '',
+                        'service_contract_id' => $usage->service_contract_id ? (string) $usage->service_contract_id : '',
                         'bentuk_material' => $usage->bentuk_material,
                         'profile_group' => (string) ($dim['profile_group'] ?? 'besi_siku'),
                         'density' => (float) ($dim['density'] ?? ScrapWeightCalculator::DEFAULT_STEEL_DENSITY),
@@ -536,7 +618,9 @@ class WorkshopEfficiencyController extends Controller
                     'nama_pekerjaan' => $usage->nama_pekerjaan,
                     'unit_kerja' => (string) ($usage->unit_kerja ?? ''),
                     'seksi' => (string) ($usage->seksi ?? ''),
-                    'reference_price_id' => $usage->reference_price_id ? (string) $usage->reference_price_id : '',
+                    'contract_year' => (string) ($usage->contract_year_snapshot ?? ''),
+                    'material_contract_id' => $usage->material_contract_id ? (string) $usage->material_contract_id : '',
+                    'service_contract_id' => $usage->service_contract_id ? (string) $usage->service_contract_id : '',
                     'bentuk_material' => $usage->bentuk_material,
                     'profile_group' => (string) ($dim['profile_group'] ?? 'besi_siku'),
                     'density' => (float) ($dim['density'] ?? ScrapWeightCalculator::DEFAULT_STEEL_DENSITY),
@@ -1322,6 +1406,8 @@ class WorkshopEfficiencyController extends Controller
             'nama_pekerjaan' => ['nullable', 'string', 'max:255'],
             'unit_kerja' => ['nullable', 'string', 'max:150'],
             'seksi' => ['nullable', 'string', 'max:150'],
+            'material_contract_id' => ['nullable', 'integer', 'exists:fabrication_construction_contracts,id'],
+            'service_contract_id' => ['nullable', 'integer', 'exists:fabrication_construction_contracts,id'],
             'reference_price_id' => ['nullable', 'integer', 'exists:workshop_reference_prices,id'],
             'nama_material_bekas' => ['required', 'string', 'max:255'],
             'bentuk_material' => ['required', 'string', Rule::in([
@@ -1341,9 +1427,6 @@ class WorkshopEfficiencyController extends Controller
             'qty' => ['nullable', 'numeric', 'min:1', 'max:100000'],
             'density' => ['nullable', 'numeric', 'gt:0', 'max:30'],
             'berat_kg' => ['nullable', 'numeric', 'min:0', 'max:10000000'],
-            'manual_harga_material' => ['nullable', 'numeric', 'min:0', 'max:999999999999'],
-            'manual_harga_consumable' => ['nullable', 'numeric', 'min:0', 'max:999999999999'],
-            'manual_harga_upah' => ['nullable', 'numeric', 'min:0', 'max:999999999999'],
             'refresh_price_snapshot' => ['nullable', 'boolean'],
             'catatan' => ['nullable', 'string', 'max:2000'],
         ], [
@@ -1352,6 +1435,8 @@ class WorkshopEfficiencyController extends Controller
             'tipe_order.required' => 'Tipe order (Bengkel / Jasa) wajib dipilih.',
             'tipe_order.in' => 'Tipe order harus berupa Order Bengkel atau Order Jasa.',
             'sumber_material.in' => 'Sumber material yang dipilih tidak valid.',
+            'material_contract_id.exists' => 'Item Material Kontrak yang dipilih tidak ditemukan di Master Data.',
+            'service_contract_id.exists' => 'Item Jasa Kontrak yang dipilih tidak ditemukan di Master Data.',
             'reference_price_id.exists' => 'Kategori harga pembanding yang dipilih tidak ditemukan.',
             'nama_material_bekas.required' => 'Nama material / uraian item wajib diisi.',
             'bentuk_material.required' => 'Bentuk material / metode hitung berat wajib dipilih.',
@@ -1376,6 +1461,7 @@ class WorkshopEfficiencyController extends Controller
         $unitKerja = trim((string) ($validated['unit_kerja'] ?? '')) ?: ($order?->unit_kerja ?? null);
         $seksi = trim((string) ($validated['seksi'] ?? '')) ?: ($order?->seksi ?? null);
         $sumberMaterial = (string) ($validated['sumber_material'] ?? ($existing?->sumber_material ?: ScrapMaterialUsage::SUMBER_MATERIAL_BEKAS));
+        $tipeOrder = (string) $validated['tipe_order'];
 
         $shape = $validated['bentuk_material'];
         $dimensions = $shape === ScrapMaterialUsage::BENTUK_MANUAL
@@ -1406,33 +1492,126 @@ class WorkshopEfficiencyController extends Controller
             ]);
         }
 
-        $refId = ! empty($validated['reference_price_id']) ? (int) $validated['reference_price_id'] : null;
-        $referencePrice = $refId !== null ? WorkshopReferencePrice::query()->find($refId) : null;
+        $materialContractId = ! empty($validated['material_contract_id']) ? (int) $validated['material_contract_id'] : null;
+        $rawServiceContractId = ! empty($validated['service_contract_id']) ? (int) $validated['service_contract_id'] : null;
+        // Untuk Order Jasa, jasa tetap dibayar ke vendor sehingga service_contract_id dipaksa null.
+        $serviceContractId = $tipeOrder === ScrapMaterialUsage::TIPE_BENGKEL ? $rawServiceContractId : null;
+        $refreshSnapshot = $request->boolean('refresh_price_snapshot');
 
-        $preserveExistingSnapshot = $existing !== null
-            && (int) ($existing->reference_price_id ?? 0) === (int) ($refId ?? 0)
-            && ! $request->boolean('refresh_price_snapshot')
-            && ! isset($validated['manual_harga_material']);
+        $isLegacyExisting = $existing !== null && ! $existing->usesOfficialContract();
+        $preserveLegacySnapshot = $isLegacyExisting
+            && $materialContractId === null
+            && $serviceContractId === null
+            && ! $refreshSnapshot;
 
-        if ($preserveExistingSnapshot) {
+        $preserveDeletedOfficialSnapshot = $existing !== null
+            && $existing->usesOfficialContract()
+            && $existing->material_contract_id === null
+            && $existing->service_contract_id === null
+            && $materialContractId === null
+            && $serviceContractId === null
+            && ! $refreshSnapshot;
+
+        if ($preserveLegacySnapshot || $preserveDeletedOfficialSnapshot) {
+            $referencePriceId = $existing->reference_price_id;
+            $finalMaterialContractId = $existing->material_contract_id;
+            $finalServiceContractId = $tipeOrder === ScrapMaterialUsage::TIPE_BENGKEL ? $existing->service_contract_id : null;
             $kodeSnapshot = $existing->kode_harga_snapshot ?: 'MANUAL';
+            $contractYearSnapshot = $existing->contract_year_snapshot;
+            $materialNameSnapshot = $existing->material_contract_name_snapshot;
+            $serviceNameSnapshot = $tipeOrder === ScrapMaterialUsage::TIPE_BENGKEL ? $existing->service_contract_name_snapshot : null;
             $hargaMaterial = (float) $existing->snapshot_harga_material;
-            $hargaConsumable = (float) $existing->snapshot_harga_consumable;
-            $hargaUpah = (float) $existing->snapshot_harga_upah;
-        } elseif ($referencePrice !== null) {
-            $kodeSnapshot = $referencePrice->kode;
-            $hargaMaterial = (float) $referencePrice->harga_material;
-            $hargaConsumable = (float) $referencePrice->harga_consumable;
-            $hargaUpah = (float) $referencePrice->harga_upah;
+            $hargaConsumable = $tipeOrder === ScrapMaterialUsage::TIPE_BENGKEL ? (float) $existing->snapshot_harga_consumable : 0.0;
+            $hargaUpah = $tipeOrder === ScrapMaterialUsage::TIPE_BENGKEL ? (float) $existing->snapshot_harga_upah : 0.0;
         } else {
-            $kodeSnapshot = $existing?->kode_harga_snapshot ?: 'MANUAL';
-            $hargaMaterial = round((float) ($validated['manual_harga_material'] ?? ($existing?->snapshot_harga_material ?? 0)), 2);
-            $hargaConsumable = round((float) ($validated['manual_harga_consumable'] ?? ($existing?->snapshot_harga_consumable ?? 0)), 2);
-            $hargaUpah = round((float) ($validated['manual_harga_upah'] ?? ($existing?->snapshot_harga_upah ?? 0)), 2);
+            $materialContract = $materialContractId !== null
+                ? FabricationConstructionContract::query()->find($materialContractId)
+                : null;
+            $serviceContract = $serviceContractId !== null
+                ? FabricationConstructionContract::query()->find($serviceContractId)
+                : null;
+
+            if ($tipeOrder === ScrapMaterialUsage::TIPE_JASA) {
+                if ($materialContract === null) {
+                    throw ValidationException::withMessages([
+                        'material_contract_id' => 'Item Material Kontrak wajib dipilih untuk Order Jasa.',
+                    ]);
+                }
+
+                if (strtoupper(trim((string) $materialContract->jenis_item)) !== FabricationConstructionContract::JENIS_MATERIAL) {
+                    throw ValidationException::withMessages([
+                        'material_contract_id' => 'Item Material Kontrak harus berasal dari jenis item MATERIAL.',
+                    ]);
+                }
+
+                $serviceContract = null;
+                $serviceContractId = null;
+            } else {
+                if ($materialContract === null && $serviceContract === null) {
+                    throw ValidationException::withMessages([
+                        'material_contract_id' => 'Pilih minimal satu Item Material Kontrak atau Item Jasa Fabrikasi/Konstruksi untuk Order Bengkel.',
+                    ]);
+                }
+
+                if ($materialContract !== null && strtoupper(trim((string) $materialContract->jenis_item)) !== FabricationConstructionContract::JENIS_MATERIAL) {
+                    throw ValidationException::withMessages([
+                        'material_contract_id' => 'Item Material Kontrak harus berasal dari jenis item MATERIAL.',
+                    ]);
+                }
+
+                if ($serviceContract !== null && ! in_array(strtoupper(trim((string) $serviceContract->jenis_item)), FabricationConstructionContract::SERVICE_JENIS_ITEMS, true)) {
+                    throw ValidationException::withMessages([
+                        'service_contract_id' => 'Item Jasa Kontrak harus berasal dari jenis item JASA FABRIKASI atau JASA PEKERJAAN KONSTRUKSI.',
+                    ]);
+                }
+            }
+
+            $sameOfficialContracts = $existing !== null
+                && $existing->usesOfficialContract()
+                && (int) ($existing->material_contract_id ?? 0) === (int) ($materialContract?->id ?? 0)
+                && (int) ($existing->service_contract_id ?? 0) === (int) ($serviceContract?->id ?? 0)
+                && ! $refreshSnapshot;
+
+            $referencePriceId = null;
+            $finalMaterialContractId = $materialContract?->id;
+            $finalServiceContractId = $serviceContract?->id;
+
+            if ($sameOfficialContracts) {
+                $kodeSnapshot = $existing->kode_harga_snapshot ?: $this->formatContractCodeSnapshot(
+                    $existing->contract_year_snapshot,
+                    $materialContract !== null,
+                    $serviceContract !== null,
+                );
+                $contractYearSnapshot = $existing->contract_year_snapshot;
+                $materialNameSnapshot = $existing->material_contract_name_snapshot;
+                $serviceNameSnapshot = $tipeOrder === ScrapMaterialUsage::TIPE_BENGKEL
+                    ? $existing->service_contract_name_snapshot
+                    : null;
+                $hargaMaterial = (float) $existing->snapshot_harga_material;
+                $hargaConsumable = 0.0;
+                $hargaUpah = $tipeOrder === ScrapMaterialUsage::TIPE_BENGKEL
+                    ? (float) $existing->snapshot_harga_upah
+                    : 0.0;
+            } else {
+                $contractYear = $materialContract?->tahun ?? $serviceContract?->tahun;
+                $contractYearSnapshot = $contractYear !== null ? (string) $contractYear : null;
+                $materialNameSnapshot = $materialContract?->nama_item;
+                $serviceNameSnapshot = $serviceContract?->nama_item;
+                $kodeSnapshot = $this->formatContractCodeSnapshot(
+                    $contractYearSnapshot,
+                    $materialContract !== null,
+                    $serviceContract !== null,
+                );
+                $hargaMaterial = $materialContract !== null ? round((float) $materialContract->harga_satuan, 2) : 0.0;
+                $hargaConsumable = 0.0;
+                $hargaUpah = ($tipeOrder === ScrapMaterialUsage::TIPE_BENGKEL && $serviceContract !== null)
+                    ? round((float) $serviceContract->harga_satuan, 2)
+                    : 0.0;
+            }
         }
 
         $savings = $this->calculator->calculateSavings(
-            tipeOrder: $validated['tipe_order'],
+            tipeOrder: $tipeOrder,
             beratKg: $beratKg,
             hargaMaterial: $hargaMaterial,
             hargaConsumable: $hargaConsumable,
@@ -1443,13 +1622,18 @@ class WorkshopEfficiencyController extends Controller
             'tanggal' => $validated['tanggal'],
             'order_id' => $order?->id,
             'nomor_order' => $nomorOrder,
-            'tipe_order' => $validated['tipe_order'],
+            'tipe_order' => $tipeOrder,
             'sumber_material' => $sumberMaterial,
             'nama_pekerjaan' => $namaPekerjaan,
             'unit_kerja' => $unitKerja,
             'seksi' => $seksi,
-            'reference_price_id' => $referencePrice?->id,
+            'reference_price_id' => $referencePriceId,
+            'material_contract_id' => $finalMaterialContractId,
+            'service_contract_id' => $finalServiceContractId,
             'kode_harga_snapshot' => $kodeSnapshot,
+            'contract_year_snapshot' => $contractYearSnapshot,
+            'material_contract_name_snapshot' => $materialNameSnapshot,
+            'service_contract_name_snapshot' => $serviceNameSnapshot,
             'nama_material_bekas' => trim($validated['nama_material_bekas']),
             'bentuk_material' => $shape,
             'dimensi_json' => $dimensions,
@@ -1461,6 +1645,25 @@ class WorkshopEfficiencyController extends Controller
             'total_penghematan' => $savings['total_penghematan'],
             'catatan' => trim((string) ($validated['catatan'] ?? '')) ?: null,
         ];
+    }
+
+    private function formatContractCodeSnapshot(?string $year, bool $hasMaterial, bool $hasService): string
+    {
+        $prefix = 'KTR-'.($year ?: (string) now()->year);
+
+        if ($hasMaterial && $hasService) {
+            return $prefix.' (Mat + Jasa)';
+        }
+
+        if ($hasMaterial) {
+            return $prefix.' (Mat)';
+        }
+
+        if ($hasService) {
+            return $prefix.' (Jasa)';
+        }
+
+        return $prefix;
     }
 
     private function findPreviousOsLaborCost(int $year, int $month): ?WorkshopOsLaborCost

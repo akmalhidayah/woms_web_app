@@ -5,6 +5,7 @@ namespace Tests\Feature\Admin;
 use App\Domain\Orders\Enums\OrderUserNoteStatus;
 use App\Models\AdminRoleMenuAccess;
 use App\Models\Department;
+use App\Models\FabricationConstructionContract;
 use App\Models\Order;
 use App\Models\ScrapMaterialUsage;
 use App\Models\UnitWork;
@@ -27,7 +28,11 @@ class OrderEfficiencyIntegrationTest extends TestCase
 
     private UnitWorkSection $section;
 
-    private WorkshopReferencePrice $referencePrice;
+    private FabricationConstructionContract $materialContract;
+
+    private FabricationConstructionContract $serviceContract;
+
+    private FabricationConstructionContract $latheServiceContract;
 
     protected function setUp(): void
     {
@@ -49,15 +54,34 @@ class OrderEfficiencyIntegrationTest extends TestCase
             'name' => 'Seksi Raw Mill',
         ]);
 
-        $this->referencePrice = WorkshopReferencePrice::query()->create([
-            'kode' => 'FAB-MS-10',
-            'kategori' => 'Plate Work',
-            'nama_item' => 'Fabrikasi Plat MS <= 12mm',
+        $this->materialContract = FabricationConstructionContract::query()->create([
+            'tahun' => 2026,
+            'jenis_item' => FabricationConstructionContract::JENIS_MATERIAL,
+            'sub_jenis_item' => 'PLATE WORK',
+            'kategori_item' => 'Mild Steel',
+            'nama_item' => 'Plat MS SS400 10mm',
             'satuan' => 'Kg',
-            'harga_material' => 20000,
-            'harga_consumable' => 5000,
-            'harga_upah' => 10000,
-            'is_active' => true,
+            'harga_satuan' => 20000,
+        ]);
+
+        $this->serviceContract = FabricationConstructionContract::query()->create([
+            'tahun' => 2026,
+            'jenis_item' => FabricationConstructionContract::JENIS_JASA_FABRIKASI,
+            'sub_jenis_item' => 'FABRIKASI PLATE WORK',
+            'kategori_item' => 'Plate Work',
+            'nama_item' => 'Jasa Fabrikasi Plate Work <= 12mm',
+            'satuan' => 'Kg',
+            'harga_satuan' => 15000,
+        ]);
+
+        $this->latheServiceContract = FabricationConstructionContract::query()->create([
+            'tahun' => 2026,
+            'jenis_item' => FabricationConstructionContract::JENIS_JASA_KONSTRUKSI,
+            'sub_jenis_item' => 'MACHINING',
+            'kategori_item' => 'Bubut',
+            'nama_item' => 'Jasa Bubut / Machining',
+            'satuan' => 'Jam',
+            'harga_satuan' => 175000,
         ]);
     }
 
@@ -289,7 +313,7 @@ class OrderEfficiencyIntegrationTest extends TestCase
                 'nama_pekerjaan' => $order->nama_pekerjaan,
                 'unit_kerja' => $order->unit_kerja,
                 'seksi' => $order->seksi,
-                'reference_price_id' => $this->referencePrice->id,
+                'material_contract_id' => $this->materialContract->id,
                 'nama_material_bekas' => 'Plat MS 10mm Eks Chute',
                 'bentuk_material' => ScrapMaterialUsage::BENTUK_MANUAL,
                 'berat_kg' => 125.5,
@@ -307,7 +331,17 @@ class OrderEfficiencyIntegrationTest extends TestCase
             'order_id' => $order->id,
             'nomor_order' => 'ORD-SCRAP-RET-001',
             'tipe_order' => ScrapMaterialUsage::TIPE_JASA,
+            'reference_price_id' => null,
+            'material_contract_id' => $this->materialContract->id,
+            'service_contract_id' => null,
+            'contract_year_snapshot' => '2026',
+            'material_contract_name_snapshot' => 'Plat MS SS400 10mm',
+            'service_contract_name_snapshot' => null,
+            'kode_harga_snapshot' => 'KTR-2026 (Mat)',
             'berat_kg' => 125.5,
+            'snapshot_harga_material' => 20000.00,
+            'snapshot_harga_consumable' => 0.00,
+            'snapshot_harga_upah' => 0.00,
             'snapshot_harga_satuan_efektif' => 20000.00,
             'total_penghematan' => 2510000.00,
         ]);
@@ -344,7 +378,8 @@ class OrderEfficiencyIntegrationTest extends TestCase
                 'nama_pekerjaan' => $order->nama_pekerjaan,
                 'unit_kerja' => $order->unit_kerja,
                 'seksi' => $order->seksi,
-                'reference_price_id' => $this->referencePrice->id,
+                'material_contract_id' => $this->materialContract->id,
+                'service_contract_id' => $this->serviceContract->id,
                 'nama_material_bekas' => 'Besi Siku L50',
                 'bentuk_material' => ScrapMaterialUsage::BENTUK_MANUAL,
                 'berat_kg' => 40,
@@ -354,6 +389,9 @@ class OrderEfficiencyIntegrationTest extends TestCase
                 return $prefill['order_id'] === (string) $order->id
                     && $prefill['nomor_order'] === 'ORD-MULTI-ROW-001'
                     && $prefill['return_url'] === $returnUrl
+                    && $prefill['contract_year'] === '2026'
+                    && $prefill['material_contract_id'] === (string) $this->materialContract->id
+                    && $prefill['service_contract_id'] === (string) $this->serviceContract->id
                     && (int) $prefill['existing_count'] === 1
                     && (float) $prefill['existing_total_kg'] === 40.0;
             })
@@ -372,7 +410,7 @@ class OrderEfficiencyIntegrationTest extends TestCase
                     'tipe_order' => ScrapMaterialUsage::TIPE_BENGKEL,
                     'sumber_material' => ScrapMaterialUsage::SUMBER_MATERIAL_BEKAS,
                     'nama_pekerjaan' => 'Tes Anti Open Redirect',
-                    'reference_price_id' => $this->referencePrice->id,
+                    'material_contract_id' => $this->materialContract->id,
                     'nama_material_bekas' => 'Plat MS 6mm',
                     'bentuk_material' => ScrapMaterialUsage::BENTUK_MANUAL,
                     'berat_kg' => 15,
@@ -500,7 +538,7 @@ class OrderEfficiencyIntegrationTest extends TestCase
                 'nomor_order' => $order->nomor_order,
                 'tipe_order' => ScrapMaterialUsage::TIPE_JASA,
                 'nama_pekerjaan' => $order->nama_pekerjaan,
-                'reference_price_id' => $this->referencePrice->id,
+                'material_contract_id' => $this->materialContract->id,
                 'nama_material_bekas' => 'Plat Kosong',
                 'bentuk_material' => ScrapMaterialUsage::BENTUK_MANUAL,
                 'berat_kg' => 0,
@@ -560,6 +598,304 @@ class OrderEfficiencyIntegrationTest extends TestCase
 
         $this->assertSame(0, $scrapQueriesOnJasa, 'OrderController::index must not run per-row scrap_material_usages queries.');
         $this->assertSame(0, $scrapQueriesOnBengkel, 'OrderWorkshopController::index must not run per-row scrap_material_usages queries.');
+    }
+
+    public function test_master_harga_tab_displays_live_fabrication_construction_contracts_without_seed_button(): void
+    {
+        WorkshopReferencePrice::query()->create([
+            'kode' => 'DUMMY-EXCEL-999',
+            'kategori' => 'Dummy',
+            'nama_item' => 'Dummy Item Excel Yang Tidak Boleh Muncul',
+            'satuan' => 'Kg',
+            'harga_material' => 11111,
+            'harga_consumable' => 0,
+            'harga_upah' => 0,
+            'is_active' => true,
+        ]);
+
+        $response = $this->actingAs($this->superAdmin)
+            ->get(route('admin.efficiency.index', ['tab' => 'master-harga', 'year' => 2026, 'month' => 12]))
+            ->assertOk()
+            ->assertSee('Plat MS SS400 10mm')
+            ->assertSee('Jasa Fabrikasi Plate Work &lt;= 12mm', false)
+            ->assertSee('Jasa Bubut / Machining')
+            ->assertSee('Kelola di Master Data Kontrak')
+            ->assertSee(route('admin.fabrication-construction-contracts.index'), false)
+            ->assertDontSee('Muat Harga Standar')
+            ->assertDontSee('Tambah Harga Pembanding')
+            ->assertDontSee('Dummy Item Excel Yang Tidak Boleh Muncul');
+
+        $this->assertSame(3, $response->viewData('stats')['reference_prices_count']);
+
+        // Filter by jenis_item = MATERIAL shows only material contract
+        $this->actingAs($this->superAdmin)
+            ->get(route('admin.efficiency.index', [
+                'tab' => 'master-harga',
+                'year' => 2026,
+                'month' => 12,
+                'contract_year' => '2026',
+                'contract_jenis' => FabricationConstructionContract::JENIS_MATERIAL,
+            ]))
+            ->assertOk()
+            ->assertSee('Plat MS SS400 10mm')
+            ->assertDontSee('Jasa Bubut / Machining');
+    }
+
+    public function test_official_contract_rules_for_jasa_bengkel_service_only_and_validations(): void
+    {
+        // 1. Order Jasa with material_contract_id + service_contract_id -> ignores service_contract_id (upah = 0)
+        $this->actingAs($this->superAdmin)
+            ->post(route('admin.efficiency.scrap.store'), [
+                'tanggal' => '2026-12-30',
+                'nomor_order' => 'ORD-KTR-JASA-01',
+                'tipe_order' => ScrapMaterialUsage::TIPE_JASA,
+                'sumber_material' => ScrapMaterialUsage::SUMBER_MATERIAL_BEKAS,
+                'nama_pekerjaan' => 'Fabrikasi Hopper Vendor',
+                'material_contract_id' => $this->materialContract->id,
+                'service_contract_id' => $this->serviceContract->id,
+                'nama_material_bekas' => 'Plat MS 10mm',
+                'bentuk_material' => ScrapMaterialUsage::BENTUK_MANUAL,
+                'berat_kg' => 50,
+            ])
+            ->assertRedirect();
+
+        $this->assertDatabaseHas('scrap_material_usages', [
+            'nomor_order' => 'ORD-KTR-JASA-01',
+            'tipe_order' => ScrapMaterialUsage::TIPE_JASA,
+            'reference_price_id' => null,
+            'material_contract_id' => $this->materialContract->id,
+            'service_contract_id' => null,
+            'kode_harga_snapshot' => 'KTR-2026 (Mat)',
+            'snapshot_harga_material' => 20000.00,
+            'snapshot_harga_consumable' => 0.00,
+            'snapshot_harga_upah' => 0.00,
+            'snapshot_harga_satuan_efektif' => 20000.00,
+            'total_penghematan' => 1000000.00,
+        ]);
+
+        // 2. Order Bengkel with material_contract_id + service_contract_id -> sums both
+        $this->actingAs($this->superAdmin)
+            ->post(route('admin.efficiency.scrap.store'), [
+                'tanggal' => '2026-12-30',
+                'nomor_order' => 'ORD-KTR-BENGKEL-BOTH',
+                'tipe_order' => ScrapMaterialUsage::TIPE_BENGKEL,
+                'sumber_material' => ScrapMaterialUsage::SUMBER_MATERIAL_BEKAS,
+                'nama_pekerjaan' => 'Fabrikasi Ducting Bengkel',
+                'material_contract_id' => $this->materialContract->id,
+                'service_contract_id' => $this->serviceContract->id,
+                'nama_material_bekas' => 'Plat MS 10mm Bekas',
+                'bentuk_material' => ScrapMaterialUsage::BENTUK_MANUAL,
+                'berat_kg' => 100,
+            ])
+            ->assertRedirect();
+
+        $this->assertDatabaseHas('scrap_material_usages', [
+            'nomor_order' => 'ORD-KTR-BENGKEL-BOTH',
+            'tipe_order' => ScrapMaterialUsage::TIPE_BENGKEL,
+            'reference_price_id' => null,
+            'material_contract_id' => $this->materialContract->id,
+            'service_contract_id' => $this->serviceContract->id,
+            'contract_year_snapshot' => '2026',
+            'material_contract_name_snapshot' => 'Plat MS SS400 10mm',
+            'service_contract_name_snapshot' => 'Jasa Fabrikasi Plate Work <= 12mm',
+            'kode_harga_snapshot' => 'KTR-2026 (Mat + Jasa)',
+            'snapshot_harga_material' => 20000.00,
+            'snapshot_harga_consumable' => 0.00,
+            'snapshot_harga_upah' => 15000.00,
+            'snapshot_harga_satuan_efektif' => 35000.00,
+            'total_penghematan' => 3500000.00,
+        ]);
+
+        // 3. Order Bengkel with ONLY service_contract_id (e.g. jasa bubut per Jam) -> material = 0
+        $this->actingAs($this->superAdmin)
+            ->post(route('admin.efficiency.scrap.store'), [
+                'tanggal' => '2026-12-30',
+                'nomor_order' => 'ORD-KTR-BENGKEL-JASA-ONLY',
+                'tipe_order' => ScrapMaterialUsage::TIPE_BENGKEL,
+                'sumber_material' => ScrapMaterialUsage::SUMBER_MATERIAL_BARU,
+                'nama_pekerjaan' => 'Bubut Poros Coupling',
+                'service_contract_id' => $this->latheServiceContract->id,
+                'nama_material_bekas' => 'Bubut Poros 4 Jam',
+                'bentuk_material' => ScrapMaterialUsage::BENTUK_MANUAL,
+                'berat_kg' => 4,
+            ])
+            ->assertRedirect();
+
+        $this->assertDatabaseHas('scrap_material_usages', [
+            'nomor_order' => 'ORD-KTR-BENGKEL-JASA-ONLY',
+            'tipe_order' => ScrapMaterialUsage::TIPE_BENGKEL,
+            'reference_price_id' => null,
+            'material_contract_id' => null,
+            'service_contract_id' => $this->latheServiceContract->id,
+            'contract_year_snapshot' => '2026',
+            'material_contract_name_snapshot' => null,
+            'service_contract_name_snapshot' => 'Jasa Bubut / Machining',
+            'kode_harga_snapshot' => 'KTR-2026 (Jasa)',
+            'snapshot_harga_material' => 0.00,
+            'snapshot_harga_consumable' => 0.00,
+            'snapshot_harga_upah' => 175000.00,
+            'snapshot_harga_satuan_efektif' => 175000.00,
+            'total_penghematan' => 700000.00,
+        ]);
+
+        // 4a. Validation rejects Order Jasa without material_contract_id
+        $this->actingAs($this->superAdmin)
+            ->post(route('admin.efficiency.scrap.store'), [
+                'tanggal' => '2026-12-30',
+                'tipe_order' => ScrapMaterialUsage::TIPE_JASA,
+                'nama_pekerjaan' => 'Jasa Tanpa Material',
+                'nama_material_bekas' => 'Plat MS',
+                'bentuk_material' => ScrapMaterialUsage::BENTUK_MANUAL,
+                'berat_kg' => 10,
+            ])
+            ->assertSessionHasErrors('material_contract_id');
+
+        // 4b. Validation rejects Order Bengkel without both material_contract_id and service_contract_id
+        $this->actingAs($this->superAdmin)
+            ->post(route('admin.efficiency.scrap.store'), [
+                'tanggal' => '2026-12-30',
+                'tipe_order' => ScrapMaterialUsage::TIPE_BENGKEL,
+                'nama_pekerjaan' => 'Bengkel Tanpa Kontrak',
+                'nama_material_bekas' => 'Plat MS',
+                'bentuk_material' => ScrapMaterialUsage::BENTUK_MANUAL,
+                'berat_kg' => 10,
+            ])
+            ->assertSessionHasErrors('material_contract_id');
+
+        // 4c. Validation rejects wrong jenis_item in material_contract_id
+        $this->actingAs($this->superAdmin)
+            ->post(route('admin.efficiency.scrap.store'), [
+                'tanggal' => '2026-12-30',
+                'tipe_order' => ScrapMaterialUsage::TIPE_JASA,
+                'nama_pekerjaan' => 'Jenis Salah Material',
+                'material_contract_id' => $this->serviceContract->id,
+                'nama_material_bekas' => 'Plat MS',
+                'bentuk_material' => ScrapMaterialUsage::BENTUK_MANUAL,
+                'berat_kg' => 10,
+            ])
+            ->assertSessionHasErrors('material_contract_id');
+
+        // 4d. Validation rejects wrong jenis_item in service_contract_id
+        $this->actingAs($this->superAdmin)
+            ->post(route('admin.efficiency.scrap.store'), [
+                'tanggal' => '2026-12-30',
+                'tipe_order' => ScrapMaterialUsage::TIPE_BENGKEL,
+                'nama_pekerjaan' => 'Jenis Salah Jasa',
+                'service_contract_id' => $this->materialContract->id,
+                'nama_material_bekas' => 'Plat MS',
+                'bentuk_material' => ScrapMaterialUsage::BENTUK_MANUAL,
+                'berat_kg' => 10,
+            ])
+            ->assertSessionHasErrors('service_contract_id');
+    }
+
+    public function test_historical_snapshot_remains_immutable_after_contract_price_change_and_legacy_edit(): void
+    {
+        // 1. Official contract snapshot immutability when master contract price is later updated
+        $this->actingAs($this->superAdmin)
+            ->post(route('admin.efficiency.scrap.store'), [
+                'tanggal' => '2026-12-30',
+                'nomor_order' => 'ORD-SNAP-OFFICIAL',
+                'tipe_order' => ScrapMaterialUsage::TIPE_BENGKEL,
+                'sumber_material' => ScrapMaterialUsage::SUMBER_MATERIAL_BEKAS,
+                'nama_pekerjaan' => 'Fabrikasi Chute Snapshot',
+                'material_contract_id' => $this->materialContract->id,
+                'service_contract_id' => $this->serviceContract->id,
+                'nama_material_bekas' => 'Plat MS 10mm',
+                'bentuk_material' => ScrapMaterialUsage::BENTUK_MANUAL,
+                'berat_kg' => 20,
+            ])
+            ->assertRedirect();
+
+        $officialUsage = ScrapMaterialUsage::query()->where('nomor_order', 'ORD-SNAP-OFFICIAL')->firstOrFail();
+        $this->assertSame('35000.00', (string) $officialUsage->snapshot_harga_satuan_efektif);
+        $this->assertSame('700000.00', (string) $officialUsage->total_penghematan);
+
+        // Update master prices in FabricationConstructionContract
+        $this->materialContract->update(['harga_satuan' => 99000]);
+        $this->serviceContract->update(['harga_satuan' => 88000]);
+
+        $officialUsage->refresh();
+        $this->assertSame('20000.00', (string) $officialUsage->snapshot_harga_material);
+        $this->assertSame('15000.00', (string) $officialUsage->snapshot_harga_upah);
+        $this->assertSame('700000.00', (string) $officialUsage->total_penghematan);
+
+        // Editing notes/material without refresh_price_snapshot keeps historical snapshot untouched
+        $this->actingAs($this->superAdmin)
+            ->put(route('admin.efficiency.scrap.update', $officialUsage), [
+                'tanggal' => '2026-12-30',
+                'nomor_order' => 'ORD-SNAP-OFFICIAL',
+                'tipe_order' => ScrapMaterialUsage::TIPE_BENGKEL,
+                'sumber_material' => ScrapMaterialUsage::SUMBER_MATERIAL_BEKAS,
+                'nama_pekerjaan' => 'Fabrikasi Chute Snapshot (Revisi)',
+                'material_contract_id' => $this->materialContract->id,
+                'service_contract_id' => $this->serviceContract->id,
+                'nama_material_bekas' => 'Plat MS 10mm Revisi',
+                'bentuk_material' => ScrapMaterialUsage::BENTUK_MANUAL,
+                'berat_kg' => 20,
+            ])
+            ->assertRedirect();
+
+        $officialUsage->refresh();
+        $this->assertSame('20000.00', (string) $officialUsage->snapshot_harga_material);
+        $this->assertSame('15000.00', (string) $officialUsage->snapshot_harga_upah);
+        $this->assertSame('700000.00', (string) $officialUsage->total_penghematan);
+
+        // 2. Editing a legacy row (only reference_price_id) without selecting new contracts keeps legacy snapshot intact
+        $legacyRef = WorkshopReferencePrice::query()->create([
+            'kode' => 'LEGACY-MS',
+            'kategori' => 'Plate Work',
+            'nama_item' => 'Legacy Excel Item',
+            'satuan' => 'Kg',
+            'harga_material' => 21000,
+            'harga_consumable' => 4000,
+            'harga_upah' => 5000,
+            'is_active' => true,
+        ]);
+
+        $legacyUsage = ScrapMaterialUsage::query()->create([
+            'tanggal' => '2026-11-15',
+            'nomor_order' => 'ORD-LEGACY-001',
+            'tipe_order' => ScrapMaterialUsage::TIPE_BENGKEL,
+            'sumber_material' => ScrapMaterialUsage::SUMBER_MATERIAL_BEKAS,
+            'nama_pekerjaan' => 'Pekerjaan Historis Lama',
+            'reference_price_id' => $legacyRef->id,
+            'kode_harga_snapshot' => 'LEGACY-MS',
+            'nama_material_bekas' => 'Plat Lama 8mm',
+            'bentuk_material' => ScrapMaterialUsage::BENTUK_MANUAL,
+            'berat_kg' => 10,
+            'snapshot_harga_material' => 21000,
+            'snapshot_harga_consumable' => 4000,
+            'snapshot_harga_upah' => 5000,
+            'snapshot_harga_satuan_efektif' => 30000,
+            'total_penghematan' => 300000,
+            'created_by' => $this->superAdmin->id,
+        ]);
+
+        $this->actingAs($this->superAdmin)
+            ->put(route('admin.efficiency.scrap.update', $legacyUsage), [
+                'tanggal' => '2026-11-15',
+                'nomor_order' => 'ORD-LEGACY-001',
+                'tipe_order' => ScrapMaterialUsage::TIPE_BENGKEL,
+                'sumber_material' => ScrapMaterialUsage::SUMBER_MATERIAL_BEKAS,
+                'nama_pekerjaan' => 'Pekerjaan Historis Lama (Catatan Diperbarui)',
+                'nama_material_bekas' => 'Plat Lama 8mm Revisi',
+                'bentuk_material' => ScrapMaterialUsage::BENTUK_MANUAL,
+                'berat_kg' => 10,
+                'catatan' => 'Keterangan tambahan',
+            ])
+            ->assertRedirect();
+
+        $legacyUsage->refresh();
+        $this->assertSame($legacyRef->id, $legacyUsage->reference_price_id);
+        $this->assertNull($legacyUsage->material_contract_id);
+        $this->assertNull($legacyUsage->service_contract_id);
+        $this->assertSame('LEGACY-MS', $legacyUsage->kode_harga_snapshot);
+        $this->assertSame('21000.00', (string) $legacyUsage->snapshot_harga_material);
+        $this->assertSame('4000.00', (string) $legacyUsage->snapshot_harga_consumable);
+        $this->assertSame('5000.00', (string) $legacyUsage->snapshot_harga_upah);
+        $this->assertSame('30000.00', (string) $legacyUsage->snapshot_harga_satuan_efektif);
+        $this->assertSame('300000.00', (string) $legacyUsage->total_penghematan);
     }
 
     /**

@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\Hpp\ReplaceDiropsSignedDocumentRequest;
 use App\Http\Requests\Admin\Hpp\StoreHppRequest;
 use App\Http\Requests\Admin\Hpp\UploadDiropsSignedDocumentRequest;
+use App\Models\ApprovalSignatureRollback;
 use App\Models\Hpp;
 use App\Models\HppSignature;
 use App\Models\Order;
@@ -21,6 +22,7 @@ use App\Services\Approvals\ApprovalPreviewFiles;
 use App\Services\Approvals\ApprovalSignatureRollbackService;
 use App\Services\Approvals\BulkApprovalNotificationService;
 use App\Services\Orders\OrderDocumentService;
+use App\Services\Pdf\GeneratedPdfCache;
 use App\Support\HppApprovalFlow;
 use App\Support\HppApprovalSignatureBuilder;
 use App\Support\HppDocumentNumberGenerator;
@@ -33,6 +35,7 @@ use App\Support\SignatureImageStorage;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
@@ -102,6 +105,12 @@ class HppController extends Controller
             ])
             ->values();
 
+        $approvalReassignmentUsers = in_array($activeTab, [HppIndexTabs::APPROVED, HppIndexTabs::HISTORY], true)
+            ? collect()
+            : User::query()
+                ->orderBy('name')
+                ->get(['id', 'name', 'email', 'role', 'nomor_hp']);
+
         return view('admin.hpp.index', [
             'rows' => $rows,
             'search' => $search,
@@ -110,9 +119,7 @@ class HppController extends Controller
             'tabOptions' => HppIndexTabs::options(),
             'tabCounts' => HppIndexTabs::counts(),
             'pendingHppOrders' => $pendingHppOrders,
-            'approvalReassignmentUsers' => User::query()
-                ->orderBy('name')
-                ->get(['id', 'name', 'email', 'role', 'nomor_hp']),
+            'approvalReassignmentUsers' => $approvalReassignmentUsers,
         ]);
     }
 
@@ -170,7 +177,7 @@ class HppController extends Controller
             );
         }
 
-        $pdfCache = app(\App\Services\Pdf\GeneratedPdfCache::class);
+        $pdfCache = app(GeneratedPdfCache::class);
         $revision = $pdfCache->hppRevision($hpp);
         $filename = 'hpp-'.$hpp->nomor_order.'.pdf';
 
@@ -232,7 +239,7 @@ class HppController extends Controller
         $signaturePath = SignatureImageStorage::imageSource($scopeOfWork->tanda_tangan);
         $creatorName = $presenter->creatorName($scopeOfWork);
         $creatorUnitLabel = $presenter->creatorUnitLabel($order);
-        $pdfCache = app(\App\Services\Pdf\GeneratedPdfCache::class);
+        $pdfCache = app(GeneratedPdfCache::class);
 
         return $pdfCache->inlineResponse(
             request(),
@@ -542,29 +549,84 @@ class HppController extends Controller
 
         $validated = $request->validated();
 
-        $canReorderApprovalFlow = $hpp->isDraft();
+        [$lockedHpp, $needsApprovalReset] = DB::transaction(function () use ($request, $hpp, $validated): array {
+            $lockedHpp = Hpp::query()
+                ->whereKey($hpp->getKey())
+                ->lockForUpdate()
+                ->firstOrFail();
 
-        DB::transaction(function () use ($hpp, $validated, $canReorderApprovalFlow): void {
-            $this->fillHppFromRequest($hpp, $validated, $validated, $canReorderApprovalFlow);
-
-            if ($hpp->status === Hpp::STATUS_IN_REVIEW) {
-                $this->documentNumberGenerator->assignTo($hpp, $hpp->submitted_at);
+            if (! $lockedHpp->isEditable()) {
+                throw ValidationException::withMessages([
+                    'hpp' => $lockedHpp->hasDownstreamProcess()
+                        ? 'HPP tidak dapat diubah karena sudah masuk tahap Verifikasi Anggaran, Purchase Order, atau BAST/LHPP.'
+                        : 'HPP dengan status ini tidak dapat diubah.',
+                ]);
             }
 
-            $hpp->save();
+            $needsApprovalReset = $lockedHpp->hasApprovalProcess();
 
-            if ($hpp->status === Hpp::STATUS_IN_REVIEW) {
-                $this->signatureBuilder->ensureSignatures($hpp);
+            if ($needsApprovalReset && ! $request->boolean('confirm_restart_approval')) {
+                throw ValidationException::withMessages([
+                    'confirm_restart_approval' => 'Konfirmasi mulai ulang approval wajib disetujui sebelum menyimpan perubahan HPP ini.',
+                ]);
             }
+
+            if ($needsApprovalReset) {
+                $existingSignatures = $lockedHpp->signatures()
+                    ->with('signer:id,name')
+                    ->orderBy('step_order')
+                    ->lockForUpdate()
+                    ->get();
+
+                if ($existingSignatures->isNotEmpty()) {
+                    $this->recordRevisionApprovalRollbackAudit(
+                        $lockedHpp,
+                        $existingSignatures,
+                        $request->user(),
+                        trim((string) ($validated['revision_reason'] ?? '')),
+                    );
+                    $this->scheduleSignatureFilesDeletionAfterCommit($existingSignatures);
+                }
+
+                $lockedHpp->signatures()->delete();
+                $lockedHpp->unsetRelation('signatures');
+            }
+
+            $this->fillHppFromRequest($lockedHpp, $validated, $validated, canReorderApprovalFlow: true);
+
+            $lockedHpp->save();
+
+            if ($lockedHpp->status === Hpp::STATUS_IN_REVIEW) {
+                if (blank($lockedHpp->document_no)) {
+                    $this->documentNumberGenerator->assignTo($lockedHpp, $lockedHpp->submitted_at);
+                    $lockedHpp->save();
+                }
+
+                $this->signatureBuilder->ensureSignatures($lockedHpp);
+            }
+
+            return [$lockedHpp, $needsApprovalReset];
         });
+
+        $statusMessage = match (true) {
+            $needsApprovalReset && $lockedHpp->status === Hpp::STATUS_IN_REVIEW => sprintf(
+                'HPP untuk order %s berhasil diperbarui. Tanda tangan lama dibatalkan dan approval dimulai ulang dari Step 1.',
+                $lockedHpp->nomor_order,
+            ),
+            $needsApprovalReset && $lockedHpp->status === Hpp::STATUS_DRAFT => sprintf(
+                'HPP untuk order %s berhasil ditarik kembali ke Draft dan seluruh tanda tangan sebelumnya dibatalkan.',
+                $lockedHpp->nomor_order,
+            ),
+            default => sprintf(
+                'HPP untuk order %s berhasil diperbarui sebagai %s.',
+                $lockedHpp->nomor_order,
+                $lockedHpp->status === Hpp::STATUS_DRAFT ? 'draft' : 'pengajuan',
+            ),
+        };
 
         return redirect()
             ->route('admin.hpp.index')
-            ->with('status', sprintf(
-                'HPP untuk order %s berhasil diperbarui sebagai %s.',
-                $hpp->nomor_order,
-                $hpp->status === Hpp::STATUS_DRAFT ? 'draft' : 'pengajuan',
-            ));
+            ->with('status', $statusMessage);
     }
 
     public function destroy(Hpp $hpp): RedirectResponse
@@ -785,8 +847,7 @@ class HppController extends Controller
         array $defaultFlow,
         mixed $submittedFlow,
         bool $isSpecialArea = false,
-    ): array
-    {
+    ): array {
         $submittedFlow = is_array($submittedFlow)
             ? collect($submittedFlow)
                 ->map(fn (mixed $role): string => trim((string) $role))
@@ -1089,5 +1150,116 @@ class HppController extends Controller
             ->first()
             ?->department
             ?->name;
+    }
+
+    /**
+     * @param  Collection<int, HppSignature>  $existingSignatures
+     */
+    private function recordRevisionApprovalRollbackAudit(
+        Hpp $hpp,
+        Collection $existingSignatures,
+        ?User $actor,
+        string $reason,
+    ): void {
+        /** @var HppSignature $anchorSignature */
+        $anchorSignature = $existingSignatures->first(
+            fn (HppSignature $signature): bool => $signature->isSigned()
+        ) ?? $existingSignatures->firstOrFail();
+
+        $signerName = filled($anchorSignature->signer_name_snapshot)
+            ? $anchorSignature->signer_name_snapshot
+            : ($anchorSignature->signer?->name ?? '');
+
+        ApprovalSignatureRollback::query()->create([
+            'document_type' => 'hpp',
+            'document_id' => $hpp->id,
+            'signature_type' => HppSignature::class,
+            'signature_id' => $anchorSignature->getKey(),
+            'step_order' => $anchorSignature->step_order,
+            'role_key' => $anchorSignature->role_key,
+            'role_label' => $anchorSignature->role_label,
+            'signer_user_id' => $anchorSignature->signer_user_id,
+            'signer_name' => $signerName,
+            'rollback_by' => $actor?->id,
+            'rollback_reason' => $reason !== ''
+                ? $reason
+                : 'Revisi HPP oleh admin (approval dimulai ulang dari Step 1)',
+            'rolled_back_at' => now(),
+            'affected_signature_ids' => $existingSignatures->pluck('id')->values()->all(),
+            'previous_payload' => $existingSignatures
+                ->map(fn (HppSignature $signature): array => $this->snapshotSignatureForAudit($signature))
+                ->values()
+                ->all(),
+        ]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function snapshotSignatureForAudit(HppSignature $signature): array
+    {
+        return [
+            'id' => $signature->getKey(),
+            'step_order' => $signature->step_order,
+            'role_key' => $signature->role_key,
+            'role_label' => $signature->role_label,
+            'signer_user_id' => $signature->signer_user_id,
+            'signer_name_snapshot' => $signature->signer_name_snapshot,
+            'signer_position_snapshot' => $signature->signer_position_snapshot,
+            'signer_department_snapshot' => $signature->signer_department_snapshot,
+            'signer_unit_snapshot' => $signature->signer_unit_snapshot,
+            'signer_section_snapshot' => $signature->signer_section_snapshot,
+            'status' => $signature->status,
+            'token_hash' => $signature->token_hash,
+            'token_expires_at' => optional($signature->token_expires_at)?->toJSON(),
+            'opened_at' => optional($signature->opened_at)?->toJSON(),
+            'signed_at' => optional($signature->signed_at)?->toJSON(),
+            'has_signature_data' => filled($signature->signature_data),
+            'signed_document_path' => $signature->signed_document_path,
+            'signed_document_original_name' => $signature->signed_document_original_name,
+            'signed_document_mime_type' => $signature->signed_document_mime_type,
+            'signed_document_uploaded_at' => optional($signature->signed_document_uploaded_at)?->toJSON(),
+            'approval_note' => $signature->approval_note,
+            'signed_ip' => $signature->signed_ip,
+            'signed_user_agent' => $signature->signed_user_agent,
+        ];
+    }
+
+    /**
+     * @param  Collection<int, HppSignature>  $existingSignatures
+     */
+    private function scheduleSignatureFilesDeletionAfterCommit(Collection $existingSignatures): void
+    {
+        $paths = $existingSignatures
+            ->flatMap(fn (HppSignature $signature): array => [
+                $signature->signature_data,
+                $signature->signed_document_path,
+            ])
+            ->filter(fn (mixed $path): bool => is_string($path)
+                && trim($path) !== ''
+                && ! str_starts_with($path, 'data:')
+                && ! str_starts_with($path, '/')
+                && ! str_contains($path, '://')
+                && ! str_contains($path, '..'))
+            ->unique()
+            ->values()
+            ->all();
+
+        if ($paths === []) {
+            return;
+        }
+
+        DB::afterCommit(function () use ($paths): void {
+            foreach ($paths as $path) {
+                try {
+                    PrivateDocumentStorage::delete($path);
+                } catch (\Throwable $exception) {
+                    Log::warning('HPP revision approval file cleanup failed.', [
+                        'path' => $path,
+                        'error' => $exception->getMessage(),
+                    ]);
+                }
+            }
+        });
     }
 }

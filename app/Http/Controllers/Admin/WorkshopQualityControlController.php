@@ -18,26 +18,53 @@ class WorkshopQualityControlController extends Controller
         $tab = (string) $request->input('tab', WorkshopQualityControlQueue::ACTION);
         $tab = in_array($tab, ['action', 'process', 'history'], true) ? $tab : WorkshopQualityControlQueue::ACTION;
 
-        $baseQuery = $queue->query()
-            ->when($search !== '', fn ($query) => $query->where(function ($query) use ($search): void {
-                $query->where('nomor_order', 'like', "%{$search}%")
-                    ->orWhere('nama_pekerjaan', 'like', "%{$search}%")
-                    ->orWhere('unit_kerja', 'like', "%{$search}%");
-            }))
-            ->when($type !== '', fn ($query) => $query->whereHas('latestQualityControlReport', fn ($report) => $report->where('type', $type)))
-            ->latest('id');
-
+        $hasFilters = $search !== '' || $type !== '';
         $classified = collect();
-        foreach ($baseQuery->lazyById(200, 'id') as $order) {
-            $state = $queue->status($order);
-            $matches = match ($tab) {
-                'process' => $state['key'] === 'approval',
-                'history' => $state['key'] === 'completed',
-                default => (bool) $state['action'],
-            };
+        $counts = ['action' => 0, 'process' => 0, 'history' => 0];
 
-            if ($matches) {
-                $classified->push($order);
+        if (! $hasFilters) {
+            foreach ($queue->query()->latest('id')->lazyById(200, 'id') as $order) {
+                $state = $queue->status($order);
+                $bucket = $state['key'] === 'completed'
+                    ? 'history'
+                    : ($state['key'] === 'approval' ? 'process' : 'action');
+
+                $counts[$bucket]++;
+
+                if ($bucket === $tab) {
+                    $classified->push($order);
+                }
+            }
+        } else {
+            $baseQuery = $queue->query()
+                ->when($search !== '', fn ($query) => $query->where(function ($query) use ($search): void {
+                    $query->where('nomor_order', 'like', "%{$search}%")
+                        ->orWhere('nama_pekerjaan', 'like', "%{$search}%")
+                        ->orWhere('unit_kerja', 'like', "%{$search}%");
+                }))
+                ->when($type !== '', fn ($query) => $query->whereHas('latestQualityControlReport', fn ($report) => $report->where('type', $type)))
+                ->latest('id');
+
+            foreach ($baseQuery->lazyById(200, 'id') as $order) {
+                $state = $queue->status($order);
+                $matches = match ($tab) {
+                    'process' => $state['key'] === 'approval',
+                    'history' => $state['key'] === 'completed',
+                    default => (bool) $state['action'],
+                };
+
+                if ($matches) {
+                    $classified->push($order);
+                }
+            }
+
+            $countQuery = $queue->query()
+                ->setEagerLoads([])
+                ->with('latestQualityControlReport.signatures');
+
+            foreach ($countQuery->lazyById(200, 'id') as $order) {
+                $state = $queue->status($order);
+                $counts[$state['key'] === 'completed' ? 'history' : ($state['key'] === 'approval' ? 'process' : 'action')]++;
             }
         }
 
@@ -51,11 +78,11 @@ class WorkshopQualityControlController extends Controller
             ['path' => $request->url(), 'query' => $request->query()],
         );
 
-        $counts = ['action' => 0, 'process' => 0, 'history' => 0];
-        foreach ($queue->query()->lazyById(200, 'id') as $order) {
-            $state = $queue->status($order);
-            $counts[$state['key'] === 'completed' ? 'history' : ($state['key'] === 'approval' ? 'process' : 'action')]++;
-        }
+        $approvalReassignmentUsers = $tab === 'history'
+            ? collect()
+            : User::query()
+                ->orderBy('name')
+                ->get(['id', 'name', 'email', 'role', 'nomor_hp']);
 
         return view('admin.workshop-quality-control.index', [
             'orders' => $orders,
@@ -64,9 +91,7 @@ class WorkshopQualityControlController extends Controller
             'selectedType' => $type,
             'tab' => $tab,
             'tabCounts' => $counts,
-            'approvalReassignmentUsers' => User::query()
-                ->orderBy('name')
-                ->get(['id', 'name', 'email', 'role', 'nomor_hp']),
+            'approvalReassignmentUsers' => $approvalReassignmentUsers,
         ]);
     }
 }

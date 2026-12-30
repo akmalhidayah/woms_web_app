@@ -16,12 +16,14 @@ use App\Models\WorkshopReferencePrice;
 use App\Services\WorkshopEfficiency\HistoryConsumableSyncService;
 use App\Services\WorkshopEfficiency\ScrapWeightCalculator;
 use App\Services\WorkshopEfficiency\WorkshopEfficiencyAnalyticsService;
+use App\Services\WorkshopEfficiency\WorkshopEfficiencyExcelExporter;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Database\Seeders\WorkshopEfficiencyMasterSeeder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -40,6 +42,7 @@ class WorkshopEfficiencyController extends Controller
         private readonly ScrapWeightCalculator $calculator,
         private readonly HistoryConsumableSyncService $syncService,
         private readonly WorkshopEfficiencyAnalyticsService $analyticsService,
+        private readonly WorkshopEfficiencyExcelExporter $excelExporter,
     ) {}
 
     public function index(Request $request): View
@@ -57,12 +60,11 @@ class WorkshopEfficiencyController extends Controller
             $masterStatus = 'all';
         }
 
-        $dashboard = $this->analyticsService->buildDashboardPayload($year, $month, $tipe, $sumber);
-        $recap = $this->analyticsService->buildMonthlyRecap($year, $month, $tipe, $sumber);
+        $consumableView = $request->query('consumable_view') === 'detail' ? 'detail' : 'grouped';
 
         $scrapPeriodQuery = ScrapMaterialUsage::query()
             ->whereYear('tanggal', $year)
-            ->whereMonth('tanggal', $month)
+            ->when($month > 0, fn ($query) => $query->whereMonth('tanggal', $month))
             ->when(
                 in_array($tipe, [ScrapMaterialUsage::TIPE_BENGKEL, ScrapMaterialUsage::TIPE_JASA], true),
                 fn ($query) => $query->where('tipe_order', $tipe),
@@ -72,170 +74,283 @@ class WorkshopEfficiencyController extends Controller
                 fn ($query) => $query->where('sumber_material', $sumber),
             );
 
-        $scrapFilteredQuery = (clone $scrapPeriodQuery)
-            ->with('referencePrice')
-            ->when($search !== '' && $activeTab === 'material-bekas', function ($query) use ($search): void {
-                $query->where(function ($sub) use ($search): void {
-                    $sub->where('nomor_order', 'like', "%{$search}%")
-                        ->orWhere('nama_pekerjaan', 'like', "%{$search}%")
-                        ->orWhere('nama_material_bekas', 'like', "%{$search}%")
-                        ->orWhere('unit_kerja', 'like', "%{$search}%")
-                        ->orWhere('seksi', 'like', "%{$search}%")
-                        ->orWhere('kode_harga_snapshot', 'like', "%{$search}%");
-                });
-            });
-
-        $scrapSummary = [
-            'total_kg' => $dashboard['kpi']['total_kg'],
-            'bengkel_kg' => $dashboard['kpi']['bengkel_kg'],
-            'jasa_kg' => $dashboard['kpi']['jasa_kg'],
-            'scrap_only_kg' => $dashboard['kpi']['scrap_only_kg'],
-            'scrap_only_rp' => $dashboard['kpi']['scrap_only_rp'],
-            'new_material_kg' => $dashboard['kpi']['new_material_kg'],
-            'new_material_rp' => $dashboard['kpi']['new_material_rp'],
-            'total_savings' => $dashboard['kpi']['total_hemat_rp'],
-            'bengkel_savings' => $dashboard['kpi']['hemat_bengkel_rp'],
-            'jasa_savings' => $dashboard['kpi']['hemat_jasa_rp'],
-            'count' => (clone $scrapPeriodQuery)->count(),
-            'filtered_count' => (clone $scrapFilteredQuery)->count(),
-        ];
-
-        $scrapUsages = $scrapFilteredQuery
-            ->orderByDesc('tanggal')
-            ->orderByDesc('id')
-            ->paginate(20, ['*'], 'scrap_page')
-            ->withQueryString();
-
         $consumablePeriodQuery = WorkshopConsumableUsage::query()
             ->whereYear('tanggal', $year)
-            ->whereMonth('tanggal', $month);
+            ->when($month > 0, fn ($query) => $query->whereMonth('tanggal', $month));
 
-        $consumableFilteredQuery = (clone $consumablePeriodQuery)
-            ->when($search !== '' && $activeTab === 'consumable', function ($query) use ($search): void {
-                $query->where(function ($sub) use ($search): void {
-                    $sub->where('nama_barang', 'like', "%{$search}%")
-                        ->orWhere('uid_appsheet', 'like', "%{$search}%")
-                        ->orWhere('kategori', 'like', "%{$search}%")
-                        ->orWhere('tujuan_penggunaan', 'like', "%{$search}%");
-                });
-            });
+        // Query ringan yang selalu dibutuhkan Hero Header & badge angka tab
+        $scrapCount = (clone $scrapPeriodQuery)->count();
+        $consumableCount = (clone $consumablePeriodQuery)->count();
+        $activeReferencePricesCount = WorkshopReferencePrice::query()->where('is_active', true)->count();
+        $activeConsumablePricesCount = WorkshopConsumablePrice::query()->where('is_active', true)->count();
 
-        $consumableSummary = [
-            'total_cost' => round((float) (clone $consumablePeriodQuery)->sum('total_biaya'), 2),
-            'total_qty' => round((float) (clone $consumablePeriodQuery)->sum('qty'), 3),
-            'count' => (clone $consumablePeriodQuery)->count(),
-            'missing_price_count' => (clone $consumablePeriodQuery)->where('harga_satuan', '<=', 0)->count(),
-            'manual_count' => (clone $consumablePeriodQuery)->where('sumber', WorkshopConsumableUsage::SUMBER_MANUAL)->count(),
-            'synced_count' => (clone $consumablePeriodQuery)->where('sumber', WorkshopConsumableUsage::SUMBER_HISTORY_CONSUMABLE)->count(),
+        // Fallback aman untuk tab yang tidak aktif
+        $dashboard = ['kpi' => ['net_savings_rp' => 0.0], 'trend' => ['months' => [], 'max_value' => 0.0], 'top_consumables' => [], 'latest_scraps' => collect()];
+        $recap = [];
+        $scrapSummary = [
+            'total_kg' => 0.0,
+            'bengkel_kg' => 0.0,
+            'jasa_kg' => 0.0,
+            'scrap_only_kg' => 0.0,
+            'scrap_only_rp' => 0.0,
+            'new_material_kg' => 0.0,
+            'new_material_rp' => 0.0,
+            'total_savings' => 0.0,
+            'bengkel_savings' => 0.0,
+            'jasa_savings' => 0.0,
+            'count' => $scrapCount,
+            'filtered_count' => $scrapCount,
         ];
+        $scrapUsages = new LengthAwarePaginator([], 0, 20, 1, [
+            'path' => $request->url(),
+            'pageName' => 'scrap_page',
+        ]);
+        $consumableSummary = [
+            'total_cost' => 0.0,
+            'total_qty' => 0.0,
+            'count' => $consumableCount,
+            'missing_price_count' => 0,
+            'manual_count' => 0,
+            'synced_count' => 0,
+        ];
+        $consumableUsages = new LengthAwarePaginator([], 0, 25, 1, [
+            'path' => $request->url(),
+            'pageName' => 'consumable_page',
+        ]);
+        $consumableGrouped = collect();
+        $consumableGroupedCount = 0;
+        $consumableDetailCount = $consumableCount;
+        $osLaborCost = null;
+        $previousOsLaborCost = null;
+        $osSummaryDetail = null;
+        $allReferencePrices = collect();
+        $activeReferencePrices = collect();
+        $referencePrices = collect();
+        $consumablePrices = collect();
+        $activeConsumablePrices = collect();
 
-        $consumableView = $request->query('consumable_view') === 'detail' ? 'detail' : 'grouped';
+        // Lazy-load query berat HANYA untuk tab aktif
+        if ($activeTab === 'dashboard') {
+            $dashboard = $this->analyticsService->buildDashboardPayload($year, $month, $tipe, $sumber);
+        } elseif ($activeTab === 'material-bekas') {
+            $heroKpi = $this->analyticsService->buildHeroKpiSummary($year, $month, $tipe, $sumber);
+            $dashboard['kpi'] = $heroKpi;
 
-        $consumableUsages = (clone $consumableFilteredQuery)
-            ->orderByDesc('tanggal')
-            ->orderByDesc('id')
-            ->paginate(25, ['*'], 'consumable_page')
-            ->withQueryString();
+            $scrapAgg = (clone $scrapPeriodQuery)
+                ->selectRaw("
+                    COALESCE(SUM(berat_kg), 0) as total_kg,
+                    COALESCE(SUM(CASE WHEN tipe_order = 'bengkel' THEN berat_kg ELSE 0 END), 0) as bengkel_kg,
+                    COALESCE(SUM(CASE WHEN tipe_order = 'jasa' THEN berat_kg ELSE 0 END), 0) as jasa_kg,
+                    COALESCE(SUM(CASE WHEN sumber_material = 'material_baru' THEN 0 ELSE berat_kg END), 0) as scrap_only_kg,
+                    COALESCE(SUM(CASE WHEN sumber_material = 'material_baru' THEN 0 ELSE total_penghematan END), 0) as scrap_only_rp,
+                    COALESCE(SUM(CASE WHEN sumber_material = 'material_baru' THEN berat_kg ELSE 0 END), 0) as new_material_kg,
+                    COALESCE(SUM(CASE WHEN sumber_material = 'material_baru' THEN total_penghematan ELSE 0 END), 0) as new_material_rp,
+                    COALESCE(SUM(total_penghematan), 0) as total_savings,
+                    COALESCE(SUM(CASE WHEN tipe_order = 'bengkel' THEN total_penghematan ELSE 0 END), 0) as bengkel_savings,
+                    COALESCE(SUM(CASE WHEN tipe_order = 'jasa' THEN total_penghematan ELSE 0 END), 0) as jasa_savings
+                ")
+                ->first();
 
-        $consumableGrouped = (clone $consumableFilteredQuery)
-            ->orderByDesc('tanggal')
-            ->orderByDesc('id')
-            ->get()
-            ->groupBy(function (WorkshopConsumableUsage $item): string {
-                $normalizedName = mb_strtoupper(preg_replace('/\s+/u', ' ', trim($item->nama_barang)) ?? trim($item->nama_barang));
-                $normalizedUnit = mb_strtoupper(trim((string) ($item->satuan ?: 'Pcs')));
-
-                return $normalizedName.'|'.$normalizedUnit;
-            })
-            ->map(function ($group): array {
-                /** @var WorkshopConsumableUsage $first */
-                $first = $group->first();
-                $totalQty = round((float) $group->sum(fn (WorkshopConsumableUsage $row): float => (float) $row->qty), 3);
-                $totalBiaya = round((float) $group->sum(fn (WorkshopConsumableUsage $row): float => (float) $row->total_biaya), 2);
-                $nonZeroRow = $group->first(fn (WorkshopConsumableUsage $row): bool => (float) $row->harga_satuan > 0);
-                $zeroPriceCount = $group->filter(fn (WorkshopConsumableUsage $row): bool => (float) $row->harga_satuan <= 0)->count();
-                $uidRow = $group->first(fn (WorkshopConsumableUsage $row): bool => trim((string) ($row->uid_appsheet ?? '')) !== '');
-                $priceIdRow = $group->first(fn (WorkshopConsumableUsage $row): bool => $row->consumable_price_id !== null);
-                $sources = $group->pluck('sumber')->filter()->unique()->values()->all();
-                $displayUnitPrice = $nonZeroRow !== null
-                    ? round((float) $nonZeroRow->harga_satuan, 2)
-                    : 0.0;
-
-                return [
-                    'nama_barang' => $first->nama_barang,
-                    'uid_appsheet' => $uidRow?->uid_appsheet,
-                    'consumable_price_id' => $priceIdRow?->consumable_price_id,
-                    'kategori' => $first->kategori ?: 'Consumable Bengkel',
-                    'satuan' => $first->satuan ?: 'Pcs',
-                    'transaksi_count' => $group->count(),
-                    'total_qty' => $totalQty,
-                    'harga_satuan' => $displayUnitPrice,
-                    'total_biaya' => $totalBiaya,
-                    'zero_price_count' => $zeroPriceCount,
-                    'has_missing_price' => $zeroPriceCount > 0,
-                    'sources' => $sources,
-                    'latest_date' => $first->tanggal?->format('d/m/Y') ?? '-',
-                    'latest_sort' => ($first->tanggal?->format('Y-m-d') ?? '0000-00-00').'-'.str_pad((string) $first->id, 10, '0', STR_PAD_LEFT),
-                ];
-            })
-            ->sortByDesc('latest_sort')
-            ->values();
-
-        $osLaborCost = WorkshopOsLaborCost::query()
-            ->where('year', $year)
-            ->where('month', $month)
-            ->first();
-
-        $previousOsLaborCost = $this->findPreviousOsLaborCost($year, $month);
-
-        $allReferencePrices = WorkshopReferencePrice::query()
-            ->orderBy('kategori')
-            ->orderBy('kode')
-            ->get();
-
-        $referencePrices = WorkshopReferencePrice::query()
-            ->when($activeTab === 'master-harga' && $masterStatus !== 'all', function ($query) use ($masterStatus): void {
-                $query->where('is_active', $masterStatus === 'active');
-            })
-            ->when($search !== '' && $activeTab === 'master-harga', function ($query) use ($search): void {
-                $query->where(function ($sub) use ($search): void {
-                    $sub->where('kode', 'like', "%{$search}%")
-                        ->orWhere('kategori', 'like', "%{$search}%")
-                        ->orWhere('nama_item', 'like', "%{$search}%");
+            $scrapFilteredQuery = (clone $scrapPeriodQuery)
+                ->with('referencePrice')
+                ->when($search !== '', function ($query) use ($search): void {
+                    $query->where(function ($sub) use ($search): void {
+                        $sub->where('nomor_order', 'like', "%{$search}%")
+                            ->orWhere('nama_pekerjaan', 'like', "%{$search}%")
+                            ->orWhere('nama_material_bekas', 'like', "%{$search}%")
+                            ->orWhere('unit_kerja', 'like', "%{$search}%")
+                            ->orWhere('seksi', 'like', "%{$search}%")
+                            ->orWhere('kode_harga_snapshot', 'like', "%{$search}%");
+                    });
                 });
-            })
-            ->orderBy('kategori')
-            ->orderBy('kode')
-            ->get();
 
-        $consumablePrices = WorkshopConsumablePrice::query()
-            ->when($activeTab === 'master-harga' && $masterStatus !== 'all', function ($query) use ($masterStatus): void {
-                $query->where('is_active', $masterStatus === 'active');
-            })
-            ->when($search !== '' && $activeTab === 'master-harga', function ($query) use ($search): void {
-                $query->where(function ($sub) use ($search): void {
-                    $sub->where('nama_barang', 'like', "%{$search}%")
-                        ->orWhere('uid_appsheet', 'like', "%{$search}%")
-                        ->orWhere('kategori', 'like', "%{$search}%");
+            $scrapUsages = $scrapFilteredQuery
+                ->orderByDesc('tanggal')
+                ->orderByDesc('id')
+                ->paginate(20, ['*'], 'scrap_page')
+                ->withQueryString();
+
+            $scrapSummary = [
+                'total_kg' => round((float) ($scrapAgg?->total_kg ?? 0), 3),
+                'bengkel_kg' => round((float) ($scrapAgg?->bengkel_kg ?? 0), 3),
+                'jasa_kg' => round((float) ($scrapAgg?->jasa_kg ?? 0), 3),
+                'scrap_only_kg' => round((float) ($scrapAgg?->scrap_only_kg ?? 0), 3),
+                'scrap_only_rp' => round((float) ($scrapAgg?->scrap_only_rp ?? 0), 2),
+                'new_material_kg' => round((float) ($scrapAgg?->new_material_kg ?? 0), 3),
+                'new_material_rp' => round((float) ($scrapAgg?->new_material_rp ?? 0), 2),
+                'total_savings' => round((float) ($scrapAgg?->total_savings ?? 0), 2),
+                'bengkel_savings' => round((float) ($scrapAgg?->bengkel_savings ?? 0), 2),
+                'jasa_savings' => round((float) ($scrapAgg?->jasa_savings ?? 0), 2),
+                'count' => $scrapCount,
+                'filtered_count' => $scrapUsages->total(),
+            ];
+
+            $allReferencePrices = WorkshopReferencePrice::query()
+                ->orderBy('kategori')
+                ->orderBy('kode')
+                ->get();
+            $activeReferencePrices = $allReferencePrices->where('is_active', true)->values();
+        } elseif ($activeTab === 'consumable') {
+            $heroKpi = $this->analyticsService->buildHeroKpiSummary($year, $month, $tipe, $sumber);
+            $dashboard['kpi'] = $heroKpi;
+
+            $consumableAgg = (clone $consumablePeriodQuery)
+                ->selectRaw("
+                    COALESCE(SUM(total_biaya), 0) as total_cost,
+                    COALESCE(SUM(qty), 0) as total_qty,
+                    COALESCE(SUM(CASE WHEN harga_satuan <= 0 THEN 1 ELSE 0 END), 0) as missing_price_count,
+                    COALESCE(SUM(CASE WHEN sumber = 'manual' THEN 1 ELSE 0 END), 0) as manual_count,
+                    COALESCE(SUM(CASE WHEN sumber = 'history_consumable' THEN 1 ELSE 0 END), 0) as synced_count
+                ")
+                ->first();
+
+            $consumableSummary = [
+                'total_cost' => round((float) ($consumableAgg?->total_cost ?? 0), 2),
+                'total_qty' => round((float) ($consumableAgg?->total_qty ?? 0), 3),
+                'count' => $consumableCount,
+                'missing_price_count' => (int) ($consumableAgg?->missing_price_count ?? 0),
+                'manual_count' => (int) ($consumableAgg?->manual_count ?? 0),
+                'synced_count' => (int) ($consumableAgg?->synced_count ?? 0),
+            ];
+
+            $consumableFilteredQuery = (clone $consumablePeriodQuery)
+                ->when($search !== '', function ($query) use ($search): void {
+                    $query->where(function ($sub) use ($search): void {
+                        $sub->where('nama_barang', 'like', "%{$search}%")
+                            ->orWhere('uid_appsheet', 'like', "%{$search}%")
+                            ->orWhere('kategori', 'like', "%{$search}%")
+                            ->orWhere('tujuan_penggunaan', 'like', "%{$search}%");
+                    });
                 });
-            })
-            ->orderBy('kategori')
-            ->orderBy('nama_barang')
-            ->get();
 
-        $activeReferencePrices = $allReferencePrices->where('is_active', true)->values();
+            if ($consumableView === 'detail') {
+                $consumableUsages = (clone $consumableFilteredQuery)
+                    ->orderByDesc('tanggal')
+                    ->orderByDesc('id')
+                    ->paginate(25, ['*'], 'consumable_page')
+                    ->withQueryString();
+                $consumableDetailCount = $consumableUsages->total();
+                $consumableGroupedCount = (clone $consumableFilteredQuery)
+                    ->get(['nama_barang', 'satuan'])
+                    ->groupBy(function (WorkshopConsumableUsage $item): string {
+                        $normalizedName = mb_strtoupper(preg_replace('/\s+/u', ' ', trim($item->nama_barang)) ?? trim($item->nama_barang));
+                        $normalizedUnit = mb_strtoupper(trim((string) ($item->satuan ?: 'Pcs')));
 
-        $activeConsumablePrices = WorkshopConsumablePrice::query()
-            ->where('is_active', true)
-            ->orderBy('kategori')
-            ->orderBy('nama_barang')
-            ->get();
+                        return $normalizedName.'|'.$normalizedUnit;
+                    })
+                    ->count();
+            } else {
+                $consumableGrouped = (clone $consumableFilteredQuery)
+                    ->orderByDesc('tanggal')
+                    ->orderByDesc('id')
+                    ->get()
+                    ->groupBy(function (WorkshopConsumableUsage $item): string {
+                        $normalizedName = mb_strtoupper(preg_replace('/\s+/u', ' ', trim($item->nama_barang)) ?? trim($item->nama_barang));
+                        $normalizedUnit = mb_strtoupper(trim((string) ($item->satuan ?: 'Pcs')));
+
+                        return $normalizedName.'|'.$normalizedUnit;
+                    })
+                    ->map(function ($group): array {
+                        /** @var WorkshopConsumableUsage $first */
+                        $first = $group->first();
+                        $totalQty = round((float) $group->sum(fn (WorkshopConsumableUsage $row): float => (float) $row->qty), 3);
+                        $totalBiaya = round((float) $group->sum(fn (WorkshopConsumableUsage $row): float => (float) $row->total_biaya), 2);
+                        $nonZeroRow = $group->first(fn (WorkshopConsumableUsage $row): bool => (float) $row->harga_satuan > 0);
+                        $zeroPriceCount = $group->filter(fn (WorkshopConsumableUsage $row): bool => (float) $row->harga_satuan <= 0)->count();
+                        $uidRow = $group->first(fn (WorkshopConsumableUsage $row): bool => trim((string) ($row->uid_appsheet ?? '')) !== '');
+                        $priceIdRow = $group->first(fn (WorkshopConsumableUsage $row): bool => $row->consumable_price_id !== null);
+                        $sources = $group->pluck('sumber')->filter()->unique()->values()->all();
+                        $displayUnitPrice = $nonZeroRow !== null
+                            ? round((float) $nonZeroRow->harga_satuan, 2)
+                            : 0.0;
+
+                        return [
+                            'nama_barang' => $first->nama_barang,
+                            'uid_appsheet' => $uidRow?->uid_appsheet,
+                            'consumable_price_id' => $priceIdRow?->consumable_price_id,
+                            'kategori' => $first->kategori ?: 'Consumable Bengkel',
+                            'satuan' => $first->satuan ?: 'Pcs',
+                            'transaksi_count' => $group->count(),
+                            'total_qty' => $totalQty,
+                            'harga_satuan' => $displayUnitPrice,
+                            'total_biaya' => $totalBiaya,
+                            'zero_price_count' => $zeroPriceCount,
+                            'has_missing_price' => $zeroPriceCount > 0,
+                            'sources' => $sources,
+                            'latest_date' => $first->tanggal?->format('d/m/Y') ?? '-',
+                            'latest_sort' => ($first->tanggal?->format('Y-m-d') ?? '0000-00-00').'-'.str_pad((string) $first->id, 10, '0', STR_PAD_LEFT),
+                        ];
+                    })
+                    ->sortByDesc('latest_sort')
+                    ->values();
+                $consumableGroupedCount = $consumableGrouped->count();
+                $consumableDetailCount = (int) $consumableGrouped->sum('transaksi_count');
+            }
+
+            if ($month > 0) {
+                $osLaborCost = WorkshopOsLaborCost::query()
+                    ->where('year', $year)
+                    ->where('month', $month)
+                    ->first();
+                $previousOsLaborCost = $this->findPreviousOsLaborCost($year, $month);
+            } else {
+                $osSummaryDetail = $this->analyticsService->resolveOsDetail($year, 0);
+            }
+
+            $activeConsumablePrices = WorkshopConsumablePrice::query()
+                ->where('is_active', true)
+                ->orderBy('kategori')
+                ->orderBy('nama_barang')
+                ->get();
+        } elseif ($activeTab === 'rekap-pdf') {
+            $recap = $this->analyticsService->buildMonthlyRecap($year, $month, $tipe, $sumber);
+            $dashboard['kpi'] = [
+                'net_savings_rp' => $recap['totals']['net_efficiency_rp'] ?? 0.0,
+            ];
+        } elseif ($activeTab === 'master-harga') {
+            $heroKpi = $this->analyticsService->buildHeroKpiSummary($year, $month, $tipe, $sumber);
+            $dashboard['kpi'] = $heroKpi;
+
+            $referencePrices = WorkshopReferencePrice::query()
+                ->when($masterStatus !== 'all', function ($query) use ($masterStatus): void {
+                    $query->where('is_active', $masterStatus === 'active');
+                })
+                ->when($search !== '', function ($query) use ($search): void {
+                    $query->where(function ($sub) use ($search): void {
+                        $sub->where('kode', 'like', "%{$search}%")
+                            ->orWhere('kategori', 'like', "%{$search}%")
+                            ->orWhere('nama_item', 'like', "%{$search}%");
+                    });
+                })
+                ->orderBy('kategori')
+                ->orderBy('kode')
+                ->get();
+
+            $consumablePrices = WorkshopConsumablePrice::query()
+                ->when($masterStatus !== 'all', function ($query) use ($masterStatus): void {
+                    $query->where('is_active', $masterStatus === 'active');
+                })
+                ->when($search !== '', function ($query) use ($search): void {
+                    $query->where(function ($sub) use ($search): void {
+                        $sub->where('nama_barang', 'like', "%{$search}%")
+                            ->orWhere('uid_appsheet', 'like', "%{$search}%")
+                            ->orWhere('kategori', 'like', "%{$search}%");
+                    });
+                })
+                ->orderBy('kategori')
+                ->orderBy('nama_barang')
+                ->get();
+        }
 
         return view('admin.efficiency.index', [
             'activeTab' => $activeTab,
             'year' => $year,
             'month' => $month,
+            'isYearly' => $month === 0,
+            'periodLabel' => WorkshopEfficiencyAnalyticsService::periodLabel($year, $month),
+            'periodShortLabel' => WorkshopEfficiencyAnalyticsService::shortPeriodLabel($year, $month),
             'monthOptions' => WorkshopEfficiencyAnalyticsService::monthOptions(),
+            'monthFilterOptions' => WorkshopEfficiencyAnalyticsService::monthFilterOptions(),
             'yearOptions' => $this->buildYearOptions($year),
             'tipe' => $tipe,
             'sumber' => $sumber,
@@ -247,11 +362,14 @@ class WorkshopEfficiencyController extends Controller
             'consumableSummary' => $consumableSummary,
             'osLaborCost' => $osLaborCost,
             'previousOsLaborCost' => $previousOsLaborCost,
+            'osSummaryDetail' => $osSummaryDetail,
             'densityPresets' => ScrapWeightCalculator::densityPresets(),
             'standardProfileGroups' => ScrapWeightCalculator::standardProfileGroups(),
             'scrapUsages' => $scrapUsages,
             'consumableView' => $consumableView,
             'consumableGrouped' => $consumableGrouped,
+            'consumableGroupedCount' => $consumableGroupedCount,
+            'consumableDetailCount' => $consumableDetailCount,
             'consumableUsages' => $consumableUsages,
             'allReferencePrices' => $allReferencePrices,
             'referencePrices' => $referencePrices,
@@ -259,10 +377,10 @@ class WorkshopEfficiencyController extends Controller
             'activeReferencePrices' => $activeReferencePrices,
             'activeConsumablePrices' => $activeConsumablePrices,
             'stats' => [
-                'reference_prices_count' => $activeReferencePrices->count(),
-                'consumable_prices_count' => $activeConsumablePrices->count(),
-                'scrap_usages_count' => $scrapSummary['count'],
-                'consumable_usages_count' => $consumableSummary['count'],
+                'reference_prices_count' => $activeReferencePricesCount,
+                'consumable_prices_count' => $activeConsumablePricesCount,
+                'scrap_usages_count' => $scrapCount,
+                'consumable_usages_count' => $consumableCount,
             ],
         ]);
     }
@@ -959,7 +1077,7 @@ class WorkshopEfficiencyController extends Controller
             'workshopManagerName' => $this->resolveWorkshopManagerName(),
         ])->setPaper('a4', 'landscape');
 
-        $filename = sprintf('rekap-material-bekas-%04d-%02d.pdf', $year, $month);
+        $filename = sprintf('rekap-material-bekas-%s.pdf', WorkshopEfficiencyAnalyticsService::filenameSuffix($year, $month));
 
         return response($pdf->output(), 200, [
             'Content-Type' => 'application/pdf',
@@ -980,7 +1098,7 @@ class WorkshopEfficiencyController extends Controller
             'workshopManagerName' => $this->resolveWorkshopManagerName(),
         ])->setPaper('a4', 'portrait');
 
-        $filename = sprintf('rekap-consumable-bengkel-%04d-%02d.pdf', $year, $month);
+        $filename = sprintf('rekap-consumable-bengkel-%s.pdf', WorkshopEfficiencyAnalyticsService::filenameSuffix($year, $month));
 
         return response($pdf->output(), 200, [
             'Content-Type' => 'application/pdf',
@@ -1003,11 +1121,29 @@ class WorkshopEfficiencyController extends Controller
             'workshopManagerName' => $this->resolveWorkshopManagerName(),
         ])->setPaper('a4', 'landscape');
 
-        $filename = sprintf('laporan-gabungan-efisiensi-bengkel-%04d-%02d.pdf', $year, $month);
+        $filename = sprintf('laporan-gabungan-efisiensi-bengkel-%s.pdf', WorkshopEfficiencyAnalyticsService::filenameSuffix($year, $month));
 
         return response($pdf->output(), 200, [
             'Content-Type' => 'application/pdf',
             'Content-Disposition' => 'inline; filename="'.$filename.'"',
+        ]);
+    }
+
+    public function exportExcel(Request $request): Response
+    {
+        [$year, $month, $tipe, $sumber] = $this->resolvePeriodAndTypeFilters($request);
+        $recap = $this->analyticsService->buildMonthlyRecap($year, $month, $tipe, $sumber);
+        $binary = $this->excelExporter->buildBinary($recap, $year, $month, $tipe, $sumber);
+
+        $filename = sprintf(
+            'laporan-efisiensi-bengkel-%s.xlsx',
+            WorkshopEfficiencyAnalyticsService::filenameSuffix($year, $month),
+        );
+
+        return response($binary, 200, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Content-Disposition' => 'attachment; filename="'.$filename.'"',
+            'Cache-Control' => 'no-store, no-cache, must-revalidate',
         ]);
     }
 
@@ -1195,8 +1331,13 @@ class WorkshopEfficiencyController extends Controller
             $year = (int) now()->year;
         }
 
-        $month = (int) $request->query('month', now()->month);
-        if ($month < 1 || $month > 12) {
+        $rawMonth = $request->query('month');
+        if ($rawMonth === null || $rawMonth === '') {
+            $month = (int) now()->month;
+        } elseif (is_numeric($rawMonth)) {
+            $parsedMonth = (int) $rawMonth;
+            $month = ($parsedMonth >= 0 && $parsedMonth <= 12) ? $parsedMonth : (int) now()->month;
+        } else {
             $month = (int) now()->month;
         }
 

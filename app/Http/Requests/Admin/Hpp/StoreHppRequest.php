@@ -91,6 +91,8 @@ class StoreHppRequest extends FormRequest
             'area_pekerjaan' => ['required', Rule::in(array_keys(HppApprovalFlow::areaOptions()))],
             'cost_centre' => ['nullable', 'string', 'max:255'],
             'creator_note' => ['nullable', 'string', 'max:750'],
+            'confirm_restart_approval' => ['nullable', 'boolean'],
+            'revision_reason' => ['nullable', 'string', 'max:500'],
             'approval_flow' => ['nullable', 'array'],
             'approval_flow.*' => ['required', 'string', 'max:100'],
             'jenis_label_visible' => ['nullable', 'array'],

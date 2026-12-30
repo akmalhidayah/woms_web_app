@@ -171,21 +171,53 @@ class Hpp extends Model
         return 'HPP diperbarui';
     }
 
+    public function hasDownstreamProcess(): bool
+    {
+        $hasBudgetVerification = $this->relationLoaded('budgetVerification')
+            ? $this->budgetVerification !== null
+            : $this->budgetVerification()->exists();
+
+        if ($hasBudgetVerification) {
+            return true;
+        }
+
+        $hasPurchaseOrder = $this->relationLoaded('purchaseOrder')
+            ? $this->purchaseOrder !== null
+            : $this->purchaseOrder()->exists();
+
+        if ($hasPurchaseOrder) {
+            return true;
+        }
+
+        return $this->relationLoaded('lhppBasts')
+            ? $this->lhppBasts->isNotEmpty()
+            : $this->lhppBasts()->exists();
+    }
+
+    public function hasApprovalProcess(): bool
+    {
+        if (! in_array($this->status, [self::STATUS_IN_REVIEW, self::STATUS_APPROVED], true)) {
+            return false;
+        }
+
+        if ($this->relationLoaded('signatures')) {
+            return $this->signatures->isNotEmpty();
+        }
+
+        return $this->signatures()->exists();
+    }
+
     public function isEditable(): bool
     {
         if ($this->status === self::STATUS_DRAFT) {
             return true;
         }
 
-        if ($this->status !== self::STATUS_IN_REVIEW) {
-            return false;
+        if (in_array($this->status, [self::STATUS_IN_REVIEW, self::STATUS_APPROVED], true)) {
+            return ! $this->hasDownstreamProcess();
         }
 
-        if ($this->relationLoaded('signatures')) {
-            return $this->signatures->isEmpty();
-        }
-
-        return ! $this->signatures()->exists();
+        return false;
     }
 
     public function isDraft(): bool

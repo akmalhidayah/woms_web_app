@@ -34,10 +34,9 @@ class LpjPplController extends Controller
                 ->where('approval_status', LhppBast::APPROVAL_APPROVED)
                 ->whereNotNull('purchase_order_number')
                 ->whereRaw("TRIM(purchase_order_number) <> ''")
+                ->distinct()
                 ->orderBy('purchase_order_number')
-                ->pluck('purchase_order_number')
-                ->unique()
-                ->values();
+                ->pluck('purchase_order_number');
 
             $lpjRowsQuery = LhppBast::query()
                 ->with([

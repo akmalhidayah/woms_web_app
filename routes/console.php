@@ -1,8 +1,8 @@
 <?php
 
+use App\Services\Approvals\ApprovalPreviewFiles;
 use App\Services\AppSheet\GoogleDriveMediaService;
 use App\Services\Maintenance\MaintenanceSnapshotRepository;
-use App\Services\Approvals\ApprovalPreviewFiles;
 use App\Services\Pdf\GeneratedPdfCache;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
@@ -38,4 +38,8 @@ Schedule::call(fn () => app(GeneratedPdfCache::class)->prune())
 Schedule::call(fn () => app(GoogleDriveMediaService::class)->prune())
     ->name('appsheet:prune-drive-media-cache')
     ->daily()
+    ->withoutOverlapping();
+
+Schedule::command('woms:sync-consumables')
+    ->dailyAt('06:00')
     ->withoutOverlapping();

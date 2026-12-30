@@ -86,14 +86,18 @@
                 <div style="font-size: 10.5px; font-weight: bold; color: #334155;">Rp {{ number_format($totals['os_total_rp'], 0, ',', '.') }}</div>
                 <div style="font-size: 7.8px; color: #64748b;">
                     @if ($totals['os_is_configured'])
-                        {{ $osDetail['jumlah_personil'] }} Personil + Lembur Rp {{ number_format($osDetail['total_lembur'], 0, ',', '.') }}
+                        @if ($month === 0)
+                            {{ $osDetail['months_count'] ?? 0 }} Bulan + Lembur Rp {{ number_format($osDetail['total_lembur'], 0, ',', '.') }}
+                        @else
+                            {{ $osDetail['jumlah_personil'] }} Personil + Lembur Rp {{ number_format($osDetail['total_lembur'], 0, ',', '.') }}
+                        @endif
                     @else
                         Biaya OS belum diinput
                     @endif
                 </div>
             </td>
             <td>
-                <div style="font-size: 8px; color: #475569; text-transform: uppercase;">Consumable Bulanan (C)</div>
+                <div style="font-size: 8px; color: #475569; text-transform: uppercase;">Consumable {{ $month === 0 ? 'Tahunan' : 'Bulanan' }} (C)</div>
                 <div style="font-size: 10.5px; font-weight: bold; color: #b45309;">Rp {{ number_format($totals['consumable_total_rp'], 0, ',', '.') }}</div>
                 <div style="font-size: 7.8px; color: #64748b;">{{ $totals['consumable_items_count'] }} Barang ({{ $totals['consumable_rows_count'] }} Transaksi)</div>
             </td>
@@ -196,7 +200,7 @@
         </tbody>
     </table>
 
-    <div class="section-heading">C. Rekapitulasi Pemakaian Consumable Bengkel Bulanan — {{ $recap['period_label'] }}</div>
+    <div class="section-heading">C. Rekapitulasi Pemakaian Consumable Bengkel {{ $month === 0 ? 'Tahunan' : 'Bulanan' }} — {{ $recap['period_label'] }}</div>
     <table class="data-table cons-head">
         <thead>
             <tr>
@@ -236,7 +240,7 @@
                 <td class="text-right">Rp {{ number_format($totals['total_deductions_rp'], 0, ',', '.') }}</td>
             </tr>
             <tr class="net-row">
-                <td colspan="6" class="text-right">EFISIENSI BERSIH BULAN BERJALAN (A - (B + C))</td>
+                <td colspan="6" class="text-right">EFISIENSI BERSIH {{ $month === 0 ? 'TAHUN BERJALAN' : 'BULAN BERJALAN' }} (A - (B + C))</td>
                 <td class="text-right">Rp {{ number_format($totals['net_efficiency_rp'], 0, ',', '.') }}</td>
             </tr>
         </tbody>

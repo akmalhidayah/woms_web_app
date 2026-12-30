@@ -134,9 +134,11 @@ class OrderWorkshopController extends Controller
                 OrderUserNoteStatus::ApprovedWorkshopJasa->value => OrderUserNoteStatus::ApprovedWorkshopJasa->selectLabel(),
             ],
             'userNoteDetailOptions' => Order::userNoteDetailOptions(),
-            'approvalReassignmentUsers' => User::query()
-                ->orderBy('name')
-                ->get(['id', 'name', 'email', 'role', 'nomor_hp']),
+            'approvalReassignmentUsers' => $activeTab === 'history'
+                ? collect()
+                : User::query()
+                    ->orderBy('name')
+                    ->get(['id', 'name', 'email', 'role', 'nomor_hp']),
             'workshopReadiness' => $this->workshopReadiness,
         ]);
     }

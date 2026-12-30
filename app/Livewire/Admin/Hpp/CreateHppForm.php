@@ -29,7 +29,25 @@ class CreateHppForm extends Component
     {
         $isPkmDraft = $this->panel === 'pkm';
         $itemGroupPresets = $this->resolveItemGroupPresets();
-        $canReorderApprovalFlow = ! ($this->hpp?->exists) || $this->hpp->isDraft();
+
+        if ($this->hpp?->exists) {
+            $this->hpp->loadMissing('signatures.signer');
+        }
+
+        $canReorderApprovalFlow = $isPkmDraft
+            ? (! ($this->hpp?->exists) || $this->hpp->isDraft())
+            : (! ($this->hpp?->exists) || $this->hpp->isEditable());
+
+        $requiresApprovalReset = ! $isPkmDraft
+            && ($this->hpp?->exists ?? false)
+            && $this->hpp->hasApprovalProcess();
+
+        $approvalResetSummary = [
+            'signed_count' => $this->hpp?->exists ? $this->hpp->approvalSignedCount() : 0,
+            'step_count' => $this->hpp?->exists ? $this->hpp->approvalStepCount() : 0,
+            'signed_labels' => $this->hpp?->exists ? $this->hpp->signedApproverLabelsSummary(10) : '-',
+            'current_status' => $this->hpp?->status,
+        ];
 
         $orders = Order::query()
             ->when(
@@ -123,6 +141,8 @@ class CreateHppForm extends Component
             ],
             'isEdit' => $this->hpp?->exists ?? false,
             'isPkmDraft' => $isPkmDraft,
+            'requiresApprovalReset' => $requiresApprovalReset,
+            'approvalResetSummary' => $approvalResetSummary,
             'indexRoute' => $isPkmDraft ? route('pkm.hpp.index') : route('admin.hpp.index'),
             'submitRoute' => $isPkmDraft
                 ? ($this->hpp?->exists ? route('pkm.hpp.update', $this->hpp) : route('pkm.hpp.store'))

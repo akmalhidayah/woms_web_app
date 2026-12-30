@@ -1,6 +1,10 @@
 @php
+    $isYearlyMode = (int) $month === 0;
+    $activePeriodTitle = $periodShortLabel ?? ($isYearlyMode ? 'Setahun Penuh '.$year : (($monthOptions[$month] ?? $month).' '.$year));
     $currentConsumableView = ($consumableView ?? 'grouped') === 'detail' ? 'detail' : 'grouped';
     $groupedRows = $consumableGrouped ?? collect();
+    $groupedBadgeCount = (int) ($consumableGroupedCount ?? $groupedRows->count());
+    $detailBadgeCount = (int) ($consumableDetailCount ?? $consumableUsages->total());
     $consumablePriceMap = $activeConsumablePrices->mapWithKeys(fn ($p) => [
         $p->id => [
             'id' => $p->id,
@@ -12,9 +16,15 @@
     ]);
     $currentOs = $osLaborCost ?? null;
     $prevOs = $previousOsLaborCost ?? null;
-    $osConfigured = $currentOs !== null && (float) $currentOs->total_biaya_os > 0;
+    $yearlyOs = $osSummaryDetail ?? null;
+    $osConfigured = $isYearlyMode
+        ? (bool) ($yearlyOs['is_configured'] ?? false)
+        : ($currentOs !== null && (float) $currentOs->total_biaya_os > 0);
+    $osDisplayTotal = $isYearlyMode
+        ? (float) ($yearlyOs['total_biaya_os'] ?? 0)
+        : (float) ($currentOs?->total_biaya_os ?? 0);
     $hasOsErrors = $errors->hasAny(['jumlah_personil', 'gaji_pokok_per_personil', 'lembur_fabrikasi', 'lembur_refurbish']);
-    $totalPengurangRp = (float) ($consumableSummary['total_cost'] ?? 0) + (float) ($currentOs?->total_biaya_os ?? 0);
+    $totalPengurangRp = (float) ($consumableSummary['total_cost'] ?? 0) + $osDisplayTotal;
     $osInitial = [
         'jumlah_personil' => $currentOs ? (int) $currentOs->jumlah_personil : 25,
         'gaji_pokok_per_personil' => $currentOs ? (float) $currentOs->gaji_pokok_per_personil : 0,
@@ -26,7 +36,7 @@
 
 <div
     x-data="{
-        osPanelOpen: @js($hasOsErrors || ! $osConfigured),
+        osPanelOpen: @js(! $isYearlyMode && ($hasOsErrors || ! $osConfigured)),
         modalOpen: false,
         editMode: false,
         formAction: @js(route('admin.efficiency.consumable.store')),
@@ -141,12 +151,12 @@
                 <div class="min-w-0">
                     <div class="flex flex-wrap items-center gap-2">
                         <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-900 sm:text-sm">
-                            Biaya Tenaga Kerja OS — {{ strtoupper($monthOptions[$month] ?? $month) }} {{ $year }}
+                            Biaya Tenaga Kerja OS — {{ strtoupper($activePeriodTitle) }}
                         </h2>
                         @if ($osConfigured)
                             <span class="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[10px] font-bold text-emerald-700 ring-1 ring-emerald-200/80">
                                 <i data-lucide="check" class="h-3 w-3"></i>
-                                Tersimpan
+                                {{ $isYearlyMode ? (($yearlyOs['months_count'] ?? 0).' Bulan Terinput') : 'Tersimpan' }}
                             </span>
                         @else
                             <span class="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-[10px] font-bold text-amber-700 ring-1 ring-amber-200/80">
@@ -155,7 +165,9 @@
                         @endif
                     </div>
                     <div class="mt-0.5 text-xs text-slate-500">
-                        @if ($osConfigured)
+                        @if ($isYearlyMode)
+                            Mode Setahun Penuh hanya menampilkan akumulasi Biaya OS ({{ (int) ($yearlyOs['months_count'] ?? 0) }} bulan terinput). Input/salin Biaya OS &amp; Sync AppSheet dilakukan per bulan.
+                        @elseif ($osConfigured)
                             {{ $currentOs->jumlah_personil }} Personil &times; Rp {{ number_format((float) $currentOs->gaji_pokok_per_personil, 0, ',', '.') }}
                             &middot; Lembur Rp {{ number_format($currentOs->totalLembur(), 0, ',', '.') }}
                             &middot; Total Pengurang (OS + Cons): <strong class="font-semibold text-slate-700">Rp {{ number_format($totalPengurangRp, 0, ',', '.') }}</strong>
@@ -171,38 +183,49 @@
 
             <div class="flex flex-wrap items-center justify-between gap-2.5 sm:justify-end">
                 <div class="text-base font-extrabold tracking-tight text-slate-900 tabular-nums sm:mr-1.5 sm:text-lg">
-                    Rp {{ number_format((float) ($currentOs?->total_biaya_os ?? 0), 0, ',', '.') }}
+                    Rp {{ number_format($osDisplayTotal, 0, ',', '.') }}
                 </div>
 
-                <form method="POST" action="{{ route('admin.efficiency.os-cost.copy-previous') }}">
-                    @csrf
-                    <input type="hidden" name="year" value="{{ $year }}">
-                    <input type="hidden" name="month" value="{{ $month }}">
-                    <input type="hidden" name="_return_tab" value="consumable">
-                    <button
-                        type="submit"
+                @if ($isYearlyMode)
+                    <a
+                        href="{{ route('admin.efficiency.index', ['tab' => 'consumable', 'year' => $year, 'month' => now()->month, 'tipe' => $tipe, 'sumber' => $sumber ?? 'all', 'consumable_view' => $currentConsumableView]) }}"
                         class="eff-btn-outline inline-flex items-center gap-1.5 transition"
-                        @if ($prevOs)
-                            title="Salin dari {{ $monthOptions[$prevOs->month] ?? $prevOs->month }} {{ $prevOs->year }} (Rp {{ number_format((float) $prevOs->total_biaya_os, 0, ',', '.') }})"
-                        @endif
                     >
-                        <i data-lucide="copy" class="h-3.5 w-3.5 text-slate-500"></i>
-                        Salin Bulan Lalu
-                    </button>
-                </form>
+                        <i data-lucide="calendar" class="h-3.5 w-3.5 text-blue-600"></i>
+                        Pilih Bulan Berjalan untuk Input OS
+                    </a>
+                @else
+                    <form method="POST" action="{{ route('admin.efficiency.os-cost.copy-previous') }}">
+                        @csrf
+                        <input type="hidden" name="year" value="{{ $year }}">
+                        <input type="hidden" name="month" value="{{ $month }}">
+                        <input type="hidden" name="_return_tab" value="consumable">
+                        <button
+                            type="submit"
+                            class="eff-btn-outline inline-flex items-center gap-1.5 transition"
+                            @if ($prevOs)
+                                title="Salin dari {{ $monthOptions[$prevOs->month] ?? $prevOs->month }} {{ $prevOs->year }} (Rp {{ number_format((float) $prevOs->total_biaya_os, 0, ',', '.') }})"
+                            @endif
+                        >
+                            <i data-lucide="copy" class="h-3.5 w-3.5 text-slate-500"></i>
+                            Salin Bulan Lalu
+                        </button>
+                    </form>
 
-                <button
-                    type="button"
-                    @click="osPanelOpen = !osPanelOpen"
-                    class="eff-btn-outline inline-flex items-center gap-1.5 transition"
-                    :aria-expanded="osPanelOpen"
-                >
-                    <span x-text="osPanelOpen ? 'Tutup Form OS' : 'Ubah Biaya OS'"></span>
-                    <i data-lucide="chevron-down" class="h-3.5 w-3.5 text-slate-500 transition-transform duration-150" :class="osPanelOpen ? 'rotate-180' : ''"></i>
-                </button>
+                    <button
+                        type="button"
+                        @click="osPanelOpen = !osPanelOpen"
+                        class="eff-btn-outline inline-flex items-center gap-1.5 transition"
+                        :aria-expanded="osPanelOpen"
+                    >
+                        <span x-text="osPanelOpen ? 'Tutup Form OS' : 'Ubah Biaya OS'"></span>
+                        <i data-lucide="chevron-down" class="h-3.5 w-3.5 text-slate-500 transition-transform duration-150" :class="osPanelOpen ? 'rotate-180' : ''"></i>
+                    </button>
+                @endif
             </div>
         </div>
 
+        @if (! $isYearlyMode)
         <form
             x-show="osPanelOpen"
             x-cloak
@@ -256,6 +279,7 @@
                 </div>
             </div>
         </form>
+        @endif
     </section>
 
     {{-- Kartu Terpadu Pemakaian Consumable Bulanan --}}
@@ -270,7 +294,7 @@
                     >
                         <span>Rekap per Barang</span>
                         <span class="inline-flex min-w-5 items-center justify-center rounded-full px-1.5 py-0.5 text-[10px] font-bold {{ $currentConsumableView === 'grouped' ? 'bg-white/20 text-white' : 'bg-white text-slate-600' }}">
-                            {{ $groupedRows->count() }}
+                            {{ $groupedBadgeCount }}
                         </span>
                     </a>
                     <a
@@ -279,7 +303,7 @@
                     >
                         <span>Rincian Harian</span>
                         <span class="inline-flex min-w-5 items-center justify-center rounded-full px-1.5 py-0.5 text-[10px] font-bold {{ $currentConsumableView === 'detail' ? 'bg-white/20 text-white' : 'bg-white text-slate-600' }}">
-                            {{ number_format($consumableUsages->total()) }}
+                            {{ number_format($detailBadgeCount) }}
                         </span>
                     </a>
                 </div>
@@ -289,15 +313,17 @@
                         <i data-lucide="alert-circle" class="h-3.5 w-3.5"></i>
                         {{ $consumableSummary['missing_price_count'] }} Item Rp 0
                     </span>
-                    <form method="POST" action="{{ route('admin.efficiency.consumable.apply-prices') }}">
-                        @csrf
-                        <input type="hidden" name="year" value="{{ $year }}">
-                        <input type="hidden" name="month" value="{{ $month }}">
-                        <button type="submit" class="eff-btn-amber-outline inline-flex items-center gap-1.5 transition">
-                            <i data-lucide="check-check" class="h-3.5 w-3.5 text-amber-700"></i>
-                            Terapkan Harga dari Master
-                        </button>
-                    </form>
+                    @if (! $isYearlyMode)
+                        <form method="POST" action="{{ route('admin.efficiency.consumable.apply-prices') }}">
+                            @csrf
+                            <input type="hidden" name="year" value="{{ $year }}">
+                            <input type="hidden" name="month" value="{{ $month }}">
+                            <button type="submit" class="eff-btn-amber-outline inline-flex items-center gap-1.5 transition">
+                                <i data-lucide="check-check" class="h-3.5 w-3.5 text-amber-700"></i>
+                                Terapkan Harga dari Master
+                            </button>
+                        </form>
+                    @endif
                 @else
                     <span class="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700 ring-1 ring-emerald-200/80">
                         <i data-lucide="check" class="h-3.5 w-3.5"></i>
@@ -311,15 +337,22 @@
             </div>
 
             <div class="flex flex-wrap items-center gap-2">
-                <form method="POST" action="{{ route('admin.efficiency.consumable.sync') }}" onsubmit="return confirm('Tarik transaksi keluar dari History Consumable (AppSheet) untuk {{ $monthOptions[$month] ?? $month }} {{ $year }}? Data yang sudah ada tidak akan diduplikat.')">
-                    @csrf
-                    <input type="hidden" name="year" value="{{ $year }}">
-                    <input type="hidden" name="month" value="{{ $month }}">
-                    <button type="submit" class="eff-btn-outline inline-flex items-center gap-1.5 transition">
-                        <i data-lucide="refresh-cw" class="h-3.5 w-3.5 text-slate-600"></i>
-                        Tarik History Consumable
-                    </button>
-                </form>
+                @if ($isYearlyMode)
+                    <span class="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-[11px] font-semibold text-amber-800" title="Sinkronisasi History Consumable dilakukan per bulan">
+                        <i data-lucide="info" class="h-3.5 w-3.5"></i>
+                        Sync AppSheet dilakukan per bulan
+                    </span>
+                @else
+                    <form method="POST" action="{{ route('admin.efficiency.consumable.sync') }}" onsubmit="return confirm('Tarik transaksi keluar dari History Consumable (AppSheet) untuk {{ $monthOptions[$month] ?? $month }} {{ $year }}? Data yang sudah ada tidak akan diduplikat.')">
+                        @csrf
+                        <input type="hidden" name="year" value="{{ $year }}">
+                        <input type="hidden" name="month" value="{{ $month }}">
+                        <button type="submit" class="eff-btn-outline inline-flex items-center gap-1.5 transition">
+                            <i data-lucide="refresh-cw" class="h-3.5 w-3.5 text-slate-600"></i>
+                            Tarik History Consumable
+                        </button>
+                    </form>
+                @endif
 
                 <button
                     type="button"
@@ -341,6 +374,7 @@
                 <input type="hidden" name="sumber" value="{{ $sumber ?? 'all' }}">
 
                 <select name="month" aria-label="Bulan" class="eff-select-input border border-slate-200 bg-white font-medium text-slate-700 focus:border-blue-500 focus:outline-none">
+                    <option value="0" @selected($month === 0)>Setahun Penuh</option>
                     @foreach ($monthOptions as $mNum => $mName)
                         <option value="{{ $mNum }}" @selected($month === $mNum)>{{ $mName }}</option>
                     @endforeach
@@ -380,7 +414,7 @@
 
             <span class="text-[11px] italic text-slate-400">
                 @if ($currentConsumableView === 'grouped')
-                    Klik ikon pensil untuk atur harga satuan sekaligus
+                    {{ $isYearlyMode ? 'Atur harga satuan sekaligus tersedia pada mode bulanan' : 'Klik ikon pensil untuk atur harga satuan sekaligus' }}
                 @else
                     Menampilkan rincian transaksi harian ({{ $consumableSummary['synced_count'] }} Sync &middot; {{ $consumableSummary['manual_count'] }} Manual)
                 @endif
@@ -452,15 +486,17 @@
                                 </td>
                                 <td class="whitespace-nowrap text-center">
                                     <div class="inline-flex items-center gap-1">
-                                        <button
-                                            type="button"
-                                            @click='openGroupPriceModal(@json($group))'
-                                            class="eff-icon-btn border transition {{ $hasMissing ? 'border-rose-300 bg-rose-600 text-white hover:bg-rose-700' : 'border-slate-200 bg-white text-slate-500 hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700' }}"
-                                            title="{{ $hasMissing ? 'Isi Harga & Terapkan ke Semua Transaksi' : 'Ubah Harga Barang Ini' }}"
-                                            aria-label="{{ $hasMissing ? 'Isi Harga & Terapkan ke Semua Transaksi' : 'Ubah Harga Barang Ini' }}"
-                                        >
-                                            <i data-lucide="pencil" class="h-3.5 w-3.5"></i>
-                                        </button>
+                                        @if (! $isYearlyMode)
+                                            <button
+                                                type="button"
+                                                @click='openGroupPriceModal(@json($group))'
+                                                class="eff-icon-btn border transition {{ $hasMissing ? 'border-rose-300 bg-rose-600 text-white hover:bg-rose-700' : 'border-slate-200 bg-white text-slate-500 hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700' }}"
+                                                title="{{ $hasMissing ? 'Isi Harga & Terapkan ke Semua Transaksi' : 'Ubah Harga Barang Ini' }}"
+                                                aria-label="{{ $hasMissing ? 'Isi Harga & Terapkan ke Semua Transaksi' : 'Ubah Harga Barang Ini' }}"
+                                            >
+                                                <i data-lucide="pencil" class="h-3.5 w-3.5"></i>
+                                            </button>
+                                        @endif
                                         <a
                                             href="{{ route('admin.efficiency.index', ['tab' => 'consumable', 'year' => $year, 'month' => $month, 'search' => $group['nama_barang'], 'consumable_view' => 'detail']) }}"
                                             class="eff-icon-btn border border-slate-200 bg-white text-slate-500 transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700"
@@ -475,7 +511,7 @@
                         @empty
                             <tr>
                                 <td colspan="8" class="py-10 text-center text-xs text-slate-500">
-                                    Belum ada catatan pemakaian consumable bengkel pada {{ $monthOptions[$month] ?? $month }} {{ $year }}. Klik <strong>Tarik History Consumable</strong> atau <strong>Catat Manual</strong>.
+                                    Belum ada catatan pemakaian consumable bengkel pada {{ $activePeriodTitle }}. Klik <strong>Tarik History Consumable</strong> atau <strong>Catat Manual</strong>.
                                 </td>
                             </tr>
                         @endforelse
@@ -484,7 +520,7 @@
                         <tfoot class="border-t border-slate-200 font-bold text-slate-900">
                             <tr>
                                 <td colspan="4" class="uppercase tracking-wide text-slate-600">
-                                    Total Consumable {{ strtoupper($monthOptions[$month] ?? $month) }} {{ $year }} ({{ $groupedRows->count() }} Barang &middot; {{ number_format($consumableSummary['count']) }} Transaksi)
+                                    Total Consumable {{ strtoupper($activePeriodTitle) }} ({{ $groupedRows->count() }} Barang &middot; {{ number_format($consumableSummary['count']) }} Transaksi)
                                 </td>
                                 <td class="whitespace-nowrap text-right text-slate-700 tabular-nums">{{ number_format($consumableSummary['total_qty'], 2, ',', '.') }}</td>
                                 <td></td>
@@ -594,7 +630,7 @@
                         @empty
                             <tr>
                                 <td colspan="9" class="py-10 text-center text-xs text-slate-500">
-                                    Belum ada catatan pemakaian consumable bengkel pada {{ $monthOptions[$month] ?? $month }} {{ $year }}. Klik <strong>Tarik History Consumable</strong> atau <strong>Catat Manual</strong>.
+                                    Belum ada catatan pemakaian consumable bengkel pada {{ $activePeriodTitle }}. Klik <strong>Tarik History Consumable</strong> atau <strong>Catat Manual</strong>.
                                 </td>
                             </tr>
                         @endforelse
@@ -603,7 +639,7 @@
                         <tfoot class="border-t border-slate-200 font-bold text-slate-900">
                             <tr>
                                 <td colspan="4" class="uppercase tracking-wide text-slate-600">
-                                    Total Consumable {{ strtoupper($monthOptions[$month] ?? $month) }} {{ $year }} ({{ number_format($consumableSummary['count']) }} Transaksi)
+                                    Total Consumable {{ strtoupper($activePeriodTitle) }} ({{ number_format($consumableSummary['count']) }} Transaksi)
                                 </td>
                                 <td class="whitespace-nowrap text-right text-slate-700 tabular-nums">{{ number_format($consumableSummary['total_qty'], 2, ',', '.') }}</td>
                                 <td></td>
@@ -751,6 +787,7 @@
     </div>
 
     {{-- Modal Atur Harga Sekaligus per Barang (Rekap Bulanan) --}}
+    @if (! $isYearlyMode)
     <div
         x-show="priceModalOpen"
         x-cloak
@@ -766,7 +803,7 @@
                     </div>
                     <div>
                         <h2 class="text-base font-bold tracking-tight text-white sm:text-lg">Atur Harga Barang Consumable</h2>
-                        <p class="mt-0.5 text-xs text-blue-100">Otomatis disimpan ke Master Harga &amp; diterapkan ke semua transaksi barang ini pada {{ $monthOptions[$month] ?? $month }} {{ $year }}</p>
+                        <p class="mt-0.5 text-xs text-blue-100">Otomatis disimpan ke Master Harga &amp; diterapkan ke semua transaksi barang ini pada {{ $activePeriodTitle }}</p>
                     </div>
                 </div>
                 <button type="button" @click="priceModalOpen = false" class="efficiency-close-btn flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white/10 text-white ring-1 ring-white/20 transition hover:bg-white/20" aria-label="Tutup modal">
@@ -798,7 +835,7 @@
                                 <div class="mt-0.5 text-xs text-slate-500" x-show="priceForm.uid_appsheet" x-text="'UID AppSheet: ' + priceForm.uid_appsheet"></div>
                             </div>
                             <div class="sm:text-right">
-                                <div class="text-xs font-medium text-slate-500">Total Qty ({{ $monthOptions[$month] ?? $month }} {{ $year }})</div>
+                                <div class="text-xs font-medium text-slate-500">Total Qty ({{ $activePeriodTitle }})</div>
                                 <div class="mt-0.5 text-sm font-bold text-slate-900" x-text="(Number(priceForm.total_qty) || 0).toLocaleString('id-ID', { maximumFractionDigits: 2 }) + ' ' + (priceForm.satuan || 'Pcs')"></div>
                             </div>
                         </div>
@@ -839,4 +876,5 @@
             </form>
         </div>
     </div>
+    @endif
 </div>

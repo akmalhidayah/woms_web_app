@@ -42,6 +42,10 @@ class WorkshopEfficiencyAnalyticsService
 
     public static function monthName(int $month): string
     {
+        if ($month === 0) {
+            return 'Setahun Penuh';
+        }
+
         return self::MONTH_LABELS_FULL[$month] ?? 'Bulan';
     }
 
@@ -51,6 +55,41 @@ class WorkshopEfficiencyAnalyticsService
     public static function monthOptions(): array
     {
         return self::MONTH_LABELS_FULL;
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    public static function monthFilterOptions(): array
+    {
+        return [0 => 'Setahun Penuh'] + self::MONTH_LABELS_FULL;
+    }
+
+    public static function periodLabel(int $year, int $month): string
+    {
+        if ($month === 0) {
+            return "Tahun {$year} (Januari – Desember)";
+        }
+
+        return self::monthName($month).' '.$year;
+    }
+
+    public static function shortPeriodLabel(int $year, int $month): string
+    {
+        if ($month === 0) {
+            return "Setahun Penuh {$year}";
+        }
+
+        return self::monthName($month).' '.$year;
+    }
+
+    public static function filenameSuffix(int $year, int $month): string
+    {
+        if ($month === 0) {
+            return sprintf('%04d-tahunan', $year);
+        }
+
+        return sprintf('%04d-%02d', $year, $month);
     }
 
     public static function formatCompactRupiah(float $amount): string
@@ -76,6 +115,53 @@ class WorkshopEfficiencyAnalyticsService
     }
 
     /**
+     * Ringkasan KPI ringan (pure SQL aggregate) untuk Hero Header pada tab non-dashboard.
+     *
+     * @return array{total_hemat_rp: float, total_consumable_rp: float, total_os_rp: float, total_deductions_rp: float, net_savings_rp: float}
+     */
+    public function buildHeroKpiSummary(
+        int $year,
+        int $month,
+        string $tipeOrder = 'all',
+        string $sumberMaterial = 'all',
+    ): array {
+        $scrapQuery = ScrapMaterialUsage::query()->whereYear('tanggal', $year);
+        if ($month > 0) {
+            $scrapQuery->whereMonth('tanggal', $month);
+        }
+        if (in_array($tipeOrder, [ScrapMaterialUsage::TIPE_BENGKEL, ScrapMaterialUsage::TIPE_JASA], true)) {
+            $scrapQuery->where('tipe_order', $tipeOrder);
+        }
+        if (in_array($sumberMaterial, [ScrapMaterialUsage::SUMBER_MATERIAL_BEKAS, ScrapMaterialUsage::SUMBER_MATERIAL_BARU], true)) {
+            $scrapQuery->where('sumber_material', $sumberMaterial);
+        }
+
+        $totalHematRp = round((float) $scrapQuery->sum('total_penghematan'), 2);
+
+        $consumableQuery = WorkshopConsumableUsage::query()->whereYear('tanggal', $year);
+        if ($month > 0) {
+            $consumableQuery->whereMonth('tanggal', $month);
+        }
+        $totalConsumableRp = round((float) $consumableQuery->sum('total_biaya'), 2);
+
+        $osQuery = WorkshopOsLaborCost::query()->where('year', $year);
+        if ($month > 0) {
+            $osQuery->where('month', $month);
+        }
+        $totalOsRp = round((float) $osQuery->sum('total_biaya_os'), 2);
+
+        $totalDeductionsRp = round($totalOsRp + $totalConsumableRp, 2);
+
+        return [
+            'total_hemat_rp' => $totalHematRp,
+            'total_consumable_rp' => $totalConsumableRp,
+            'total_os_rp' => $totalOsRp,
+            'total_deductions_rp' => $totalDeductionsRp,
+            'net_savings_rp' => round($totalHematRp - $totalDeductionsRp, 2),
+        ];
+    }
+
+    /**
      * Bangun data lengkap untuk Tab 1 (Executive Dashboard), selaras dengan PIVOT & DASHBOARD Excel.
      *
      * Rumus Efisiensi Bersih:
@@ -91,7 +177,7 @@ class WorkshopEfficiencyAnalyticsService
     ): array {
         $scrapQuery = ScrapMaterialUsage::query()
             ->whereYear('tanggal', $year)
-            ->whereMonth('tanggal', $month);
+            ->when($month > 0, fn ($query) => $query->whereMonth('tanggal', $month));
 
         if (in_array($tipeOrder, [ScrapMaterialUsage::TIPE_BENGKEL, ScrapMaterialUsage::TIPE_JASA], true)) {
             $scrapQuery->where('tipe_order', $tipeOrder);
@@ -145,7 +231,7 @@ class WorkshopEfficiencyAnalyticsService
 
         $monthlyConsumables = WorkshopConsumableUsage::query()
             ->whereYear('tanggal', $year)
-            ->whereMonth('tanggal', $month)
+            ->when($month > 0, fn ($query) => $query->whereMonth('tanggal', $month))
             ->get();
 
         $totalConsumableRp = round((float) $monthlyConsumables
@@ -154,12 +240,7 @@ class WorkshopEfficiencyAnalyticsService
         $totalConsumableQty = round((float) $monthlyConsumables
             ->sum(fn (WorkshopConsumableUsage $item): float => (float) $item->qty), 3);
 
-        $osCost = WorkshopOsLaborCost::query()
-            ->where('year', $year)
-            ->where('month', $month)
-            ->first();
-
-        $osDetail = $this->formatOsDetail($osCost);
+        $osDetail = $this->resolveOsDetail($year, $month);
         $totalOsRp = $osDetail['total_biaya_os'];
         $totalDeductionsRp = round($totalOsRp + $totalConsumableRp, 2);
         $netEfficiencyRp = round($totalHematRp - $totalDeductionsRp, 2);
@@ -207,7 +288,7 @@ class WorkshopEfficiencyAnalyticsService
             ->values()
             ->all();
 
-        $trendSixMonths = $this->buildSixMonthTrend($year, $month, $tipeOrder, $sumberMaterial);
+        $trendSixMonths = $this->buildSixMonthTrend($year, $month > 0 ? $month : 12, $tipeOrder, $sumberMaterial);
 
         $latestScraps = ScrapMaterialUsage::query()
             ->when(
@@ -219,7 +300,7 @@ class WorkshopEfficiencyAnalyticsService
                 fn ($query) => $query->where('sumber_material', $sumberMaterial),
             )
             ->whereYear('tanggal', $year)
-            ->whereMonth('tanggal', $month)
+            ->when($month > 0, fn ($query) => $query->whereMonth('tanggal', $month))
             ->orderByDesc('tanggal')
             ->orderByDesc('id')
             ->limit(8)
@@ -272,7 +353,7 @@ class WorkshopEfficiencyAnalyticsService
     ): array {
         $scrapItems = ScrapMaterialUsage::query()
             ->whereYear('tanggal', $year)
-            ->whereMonth('tanggal', $month)
+            ->when($month > 0, fn ($query) => $query->whereMonth('tanggal', $month))
             ->when(
                 in_array($tipeOrder, [ScrapMaterialUsage::TIPE_BENGKEL, ScrapMaterialUsage::TIPE_JASA], true),
                 fn ($query) => $query->where('tipe_order', $tipeOrder),
@@ -323,7 +404,7 @@ class WorkshopEfficiencyAnalyticsService
 
         $consumableItems = WorkshopConsumableUsage::query()
             ->whereYear('tanggal', $year)
-            ->whereMonth('tanggal', $month)
+            ->when($month > 0, fn ($query) => $query->whereMonth('tanggal', $month))
             ->orderBy('tanggal')
             ->orderBy('id')
             ->get();
@@ -351,11 +432,7 @@ class WorkshopEfficiencyAnalyticsService
             ->sortByDesc('total_biaya')
             ->values();
 
-        $osCost = WorkshopOsLaborCost::query()
-            ->where('year', $year)
-            ->where('month', $month)
-            ->first();
-        $osDetail = $this->formatOsDetail($osCost);
+        $osDetail = $this->resolveOsDetail($year, $month);
 
         $scrapBengkelKg = round((float) $scrapItems->where('tipe_order', ScrapMaterialUsage::TIPE_BENGKEL)->sum(fn ($r) => (float) $r->berat_kg), 3);
         $scrapJasaKg = round((float) $scrapItems->where('tipe_order', ScrapMaterialUsage::TIPE_JASA)->sum(fn ($r) => (float) $r->berat_kg), 3);
@@ -376,7 +453,8 @@ class WorkshopEfficiencyAnalyticsService
         $totalDeductionsRp = round($totalOsRp + $totalConsumableRp, 2);
 
         return [
-            'period_label' => self::monthName($month).' '.$year,
+            'period_label' => self::periodLabel($year, $month),
+            'is_yearly' => $month === 0,
             'scrap_items' => $scrapItems,
             'scrap_by_order' => $scrapByOrder,
             'consumable_items' => $consumableItems,
@@ -411,6 +489,65 @@ class WorkshopEfficiencyAnalyticsService
      * @return array{
      *     exists: bool,
      *     is_configured: bool,
+     *     months_count: int,
+     *     jumlah_personil: int,
+     *     gaji_pokok_per_personil: float,
+     *     total_gaji_pokok: float,
+     *     lembur_fabrikasi: float,
+     *     lembur_refurbish: float,
+     *     total_lembur: float,
+     *     total_biaya_os: float,
+     *     catatan: ?string
+     * }
+     */
+    public function resolveOsDetail(int $year, int $month): array
+    {
+        if ($month > 0) {
+            $osCost = WorkshopOsLaborCost::query()
+                ->where('year', $year)
+                ->where('month', $month)
+                ->first();
+
+            return $this->formatOsDetail($osCost);
+        }
+
+        $yearlyRows = WorkshopOsLaborCost::query()
+            ->where('year', $year)
+            ->orderBy('month')
+            ->get();
+
+        if ($yearlyRows->isEmpty()) {
+            return $this->formatOsDetail(null);
+        }
+
+        /** @var WorkshopOsLaborCost $latest */
+        $latest = $yearlyRows->last();
+        $totalGajiPokok = round((float) $yearlyRows->sum(fn (WorkshopOsLaborCost $row): float => (float) $row->total_gaji_pokok), 2);
+        $lemburFab = round((float) $yearlyRows->sum(fn (WorkshopOsLaborCost $row): float => (float) $row->lembur_fabrikasi), 2);
+        $lemburRef = round((float) $yearlyRows->sum(fn (WorkshopOsLaborCost $row): float => (float) $row->lembur_refurbish), 2);
+        $totalBiayaOs = round((float) $yearlyRows->sum(fn (WorkshopOsLaborCost $row): float => (float) $row->total_biaya_os), 2);
+        $monthsCount = $yearlyRows->count();
+
+        return [
+            'exists' => true,
+            'is_configured' => $totalBiayaOs > 0,
+            'months_count' => $monthsCount,
+            'jumlah_personil' => (int) $latest->jumlah_personil,
+            'gaji_pokok_per_personil' => round((float) $latest->gaji_pokok_per_personil, 2),
+            'total_gaji_pokok' => $totalGajiPokok,
+            'lembur_fabrikasi' => $lemburFab,
+            'lembur_refurbish' => $lemburRef,
+            'total_lembur' => round($lemburFab + $lemburRef, 2),
+            'total_biaya_os' => $totalBiayaOs,
+            'catatan' => sprintf('Akumulasi %d bulan pada tahun %d', $monthsCount, $year),
+        ];
+    }
+
+    /**
+     * @return array{
+     *     exists: bool,
+     *     is_configured: bool,
+     *     months_count: int,
      *     jumlah_personil: int,
      *     gaji_pokok_per_personil: float,
      *     total_gaji_pokok: float,
@@ -427,6 +564,7 @@ class WorkshopEfficiencyAnalyticsService
             return [
                 'exists' => false,
                 'is_configured' => false,
+                'months_count' => 0,
                 'jumlah_personil' => 0,
                 'gaji_pokok_per_personil' => 0.0,
                 'total_gaji_pokok' => 0.0,
@@ -443,6 +581,7 @@ class WorkshopEfficiencyAnalyticsService
         return [
             'exists' => true,
             'is_configured' => $totalBiayaOs > 0,
+            'months_count' => 1,
             'jumlah_personil' => (int) $osCost->jumlah_personil,
             'gaji_pokok_per_personil' => round((float) $osCost->gaji_pokok_per_personil, 2),
             'total_gaji_pokok' => round((float) $osCost->total_gaji_pokok, 2),

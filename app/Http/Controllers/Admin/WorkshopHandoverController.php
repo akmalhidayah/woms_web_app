@@ -9,10 +9,13 @@ use App\Models\WorkshopHandover;
 use App\Services\Approvals\ApprovalNotificationService;
 use App\Services\Approvals\ApprovalPreviewFiles;
 use App\Services\BengkelTasks\WorkshopHandoverQueue;
+use App\Services\Pdf\GeneratedPdfCache;
+use App\Support\DocumentationImageStorage;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Hash;
@@ -44,35 +47,11 @@ class WorkshopHandoverController extends Controller
             ? $requestedTab
             : 'waiting';
 
-        $waitingQuery = $queue->query()
-            ->with('workPackages.assignments')
-            ->when($search !== '', fn ($query) => $query->where(function ($query) use ($search): void {
-                $query->where('nomor_order', 'like', "%{$search}%")
-                    ->orWhere('nama_pekerjaan', 'like', "%{$search}%")
-                    ->orWhere('unit_kerja', 'like', "%{$search}%")
-                    ->orWhere('seksi', 'like', "%{$search}%");
-            }))
-            ->when($path !== '', fn ($query) => $query->where(function ($query) use ($path): void {
-                if ($path === WorkshopHandover::PATH_CRITICAL) {
-                    $query->whereHas('latestQualityControlReport');
-                } else {
-                    $query->whereDoesntHave('qualityControlReports');
-                }
-            }))
-            ->latest('id');
+        $waitingCount = $queue->count();
 
-        $waiting = $waitingQuery->paginate(10, ['*'], 'waiting_page')->withQueryString();
-        $historyQuery = Order::query()
-            ->select('orders.*')
+        $historyBaseQuery = Order::query()
             ->leftJoin('order_workshops as history_workshops', 'history_workshops.order_id', '=', 'orders.id')
             ->leftJoin('workshop_handovers as history_handovers', 'history_handovers.order_id', '=', 'orders.id')
-            ->with([
-                'orderWorkshop',
-                'latestQualityControlReport',
-                'workPackages.assignments',
-                'workshopHandover.admin',
-                'workshopHandover.recipient',
-            ])
             ->where(function ($query): void {
                 $query->where('history_handovers.status', WorkshopHandover::STATUS_COMPLETED)
                     ->orWhere(function ($legacy): void {
@@ -80,40 +59,81 @@ class WorkshopHandoverController extends Controller
                             ->whereNotNull('history_workshops.legacy_completed_at');
                     });
             });
-        $historyCount = (clone $historyQuery)->count('orders.id');
-        $history = $historyQuery
-            ->when($search !== '', fn ($query) => $query->where(function ($query) use ($search): void {
-                $query->where('orders.nomor_order', 'like', "%{$search}%")
-                    ->orWhere('orders.nama_pekerjaan', 'like', "%{$search}%")
-                    ->orWhere('orders.unit_kerja', 'like', "%{$search}%")
-                    ->orWhere('orders.seksi', 'like', "%{$search}%")
-                    ->orWhere('history_handovers.order_no_snapshot', 'like', "%{$search}%")
-                    ->orWhere('history_handovers.job_name_snapshot', 'like', "%{$search}%")
-                    ->orWhere('history_handovers.unit_snapshot', 'like', "%{$search}%")
-                    ->orWhere('history_handovers.section_snapshot', 'like', "%{$search}%");
-            }))
-            ->when($path !== '', fn ($query) => $query->where(function ($query) use ($path): void {
-                $query->where('history_handovers.path', $path)
-                    ->orWhere(function ($legacy) use ($path): void {
-                        $legacy->whereNull('history_handovers.id')
-                            ->whereNotNull('history_workshops.legacy_completed_at');
 
-                        if ($path === WorkshopHandover::PATH_CRITICAL) {
-                            $legacy->whereHas('qualityControlReports');
-                        } else {
-                            $legacy->whereDoesntHave('qualityControlReports');
-                        }
-                    });
-            }))
-            ->orderByRaw('COALESCE(history_handovers.handed_over_at, history_workshops.legacy_completed_at) DESC')
-            ->orderByDesc('orders.id')
-            ->paginate(10, ['*'], 'history_page')
-            ->withQueryString();
+        $historyCount = (clone $historyBaseQuery)->count('orders.id');
+
+        if ($tab === 'history') {
+            $waiting = new LengthAwarePaginator([], 0, 10, 1, [
+                'path' => $request->url(),
+                'pageName' => 'waiting_page',
+            ]);
+
+            $history = $historyBaseQuery
+                ->select('orders.*')
+                ->with([
+                    'orderWorkshop',
+                    'latestQualityControlReport',
+                    'workPackages.assignments',
+                    'workshopHandover.admin',
+                    'workshopHandover.recipient',
+                ])
+                ->when($search !== '', fn ($query) => $query->where(function ($query) use ($search): void {
+                    $query->where('orders.nomor_order', 'like', "%{$search}%")
+                        ->orWhere('orders.nama_pekerjaan', 'like', "%{$search}%")
+                        ->orWhere('orders.unit_kerja', 'like', "%{$search}%")
+                        ->orWhere('orders.seksi', 'like', "%{$search}%")
+                        ->orWhere('history_handovers.order_no_snapshot', 'like', "%{$search}%")
+                        ->orWhere('history_handovers.job_name_snapshot', 'like', "%{$search}%")
+                        ->orWhere('history_handovers.unit_snapshot', 'like', "%{$search}%")
+                        ->orWhere('history_handovers.section_snapshot', 'like', "%{$search}%");
+                }))
+                ->when($path !== '', fn ($query) => $query->where(function ($query) use ($path): void {
+                    $query->where('history_handovers.path', $path)
+                        ->orWhere(function ($legacy) use ($path): void {
+                            $legacy->whereNull('history_handovers.id')
+                                ->whereNotNull('history_workshops.legacy_completed_at');
+
+                            if ($path === WorkshopHandover::PATH_CRITICAL) {
+                                $legacy->whereHas('qualityControlReports');
+                            } else {
+                                $legacy->whereDoesntHave('qualityControlReports');
+                            }
+                        });
+                }))
+                ->orderByRaw('COALESCE(history_handovers.handed_over_at, history_workshops.legacy_completed_at) DESC')
+                ->orderByDesc('orders.id')
+                ->paginate(10, ['*'], 'history_page')
+                ->withQueryString();
+        } else {
+            $waiting = $queue->query()
+                ->with('workPackages.assignments')
+                ->when($search !== '', fn ($query) => $query->where(function ($query) use ($search): void {
+                    $query->where('nomor_order', 'like', "%{$search}%")
+                        ->orWhere('nama_pekerjaan', 'like', "%{$search}%")
+                        ->orWhere('unit_kerja', 'like', "%{$search}%")
+                        ->orWhere('seksi', 'like', "%{$search}%");
+                }))
+                ->when($path !== '', fn ($query) => $query->where(function ($query) use ($path): void {
+                    if ($path === WorkshopHandover::PATH_CRITICAL) {
+                        $query->whereHas('latestQualityControlReport');
+                    } else {
+                        $query->whereDoesntHave('qualityControlReports');
+                    }
+                }))
+                ->latest('id')
+                ->paginate(10, ['*'], 'waiting_page')
+                ->withQueryString();
+
+            $history = new LengthAwarePaginator([], 0, 10, 1, [
+                'path' => $request->url(),
+                'pageName' => 'history_page',
+            ]);
+        }
 
         return view('admin.workshop-handover.index', [
             'waiting' => $waiting,
             'history' => $history,
-            'waitingCount' => $queue->count(),
+            'waitingCount' => $waitingCount,
             'historyCount' => $historyCount,
             'search' => $search,
             'path' => $path,
@@ -322,7 +342,7 @@ class WorkshopHandoverController extends Controller
             'userSignatureSource' => $this->privatePath($workshopHandover->user_signature_path),
             'workPackages' => $workshopHandover->order?->workPackages ?? collect(),
         ];
-        $pdfCache = app(\App\Services\Pdf\GeneratedPdfCache::class);
+        $pdfCache = app(GeneratedPdfCache::class);
         $revision = $pdfCache->workshopHandoverRevision(
             $workshopHandover,
             $data['photoSources'],
@@ -360,7 +380,7 @@ class WorkshopHandoverController extends Controller
 
     private function storePhoto(UploadedFile $photo, int $orderId): string
     {
-        return \App\Support\DocumentationImageStorage::store(
+        return DocumentationImageStorage::store(
             $photo,
             'workshop-handovers/'.$orderId.'/photos',
             'local',

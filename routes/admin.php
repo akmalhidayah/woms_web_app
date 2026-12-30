@@ -199,6 +199,10 @@ Route::middleware(['auth'])->group(function () {
             Route::get('pdf/gabungan', [WorkshopEfficiencyController::class, 'pdfCombined'])->name('pdf.combined');
         });
 
+    Route::get('admin/efficiency/export/excel', [WorkshopEfficiencyController::class, 'exportExcel'])
+        ->middleware(['role:admin', 'admin_menu:efisiensi_material_bekas'])
+        ->name('admin.efficiency.export.excel');
+
     Route::get('admin/laporan-harian', DailyReportController::class)
         ->middleware(['role:admin', 'admin_menu:daily_report'])
         ->name('admin.daily-report.index');

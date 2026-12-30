@@ -9,7 +9,7 @@
 <html lang="id">
 <head>
     <meta charset="UTF-8">
-    <title>Laporan Pemakaian Consumable Bengkel Bulanan - {{ $recap['period_label'] }}</title>
+    <title>Laporan Pemakaian Consumable Bengkel {{ $month === 0 ? 'Tahunan' : 'Bulanan' }} - {{ $recap['period_label'] }}</title>
     <style>
         @page { margin: 13mm 12mm; }
         body { font-family: DejaVu Sans, Arial, sans-serif; font-size: 9px; color: #0f172a; }
@@ -55,7 +55,7 @@
         </table>
     </div>
 
-    <div class="doc-title">LAPORAN PEMAKAIAN CONSUMABLE BENGKEL BULANAN</div>
+    <div class="doc-title">LAPORAN PEMAKAIAN CONSUMABLE BENGKEL {{ $month === 0 ? 'TAHUNAN' : 'BULANAN' }}</div>
     <div class="doc-period">Periode: <strong>{{ $recap['period_label'] }}</strong></div>
 
     <div class="section-heading">I. Rekapitulasi Pemakaian Consumable per Barang</div>

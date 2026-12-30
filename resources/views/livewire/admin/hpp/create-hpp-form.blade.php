@@ -10,6 +10,8 @@
         bucketOptions: @js($bucketOptions),
         flowMatrix: @js($flowMatrix),
         initialState: @js($initialState),
+        requiresApprovalReset: @js($requiresApprovalReset),
+        initialRevisionReason: @js(old('revision_reason', '')),
     })"
     @hpp-total-updated.window="nilaiBucket = $event.detail.bucket"
     class="hpp-form-tomselect space-y-3"
@@ -83,13 +85,48 @@
         </div>
     </section>
 
-    <form method="POST" action="{{ $submitRoute }}" class="space-y-3">
+    @if ($requiresApprovalReset)
+        <div class="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-amber-900 shadow-sm">
+            <div class="flex items-start gap-3">
+                <span class="mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-100 text-amber-700 ring-1 ring-amber-200">
+                    <i data-lucide="alert-triangle" class="h-4 w-4"></i>
+                </span>
+                <div class="min-w-0 flex-1 space-y-1">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span class="text-[12px] font-bold text-amber-950">Perhatian: HPP Sudah Masuk Proses Approval</span>
+                        <span class="inline-flex items-center rounded-full bg-amber-200/80 px-2 py-0.5 text-[9px] font-semibold text-amber-900">
+                            {{ ($approvalResetSummary['current_status'] ?? null) === \App\Models\Hpp::STATUS_APPROVED ? 'Approved' : 'Proses Approval' }}
+                        </span>
+                    </div>
+                    <p class="text-[11px] leading-relaxed text-amber-800">
+                        Menyimpan perubahan pada HPP ini akan <strong>membatalkan seluruh tanda tangan yang sudah masuk</strong>, menghanguskan link approval sebelumnya, dan <strong>mengulang proses approval dari Step 1</strong> (atau mengembalikan HPP ke Draft jika Anda memilih Update Draft).
+                    </p>
+                    @if (($approvalResetSummary['signed_count'] ?? 0) > 0)
+                        <p class="text-[10px] font-medium text-amber-900">
+                            Status TTD saat ini: {{ $approvalResetSummary['signed_count'] }} dari {{ $approvalResetSummary['step_count'] }} step sudah ditandatangani ({{ $approvalResetSummary['signed_labels'] }}).
+                        </p>
+                    @else
+                        <p class="text-[10px] font-medium text-amber-900">
+                            Proses approval sedang berjalan ({{ $approvalResetSummary['step_count'] }} step) dan belum ada tanda tangan yang masuk.
+                        </p>
+                    @endif
+                </div>
+            </div>
+        </div>
+    @endif
+
+    <form method="POST" action="{{ $submitRoute }}" x-ref="hppMainForm" @submit="handleFormSubmit($event)" class="space-y-3">
         @csrf
         @if ($isEdit)
             @method('PUT')
         @endif
         @if ($isPkmDraft && $isEdit)
             <input type="hidden" name="hpp_updated_at" value="{{ $hpp->getRawOriginal('updated_at') }}">
+        @endif
+        @if ($requiresApprovalReset)
+            <input type="hidden" name="confirm_restart_approval" id="confirm_restart_approval" value="0">
+            <input type="hidden" name="revision_reason" id="hpp_revision_reason" value="{{ old('revision_reason', '') }}">
+            <input type="hidden" name="action" id="hpp_pending_action" value="" disabled>
         @endif
         <template x-for="(step, index) in approvalFlow" :key="`approval-flow-input-${index}-${step}`">
             <input type="hidden" name="approval_flow[]" :value="step">
@@ -446,6 +483,110 @@
             @endunless
         </div>
     </form>
+
+    @if ($requiresApprovalReset)
+        <div
+            x-show="showApprovalResetModal"
+            x-cloak
+            @keydown.escape.window="closeApprovalResetModal()"
+            class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-[1px]"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="hpp-approval-reset-modal-title"
+        >
+            <div
+                @click.outside="closeApprovalResetModal()"
+                class="w-full max-w-lg overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl"
+            >
+                <div class="flex items-start gap-3 border-b border-slate-100 bg-amber-50/80 px-6 py-4">
+                    <span class="mt-0.5 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-700 ring-1 ring-amber-200">
+                        <i data-lucide="alert-triangle" class="h-5 w-5"></i>
+                    </span>
+                    <div class="min-w-0 flex-1">
+                        <h3 id="hpp-approval-reset-modal-title" class="text-sm font-bold text-slate-900">
+                            Konfirmasi Mulai Ulang Approval HPP
+                        </h3>
+                        <p class="mt-0.5 text-xs text-slate-600">
+                            Pastikan Anda memahami dampak perubahan sebelum menyimpan revisi HPP ini.
+                        </p>
+                    </div>
+                </div>
+
+                <div class="space-y-4 px-6 py-5 text-xs text-slate-700">
+                    <div class="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 space-y-1.5">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Status Approval Saat Ini</span>
+                            <span class="inline-flex items-center rounded-full px-2.5 py-0.5 text-[10px] font-semibold {{ ($approvalResetSummary['current_status'] ?? null) === \App\Models\Hpp::STATUS_APPROVED ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800' }}">
+                                {{ ($approvalResetSummary['current_status'] ?? null) === \App\Models\Hpp::STATUS_APPROVED ? 'Approved' : 'Proses Approval' }}
+                            </span>
+                        </div>
+                        @if (($approvalResetSummary['signed_count'] ?? 0) > 0)
+                            <p class="leading-relaxed text-slate-800">
+                                <strong>{{ $approvalResetSummary['signed_count'] }} dari {{ $approvalResetSummary['step_count'] }} step</strong> sudah ditandatangani:
+                                <span class="font-medium text-slate-900">{{ $approvalResetSummary['signed_labels'] }}</span>.
+                            </p>
+                        @else
+                            <p class="leading-relaxed text-slate-800">
+                                Proses approval sedang berjalan (<strong>{{ $approvalResetSummary['step_count'] }} step</strong>) dan belum ada tanda tangan yang masuk. Link approval aktif saat ini akan diperbarui.
+                            </p>
+                        @endif
+                    </div>
+
+                    <div
+                        class="rounded-xl border px-4 py-3 leading-relaxed"
+                        :class="pendingSubmitAction === 'draft' ? 'border-slate-200 bg-slate-50 text-slate-700' : 'border-amber-200 bg-amber-50 text-amber-900'"
+                    >
+                        <div class="font-semibold" x-text="pendingSubmitAction === 'draft' ? 'Dampak Tarik ke Draft (Update Draft):' : 'Dampak Simpan & Submit Ulang (Update & Submit):'"></div>
+                        <p class="mt-1" x-show="pendingSubmitAction === 'submit'">
+                            Semua tanda tangan lama akan dibatalkan, link approval lama hangus, dan email/link approval baru akan dikirim ulang mulai dari <strong>Step 1</strong>.
+                        </p>
+                        <p class="mt-1" x-show="pendingSubmitAction === 'draft'">
+                            Semua tanda tangan lama akan dibatalkan, link approval lama hangus, dan HPP akan dikembalikan ke status <strong>Draft</strong> tanpa mengirim email approval.
+                        </p>
+                    </div>
+
+                    <div class="space-y-1.5">
+                        <div class="flex items-center justify-between gap-2">
+                            <label for="hpp_revision_reason_modal" class="text-[11px] font-semibold text-slate-700">
+                                Alasan Revisi <span class="font-normal text-slate-400">(Opsional)</span>
+                            </label>
+                            <span class="text-[10px] text-slate-400" x-text="`${(revisionReason || '').length}/500`"></span>
+                        </div>
+                        <textarea
+                            id="hpp_revision_reason_modal"
+                            rows="3"
+                            maxlength="500"
+                            x-model="revisionReason"
+                            placeholder="Contoh: Koreksi volume item material / penyesuaian harga satuan sesuai scope terbaru."
+                            class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs text-slate-800 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100"
+                        ></textarea>
+                        <p class="text-[10px] text-slate-500">Alasan ini akan dicatat pada riwayat audit rollback approval.</p>
+                    </div>
+                </div>
+
+                <div class="flex items-center justify-end gap-2.5 border-t border-slate-100 bg-slate-50/70 px-6 py-4">
+                    <button
+                        type="button"
+                        @click="closeApprovalResetModal()"
+                        :disabled="isSubmittingReset"
+                        class="inline-flex items-center rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                        Batal
+                    </button>
+                    <button
+                        type="button"
+                        @click="confirmApprovalResetSubmit()"
+                        :disabled="isSubmittingReset"
+                        class="inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold text-white shadow-sm transition disabled:cursor-not-allowed disabled:opacity-60"
+                        :class="pendingSubmitAction === 'draft' ? 'bg-slate-700 hover:bg-slate-800' : 'bg-amber-600 hover:bg-amber-700'"
+                    >
+                        <span x-show="! isSubmittingReset" x-text="pendingSubmitAction === 'draft' ? 'Ya, Tarik ke Draft' : 'Ya, Simpan & Ulang Approval'"></span>
+                        <span x-show="isSubmittingReset">Menyimpan...</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    @endif
 </div>
 
 <script>
@@ -475,6 +616,11 @@
             approvalFlow: [],
             approvalSignerPreview: config.initialState.approvalSignerPreview ?? {},
             canReorderApprovalFlow: Boolean(config.initialState.canReorderApprovalFlow ?? true),
+            requiresApprovalReset: Boolean(config.requiresApprovalReset ?? false),
+            showApprovalResetModal: false,
+            pendingSubmitAction: 'submit',
+            revisionReason: String(config.initialRevisionReason ?? ''),
+            isSubmittingReset: false,
             specialAreaResetNotice: '',
             draggedApprovalIndex: null,
             init() {
@@ -710,6 +856,60 @@
             },
             endApprovalDrag() {
                 this.draggedApprovalIndex = null;
+            },
+            handleFormSubmit(event) {
+                if (! this.requiresApprovalReset) {
+                    return;
+                }
+
+                const confirmInput = document.getElementById('confirm_restart_approval');
+                if (confirmInput && confirmInput.value === '1') {
+                    return;
+                }
+
+                event.preventDefault();
+
+                const submitterValue = event.submitter?.name === 'action' && event.submitter?.value
+                    ? event.submitter.value
+                    : 'submit';
+
+                this.pendingSubmitAction = submitterValue === 'draft' ? 'draft' : 'submit';
+                this.isSubmittingReset = false;
+                this.showApprovalResetModal = true;
+                this.refreshApprovalIcons();
+            },
+            closeApprovalResetModal() {
+                if (this.isSubmittingReset) {
+                    return;
+                }
+
+                this.showApprovalResetModal = false;
+            },
+            confirmApprovalResetSubmit() {
+                if (this.isSubmittingReset) {
+                    return;
+                }
+
+                this.isSubmittingReset = true;
+
+                const confirmInput = document.getElementById('confirm_restart_approval');
+                const reasonInput = document.getElementById('hpp_revision_reason');
+                const pendingActionInput = document.getElementById('hpp_pending_action');
+
+                if (confirmInput) {
+                    confirmInput.value = '1';
+                }
+
+                if (reasonInput) {
+                    reasonInput.value = String(this.revisionReason ?? '').trim();
+                }
+
+                if (pendingActionInput) {
+                    pendingActionInput.disabled = false;
+                    pendingActionInput.value = this.pendingSubmitAction || 'submit';
+                }
+
+                this.$refs.hppMainForm?.submit();
             },
             refreshApprovalIcons() {
                 this.$nextTick(() => window.lucide?.createIcons());

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\EquipmentInspectionApproval;
 use App\Models\HppSignature;
 use App\Models\InitialWorkSignature;
 use App\Models\LhppBastSignature;
@@ -45,6 +46,11 @@ class UserPanelController extends Controller
             ->paginate(10)
             ->withQueryString();
 
+        $roleCounts = User::query()
+            ->selectRaw('role, COUNT(*) as total')
+            ->groupBy('role')
+            ->pluck('total', 'role');
+
         return view('admin.user-panel.index', [
             'users' => $users,
             'role' => $role,
@@ -53,7 +59,7 @@ class UserPanelController extends Controller
             'adminRoleOptions' => User::adminRoleOptions(),
             'defaultPassword' => self::DEFAULT_NEW_USER_PASSWORD,
             'summaryCounts' => collect(User::roleLabels())->mapWithKeys(
-                fn (string $label, string $value) => [$value => User::where('role', $value)->count()]
+                fn (string $label, string $value): array => [$value => (int) ($roleCounts[$value] ?? 0)]
             ),
             'initialCreateModal' => [
                 'open' => session('user_panel_modal') === 'create',
@@ -157,8 +163,8 @@ class UserPanelController extends Controller
         $validated = $validator->validated();
         $newRole = $validated['role'];
 
-        if ($newRole !== $user->role && \App\Models\EquipmentInspectionApproval::query()->where('signer_user_id', $user->id)
-            ->whereIn('status', [\App\Models\EquipmentInspectionApproval::LOCKED, \App\Models\EquipmentInspectionApproval::PENDING])->exists()) {
+        if ($newRole !== $user->role && EquipmentInspectionApproval::query()->where('signer_user_id', $user->id)
+            ->whereIn('status', [EquipmentInspectionApproval::LOCKED, EquipmentInspectionApproval::PENDING])->exists()) {
             return redirect()->route('admin.user-panel.index', $returnTo)
                 ->with('error', 'Role tidak dapat diubah selama akun masih berada dalam alur approval Inspeksi Peralatan.');
         }
@@ -253,7 +259,7 @@ class UserPanelController extends Controller
             'HPP' => HppSignature::class,
             'Initial Work' => InitialWorkSignature::class,
             'Quality Control' => QualityControlSignature::class,
-            'Inspeksi Peralatan' => \App\Models\EquipmentInspectionApproval::class,
+            'Inspeksi Peralatan' => EquipmentInspectionApproval::class,
             'BAST' => LhppBastSignature::class,
         ];
 

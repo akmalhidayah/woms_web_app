@@ -514,6 +514,7 @@
                             <label class="eff-pill-filter">
                                 <span class="text-slate-500">BULAN:</span>
                                 <select name="month" onchange="this.form.submit()">
+                                    <option value="0" @selected($month === 0)>Setahun Penuh</option>
                                     @foreach ($monthOptions as $mNum => $mName)
                                         <option value="{{ $mNum }}" @selected($month === $mNum)>{{ $mName }}</option>
                                     @endforeach
@@ -544,7 +545,7 @@
 
                 <div class="flex flex-wrap items-center justify-between gap-4 border-t border-white/10 pt-3 xl:justify-end xl:border-t-0 xl:pt-0">
                     <div class="xl:border-r xl:border-white/15 xl:pr-4 xl:text-right">
-                        <div class="text-[10px] font-bold uppercase tracking-wider text-amber-300">EFISIENSI BERSIH ({{ strtoupper($monthOptions[$month] ?? $month) }} {{ $year }}):</div>
+                        <div class="text-[10px] font-bold uppercase tracking-wider text-amber-300">EFISIENSI BERSIH ({{ strtoupper($periodShortLabel ?? (($month === 0 ? 'Setahun Penuh' : ($monthOptions[$month] ?? $month)).' '.$year)) }}):</div>
                         <div class="mt-0.5 text-lg font-extrabold tracking-tight {{ $netSavingsHeader < 0 ? 'text-rose-300' : 'text-white' }} sm:text-xl">
                             {{ $netSavingsHeader < 0 ? '- Rp '.number_format(abs($netSavingsHeader), 0, ',', '.') : 'Rp '.number_format($netSavingsHeader, 0, ',', '.') }}
                         </div>

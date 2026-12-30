@@ -3,6 +3,7 @@
 namespace Tests\Feature\Admin;
 
 use App\Domain\Orders\Enums\OrderUserNoteStatus;
+use App\Exceptions\AppSheet\GoogleOAuthException;
 use App\Http\Controllers\Admin\WorkshopEfficiencyController;
 use App\Models\AdminRoleMenuAccess;
 use App\Models\Department;
@@ -653,5 +654,370 @@ class WorkshopEfficiencyTest extends TestCase
         $method = new ReflectionMethod($controller, 'resolveWorkshopManagerName');
 
         $this->assertSame('Manager Machine Workshop Asli', $method->invoke($controller));
+    }
+
+    public function test_efficiency_index_lazy_loads_data_per_active_tab(): void
+    {
+        $superAdmin = User::factory()->create([
+            'role' => User::ROLE_ADMIN,
+            'admin_role' => User::ADMIN_ROLE_SUPER_ADMIN,
+        ]);
+
+        $ref = WorkshopReferencePrice::query()->create([
+            'kode' => 'FAB-LAZY',
+            'kategori' => 'Plate Work',
+            'nama_item' => 'Fabrikasi Lazy Test',
+            'satuan' => 'Kg',
+            'harga_material' => 20000,
+            'harga_consumable' => 5000,
+            'harga_upah' => 5000,
+            'is_active' => true,
+        ]);
+
+        WorkshopConsumablePrice::query()->create([
+            'nama_barang' => 'KAWAT LAS LAZY',
+            'kategori' => 'Kawat Las',
+            'satuan' => 'Kg',
+            'harga_satuan' => 30000,
+            'is_active' => true,
+        ]);
+
+        ScrapMaterialUsage::query()->create([
+            'tanggal' => '2026-12-10',
+            'nomor_order' => '17059901',
+            'tipe_order' => ScrapMaterialUsage::TIPE_BENGKEL,
+            'sumber_material' => ScrapMaterialUsage::SUMBER_MATERIAL_BEKAS,
+            'nama_pekerjaan' => 'Lazy Test Job',
+            'reference_price_id' => $ref->id,
+            'kode_harga_snapshot' => $ref->kode,
+            'nama_material_bekas' => 'Plat 10mm',
+            'bentuk_material' => ScrapMaterialUsage::BENTUK_MANUAL,
+            'berat_kg' => 100.0,
+            'snapshot_harga_material' => 20000,
+            'snapshot_harga_consumable' => 5000,
+            'snapshot_harga_upah' => 5000,
+            'snapshot_harga_satuan_efektif' => 30000,
+            'total_penghematan' => 3000000,
+            'created_by' => $superAdmin->id,
+        ]);
+
+        WorkshopConsumableUsage::query()->create([
+            'tanggal' => '2026-12-10',
+            'nama_barang' => 'KAWAT LAS LAZY',
+            'kategori' => 'Kawat Las',
+            'satuan' => 'Kg',
+            'qty' => 5,
+            'harga_satuan' => 30000,
+            'total_biaya' => 150000,
+            'sumber' => WorkshopConsumableUsage::SUMBER_MANUAL,
+            'created_by' => $superAdmin->id,
+        ]);
+
+        // Dashboard tab: loads dashboard payload, skips scrap pagination, consumable rows, recap, and master lists
+        $dashRes = $this->actingAs($superAdmin)
+            ->get(route('admin.efficiency.index', ['tab' => 'dashboard', 'year' => 2026, 'month' => 12]))
+            ->assertOk();
+        $this->assertSame(2850000.0, (float) $dashRes->viewData('dashboard')['kpi']['net_savings_rp']);
+        $this->assertSame(0, $dashRes->viewData('scrapUsages')->total());
+        $this->assertSame([], $dashRes->viewData('recap'));
+        $this->assertCount(0, $dashRes->viewData('referencePrices'));
+        $this->assertSame(1, $dashRes->viewData('stats')['scrap_usages_count']);
+        $this->assertSame(1, $dashRes->viewData('stats')['consumable_usages_count']);
+
+        // Material Bekas tab: loads scrapUsages & reference prices, skips recap & consumable rows
+        $scrapRes = $this->actingAs($superAdmin)
+            ->get(route('admin.efficiency.index', ['tab' => 'material-bekas', 'year' => 2026, 'month' => 12]))
+            ->assertOk();
+        $this->assertSame(1, $scrapRes->viewData('scrapUsages')->total());
+        $this->assertSame(2850000.0, (float) $scrapRes->viewData('dashboard')['kpi']['net_savings_rp']);
+        $this->assertCount(1, $scrapRes->viewData('activeReferencePrices'));
+        $this->assertCount(0, $scrapRes->viewData('consumableGrouped'));
+        $this->assertSame([], $scrapRes->viewData('recap'));
+
+        // Consumable tab (grouped): loads grouped only, leaves detail paginator empty
+        $consGroupedRes = $this->actingAs($superAdmin)
+            ->get(route('admin.efficiency.index', ['tab' => 'consumable', 'year' => 2026, 'month' => 12, 'consumable_view' => 'grouped']))
+            ->assertOk();
+        $this->assertCount(1, $consGroupedRes->viewData('consumableGrouped'));
+        $this->assertSame(0, $consGroupedRes->viewData('consumableUsages')->total());
+        $this->assertSame(1, $consGroupedRes->viewData('consumableDetailCount'));
+
+        // Consumable tab (detail): loads detail paginator only, leaves grouped collection empty
+        $consDetailRes = $this->actingAs($superAdmin)
+            ->get(route('admin.efficiency.index', ['tab' => 'consumable', 'year' => 2026, 'month' => 12, 'consumable_view' => 'detail']))
+            ->assertOk();
+        $this->assertSame(1, $consDetailRes->viewData('consumableUsages')->total());
+        $this->assertCount(0, $consDetailRes->viewData('consumableGrouped'));
+        $this->assertSame(1, $consDetailRes->viewData('consumableGroupedCount'));
+
+        // Rekap & PDF tab: loads recap only
+        $recapRes = $this->actingAs($superAdmin)
+            ->get(route('admin.efficiency.index', ['tab' => 'rekap-pdf', 'year' => 2026, 'month' => 12]))
+            ->assertOk();
+        $this->assertNotEmpty($recapRes->viewData('recap'));
+        $this->assertSame(0, $recapRes->viewData('scrapUsages')->total());
+        $this->assertCount(0, $recapRes->viewData('referencePrices'));
+
+        // Master Harga tab: loads master tables only
+        $masterRes = $this->actingAs($superAdmin)
+            ->get(route('admin.efficiency.index', ['tab' => 'master-harga', 'year' => 2026, 'month' => 12]))
+            ->assertOk();
+        $this->assertCount(1, $masterRes->viewData('referencePrices'));
+        $this->assertCount(1, $masterRes->viewData('consumablePrices'));
+        $this->assertSame(0, $masterRes->viewData('scrapUsages')->total());
+    }
+
+    public function test_yearly_mode_month_zero_aggregates_full_year_for_html_pdfs_and_excel_export(): void
+    {
+        $superAdmin = User::factory()->create([
+            'role' => User::ROLE_ADMIN,
+            'admin_role' => User::ADMIN_ROLE_SUPER_ADMIN,
+        ]);
+
+        // Month 1 & Month 6 entries in 2026 (plus an entry in 2025 that must be excluded)
+        ScrapMaterialUsage::query()->create([
+            'tanggal' => '2026-01-15',
+            'nomor_order' => '17060001',
+            'tipe_order' => ScrapMaterialUsage::TIPE_BENGKEL,
+            'sumber_material' => ScrapMaterialUsage::SUMBER_MATERIAL_BEKAS,
+            'nama_pekerjaan' => 'Job Januari 2026',
+            'nama_material_bekas' => 'Plat MS Jan',
+            'bentuk_material' => ScrapMaterialUsage::BENTUK_MANUAL,
+            'berat_kg' => 100,
+            'snapshot_harga_material' => 20000,
+            'snapshot_harga_consumable' => 5000,
+            'snapshot_harga_upah' => 5000,
+            'snapshot_harga_satuan_efektif' => 30000,
+            'total_penghematan' => 3000000,
+            'created_by' => $superAdmin->id,
+        ]);
+
+        ScrapMaterialUsage::query()->create([
+            'tanggal' => '2026-06-20',
+            'nomor_order' => '17060002',
+            'tipe_order' => ScrapMaterialUsage::TIPE_JASA,
+            'sumber_material' => ScrapMaterialUsage::SUMBER_MATERIAL_BEKAS,
+            'nama_pekerjaan' => 'Job Juni 2026',
+            'nama_material_bekas' => 'Plat WP Jun',
+            'bentuk_material' => ScrapMaterialUsage::BENTUK_MANUAL,
+            'berat_kg' => 50,
+            'snapshot_harga_material' => 40000,
+            'snapshot_harga_consumable' => 0,
+            'snapshot_harga_upah' => 0,
+            'snapshot_harga_satuan_efektif' => 40000,
+            'total_penghematan' => 2000000,
+            'created_by' => $superAdmin->id,
+        ]);
+
+        ScrapMaterialUsage::query()->create([
+            'tanggal' => '2025-12-20',
+            'nomor_order' => '17059999',
+            'tipe_order' => ScrapMaterialUsage::TIPE_BENGKEL,
+            'sumber_material' => ScrapMaterialUsage::SUMBER_MATERIAL_BEKAS,
+            'nama_pekerjaan' => 'Job Tahun Lalu',
+            'nama_material_bekas' => 'Plat 2025',
+            'bentuk_material' => ScrapMaterialUsage::BENTUK_MANUAL,
+            'berat_kg' => 200,
+            'snapshot_harga_material' => 10000,
+            'snapshot_harga_consumable' => 0,
+            'snapshot_harga_upah' => 0,
+            'snapshot_harga_satuan_efektif' => 10000,
+            'total_penghematan' => 2000000,
+            'created_by' => $superAdmin->id,
+        ]);
+
+        WorkshopConsumableUsage::query()->create([
+            'tanggal' => '2026-02-10',
+            'nama_barang' => 'OXIGEN',
+            'kategori' => 'Gas Las',
+            'satuan' => 'Tbg',
+            'qty' => 2,
+            'harga_satuan' => 150000,
+            'total_biaya' => 300000,
+            'sumber' => WorkshopConsumableUsage::SUMBER_MANUAL,
+            'created_by' => $superAdmin->id,
+        ]);
+
+        WorkshopOsLaborCost::query()->create([
+            'year' => 2026,
+            'month' => 1,
+            'jumlah_personil' => 10,
+            'gaji_pokok_per_personil' => 100000,
+            'total_gaji_pokok' => 1000000,
+            'lembur_fabrikasi' => 100000,
+            'lembur_refurbish' => 0,
+            'total_biaya_os' => 1100000,
+        ]);
+
+        WorkshopOsLaborCost::query()->create([
+            'year' => 2026,
+            'month' => 6,
+            'jumlah_personil' => 10,
+            'gaji_pokok_per_personil' => 100000,
+            'total_gaji_pokok' => 1000000,
+            'lembur_fabrikasi' => 0,
+            'lembur_refurbish' => 100000,
+            'total_biaya_os' => 1100000,
+        ]);
+
+        // Rekap tab with month=0: Potensi 5.000.000 - (OS 2.200.000 + Consumable 300.000) = 2.500.000
+        $rekapRes = $this->actingAs($superAdmin)
+            ->get(route('admin.efficiency.index', ['tab' => 'rekap-pdf', 'year' => 2026, 'month' => 0]))
+            ->assertOk()
+            ->assertSee('Tahun 2026 (Januari – Desember)')
+            ->assertSee('Setahun Penuh')
+            ->assertSee('Export Excel (.xlsx)')
+            ->assertSee('17060001')
+            ->assertSee('17060002')
+            ->assertDontSee('17059999');
+
+        $totals = $rekapRes->viewData('recap')['totals'];
+        $this->assertSame(5000000.0, (float) $totals['scrap_total_rp']);
+        $this->assertSame(2200000.0, (float) $totals['os_total_rp']);
+        $this->assertSame(300000.0, (float) $totals['consumable_total_rp']);
+        $this->assertSame(2500000.0, (float) $totals['net_efficiency_rp']);
+
+        // Dashboard & Consumable tabs also work smoothly in month=0
+        $this->actingAs($superAdmin)
+            ->get(route('admin.efficiency.index', ['tab' => 'dashboard', 'year' => 2026, 'month' => 0]))
+            ->assertOk()
+            ->assertDontSee('0 2026');
+
+        $this->actingAs($superAdmin)
+            ->get(route('admin.efficiency.index', ['tab' => 'dashboard', 'year' => 2024, 'month' => 0]))
+            ->assertOk()
+            ->assertSee('Belum ada catatan pemakaian material pada periode Setahun Penuh 2024.')
+            ->assertDontSee('0 2024');
+
+        $this->actingAs($superAdmin)
+            ->get(route('admin.efficiency.index', ['tab' => 'material-bekas', 'year' => 2024, 'month' => 0]))
+            ->assertOk()
+            ->assertSee('Belum ada catatan pemakaian material pada periode Setahun Penuh 2024.')
+            ->assertDontSee('0 2024');
+
+        $this->actingAs($superAdmin)
+            ->get(route('admin.efficiency.index', ['tab' => 'consumable', 'year' => 2026, 'month' => 0]))
+            ->assertOk()
+            ->assertSee('Sync AppSheet dilakukan per bulan')
+            ->assertSee('Atur harga satuan sekaligus tersedia pada mode bulanan')
+            ->assertDontSee('Atur Harga Barang Consumable')
+            ->assertDontSee('0 2026');
+
+        // All 3 PDF endpoints support month=0 with -2026-tahunan.pdf filename
+        foreach ([
+            route('admin.efficiency.pdf.scrap', ['year' => 2026, 'month' => 0]),
+            route('admin.efficiency.pdf.consumable', ['year' => 2026, 'month' => 0]),
+            route('admin.efficiency.pdf.combined', ['year' => 2026, 'month' => 0]),
+        ] as $pdfUrl) {
+            $pdfRes = $this->actingAs($superAdmin)->get($pdfUrl);
+            $pdfRes->assertOk();
+            $this->assertStringContainsString('application/pdf', (string) $pdfRes->headers->get('Content-Type'));
+            $this->assertStringContainsString('-2026-tahunan.pdf', (string) $pdfRes->headers->get('Content-Disposition'));
+            $this->assertStringStartsWith('%PDF-', (string) $pdfRes->getContent());
+        }
+
+        // Export Excel (.xlsx) endpoint verification (HTTP 200, MIME type, valid ZIP with 3 worksheets)
+        $excelRes = $this->actingAs($superAdmin)
+            ->get(route('admin.efficiency.export.excel', ['year' => 2026, 'month' => 0]));
+
+        $excelRes->assertOk();
+        $this->assertStringContainsString(
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            (string) $excelRes->headers->get('Content-Type'),
+        );
+        $this->assertStringContainsString('laporan-efisiensi-bengkel-2026-tahunan.xlsx', (string) $excelRes->headers->get('Content-Disposition'));
+
+        $tmpZip = tempnam(sys_get_temp_dir(), 'test_eff_xlsx_');
+        file_put_contents($tmpZip, (string) $excelRes->getContent());
+
+        try {
+            $zip = new \ZipArchive;
+            $this->assertTrue($zip->open($tmpZip) === true);
+
+            foreach ([
+                '[Content_Types].xml',
+                '_rels/.rels',
+                'xl/workbook.xml',
+                'xl/_rels/workbook.xml.rels',
+                'xl/styles.xml',
+                'xl/worksheets/sheet1.xml',
+                'xl/worksheets/sheet2.xml',
+                'xl/worksheets/sheet3.xml',
+            ] as $requiredEntry) {
+                $this->assertNotFalse($zip->locateName($requiredEntry), "Missing OOXML entry: {$requiredEntry}");
+            }
+
+            $workbookXml = (string) $zip->getFromName('xl/workbook.xml');
+            $this->assertStringContainsString('Ringkasan Efisiensi', $workbookXml);
+            $this->assertStringContainsString('Material Bekas', $workbookXml);
+            $this->assertStringContainsString('Consumable &amp; Biaya OS', $workbookXml);
+
+            $sheet1 = (string) $zip->getFromName('xl/worksheets/sheet1.xml');
+            $this->assertStringContainsString('Tahun 2026 (Januari – Desember)', $sheet1);
+            $this->assertStringContainsString('2500000', $sheet1);
+
+            $sheet2 = (string) $zip->getFromName('xl/worksheets/sheet2.xml');
+            $this->assertStringContainsString('17060001', $sheet2);
+            $this->assertStringContainsString('17060002', $sheet2);
+
+            $sheet3 = (string) $zip->getFromName('xl/worksheets/sheet3.xml');
+            $this->assertStringContainsString('OXIGEN', $sheet3);
+            $this->assertStringContainsString('2200000', $sheet3);
+
+            $zip->close();
+        } finally {
+            @unlink($tmpZip);
+        }
+    }
+
+    public function test_artisan_sync_consumables_command_imports_data_and_handles_google_errors(): void
+    {
+        WorkshopConsumablePrice::query()->create([
+            'uid_appsheet' => 'SI00016766',
+            'nama_barang' => 'OXIGEN',
+            'kategori' => 'Gas Las',
+            'satuan' => 'Tbg',
+            'harga_satuan' => 125000,
+            'is_active' => true,
+        ]);
+
+        $mockReader = \Mockery::mock(GoogleSheetsReader::class);
+        $mockReader->shouldReceive('historyConsumable')
+            ->once()
+            ->andReturn([
+                [
+                    'INPUT DATE' => '18/12/2026 08:30:00',
+                    'UID' => 'SI00016766',
+                    'DESC.' => 'OXYGEN TABUNG',
+                    'CATEGORY' => 'Gas Las',
+                    'INPUT TYPE' => 'STOCK OUT',
+                    'QTY' => '3',
+                    'TUJUAN PENGGUNAAN' => 'Potong Plat',
+                    'JENIS PERMINTAAN' => 'Rutin',
+                    'INPUT BY' => 'Operator',
+                ],
+            ]);
+        $this->app->instance(GoogleSheetsReader::class, $mockReader);
+
+        $this->artisan('woms:sync-consumables', ['--year' => 2026, '--month' => 12])
+            ->expectsOutputToContain('imported=1, skipped_duplicate=0, imported_unpriced=0')
+            ->assertExitCode(0);
+
+        $this->assertDatabaseHas('workshop_consumable_usages', [
+            'uid_appsheet' => 'SI00016766',
+            'qty' => 3.000,
+            'total_biaya' => 375000.00,
+        ]);
+
+        // Error case: GoogleOAuthException returns FAILURE exit code
+        $failingReader = \Mockery::mock(GoogleSheetsReader::class);
+        $failingReader->shouldReceive('historyConsumable')
+            ->once()
+            ->andThrow(new GoogleOAuthException('Token Google kedaluwarsa.'));
+        $this->app->instance(GoogleSheetsReader::class, $failingReader);
+
+        $this->artisan('woms:sync-consumables', ['--year' => 2026, '--month' => 12])
+            ->expectsOutputToContain('Gagal sinkronisasi History Consumable')
+            ->assertExitCode(1);
     }
 }

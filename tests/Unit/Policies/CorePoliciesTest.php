@@ -2,6 +2,7 @@
 
 namespace Tests\Unit\Policies;
 
+use App\Models\BudgetVerification;
 use App\Models\Hpp;
 use App\Models\LhppBast;
 use App\Models\LhppBastSignature;
@@ -98,9 +99,44 @@ class CorePoliciesTest extends TestCase
         $draftHpp->update(['status' => Hpp::STATUS_APPROVED]);
         $draftHpp->refresh();
 
-        $this->assertTrue($policy->update($superAdmin, $draftHpp)->denied());
+        $this->assertTrue($policy->update($superAdmin, $draftHpp)->allowed());
         $this->assertTrue($policy->editDraft($superAdmin, $draftHpp)->denied());
         $this->assertTrue($policy->delete($superAdmin, $draftHpp)->denied());
+
+        BudgetVerification::query()->create([
+            'order_id' => $order->id,
+            'hpp_id' => $draftHpp->id,
+            'status_anggaran' => BudgetVerification::STATUS_AVAILABLE,
+            'kategori_item' => 'jasa',
+            'kategori_biaya' => 'pemeliharaan',
+            'created_by' => $superAdmin->id,
+        ]);
+        $draftHpp->refresh();
+
+        $downstreamDenied = $policy->update($superAdmin, $draftHpp);
+        $this->assertTrue($downstreamDenied->denied());
+        $this->assertSame(
+            'HPP tidak dapat diubah karena sudah masuk tahap Verifikasi Anggaran, Purchase Order, atau BAST/LHPP.',
+            $downstreamDenied->message(),
+        );
+
+        $rejectedOrder = $this->makeOrder($superAdmin, 'POLICY-HPP-002');
+        $rejectedHpp = Hpp::query()->create([
+            'order_id' => $rejectedOrder->id,
+            'nomor_order' => $rejectedOrder->nomor_order,
+            'nama_pekerjaan' => $rejectedOrder->nama_pekerjaan,
+            'unit_kerja' => $rejectedOrder->unit_kerja,
+            'kategori_pekerjaan' => 'Fabrikasi',
+            'area_pekerjaan' => 'Dalam',
+            'nilai_hpp_bucket' => 'under',
+            'total_keseluruhan' => 1000000,
+            'status' => Hpp::STATUS_REJECTED,
+            'created_by' => $superAdmin->id,
+        ]);
+
+        $rejectedDenied = $policy->update($superAdmin, $rejectedHpp);
+        $this->assertTrue($rejectedDenied->denied());
+        $this->assertSame('HPP dengan status ini tidak dapat diubah.', $rejectedDenied->message());
     }
 
     public function test_workshop_handover_policy_allows_recipient_and_authorized_admin_only(): void

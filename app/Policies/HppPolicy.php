@@ -11,7 +11,11 @@ class HppPolicy
     public function update(User $user, Hpp $hpp): Response
     {
         if (! $hpp->isEditable()) {
-            return Response::deny('HPP tidak dapat diubah setelah proses approval berjalan.');
+            if ($hpp->hasDownstreamProcess()) {
+                return Response::deny('HPP tidak dapat diubah karena sudah masuk tahap Verifikasi Anggaran, Purchase Order, atau BAST/LHPP.');
+            }
+
+            return Response::deny('HPP dengan status ini tidak dapat diubah.');
         }
 
         return Response::allow();

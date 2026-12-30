@@ -31,11 +31,35 @@
                             </span>
                         @endif
                     </div>
-                    <p class="mt-0.5 text-xs text-slate-500">Periode &amp; filter mengikuti bar di atas</p>
+                    <p class="mt-0.5 text-xs text-slate-500">Pilih bulan atau <strong>Setahun Penuh</strong> untuk cetak PDF maupun export Excel (.xlsx)</p>
                 </div>
             </div>
 
             <div class="flex flex-wrap items-center gap-2">
+                <form method="GET" action="{{ route('admin.efficiency.index') }}" class="flex flex-wrap items-center gap-1.5">
+                    <input type="hidden" name="tab" value="rekap-pdf">
+                    <input type="hidden" name="tipe" value="{{ $tipe }}">
+                    <input type="hidden" name="sumber" value="{{ $currentSumber }}">
+                    <select name="month" aria-label="Bulan Rekap" onchange="this.form.submit()" class="eff-select-input border border-slate-200 bg-white font-medium text-slate-700 focus:border-blue-500 focus:outline-none">
+                        <option value="0" @selected($month === 0)>Setahun Penuh</option>
+                        @foreach ($monthOptions as $mNum => $mName)
+                            <option value="{{ $mNum }}" @selected($month === $mNum)>{{ $mName }}</option>
+                        @endforeach
+                    </select>
+                    <select name="year" aria-label="Tahun Rekap" onchange="this.form.submit()" class="eff-select-input border border-slate-200 bg-white font-medium text-slate-700 focus:border-blue-500 focus:outline-none">
+                        @foreach ($yearOptions as $yOpt)
+                            <option value="{{ $yOpt }}" @selected($year === $yOpt)>{{ $yOpt }}</option>
+                        @endforeach
+                    </select>
+                </form>
+
+                <a
+                    href="{{ route('admin.efficiency.export.excel', ['year' => $year, 'month' => $month, 'tipe' => $tipe, 'sumber' => $currentSumber]) }}"
+                    class="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-800 shadow-xs transition hover:bg-emerald-100"
+                >
+                    <i data-lucide="file-spreadsheet" class="h-3.5 w-3.5 text-emerald-700"></i>
+                    Export Excel (.xlsx)
+                </a>
                 <a
                     href="{{ route('admin.efficiency.pdf.scrap', ['year' => $year, 'month' => $month, 'tipe' => $tipe, 'sumber' => $currentSumber]) }}"
                     target="_blank"
@@ -52,7 +76,7 @@
                     class="eff-btn-amber-outline inline-flex items-center gap-1.5 transition"
                 >
                     <i data-lucide="file-text" class="h-3.5 w-3.5 text-amber-600"></i>
-                    Cetak PDF Consumable Bengkel Bulanan
+                    Cetak PDF Consumable Bengkel {{ $month === 0 ? 'Tahunan' : 'Bulanan' }}
                 </a>
                 <a
                     href="{{ route('admin.efficiency.pdf.combined', ['year' => $year, 'month' => $month, 'tipe' => $tipe, 'sumber' => $currentSumber]) }}"
@@ -91,7 +115,11 @@
                         Rp {{ number_format($totals['os_total_rp'], 0, ',', '.') }}
                     </div>
                     <div class="mt-1 text-[11px] text-slate-500">
-                        {{ $osDetail['jumlah_personil'] }} Personil + Lembur Rp {{ number_format($osDetail['total_lembur'], 0, ',', '.') }}
+                        @if ($month === 0)
+                            {{ $osDetail['months_count'] ?? 0 }} Bulan · Lembur Rp {{ number_format($osDetail['total_lembur'], 0, ',', '.') }}
+                        @else
+                            {{ $osDetail['jumlah_personil'] }} Personil + Lembur Rp {{ number_format($osDetail['total_lembur'], 0, ',', '.') }}
+                        @endif
                     </div>
                 @else
                     <div class="mt-1 text-base font-extrabold text-amber-600">Biaya OS belum diinput</div>
@@ -100,7 +128,7 @@
             </div>
 
             <div class="eff-recap-cell bg-white sm:border-t sm:border-slate-200 lg:border-t-0">
-                <div class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Consumable Bulanan</div>
+                <div class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Consumable {{ $month === 0 ? 'Tahunan' : 'Bulanan' }}</div>
                 <div class="mt-1 text-lg font-extrabold tracking-tight text-amber-700 tabular-nums">
                     Rp {{ number_format($totals['consumable_total_rp'], 0, ',', '.') }}
                 </div>

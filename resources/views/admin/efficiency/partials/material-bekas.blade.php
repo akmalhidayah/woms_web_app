@@ -47,7 +47,7 @@
             }
         },
         form: {
-            tanggal: @js(sprintf('%04d-%02d-%02d', $year, $month, min((int) now()->day, 28))),
+            tanggal: @js($month > 0 ? sprintf('%04d-%02d-%02d', $year, $month, min((int) now()->day, 28)) : now()->format('Y-m-d')),
             order_id: '',
             nomor_order: '',
             tipe_order: 'bengkel',
@@ -325,6 +325,7 @@
                 <input type="hidden" name="tab" value="material-bekas">
 
                 <select name="month" aria-label="Bulan" class="eff-select-input border border-slate-200 bg-white font-medium text-slate-700 focus:border-blue-500 focus:outline-none">
+                    <option value="0" @selected($month === 0)>Setahun Penuh</option>
                     @foreach ($monthOptions as $mNum => $mName)
                         <option value="{{ $mNum }}" @selected($month === $mNum)>{{ $mName }}</option>
                     @endforeach
@@ -493,7 +494,7 @@
                     @empty
                         <tr>
                             <td colspan="8" class="py-10 text-center text-xs text-slate-500">
-                                Belum ada catatan pemakaian material pada periode {{ $monthOptions[$month] ?? $month }} {{ $year }}.
+                                Belum ada catatan pemakaian material pada periode {{ $periodShortLabel ?? ((int) $month === 0 ? 'Setahun Penuh '.$year : (($monthOptions[$month] ?? $month).' '.$year)) }}.
                             </td>
                         </tr>
                     @endforelse

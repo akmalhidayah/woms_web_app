@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Services\Approvals\ApprovalNotificationService;
 use App\Services\Approvals\ApprovalSignatureRollbackService;
 use App\Services\Approvals\BulkApprovalNotificationService;
+use App\Services\Pdf\GeneratedPdfCache;
 use App\Services\Pkm\BastDeletionService;
 use App\Services\Pkm\BastPdfAttachmentService;
 use App\Support\BastApprovalSignatureBuilder;
@@ -254,15 +255,19 @@ class LhppController extends Controller
                 ->paginate(10)
                 ->withQueryString();
 
+            $approvalReassignmentUsers = in_array($activeTab, [BastIndexTabs::TAB_APPROVED, BastIndexTabs::TAB_HISTORY], true)
+                ? collect()
+                : User::query()
+                    ->orderBy('name')
+                    ->get(['id', 'name', 'email', 'role', 'nomor_hp']);
+
             return view('admin.lhpp.index', [
                 'search' => $search,
                 'activeTab' => $activeTab,
                 'tabOptions' => $this->indexTabs->options(BastIndexTabs::CONTEXT_ADMIN),
                 'tabCounts' => $this->indexTabs->counts(BastIndexTabs::CONTEXT_ADMIN),
                 'lhpps' => $lhpps,
-                'approvalReassignmentUsers' => User::query()
-                    ->orderBy('name')
-                    ->get(['id', 'name', 'email', 'role', 'nomor_hp']),
+                'approvalReassignmentUsers' => $approvalReassignmentUsers,
             ]);
         } catch (Throwable $exception) {
             Log::error('Failed to load admin BAST index page.', [
@@ -400,7 +405,7 @@ class LhppController extends Controller
                 : null;
             $hppSignedSource = $attachedHpp ? $this->finalSignedMergeSource($attachedHpp) : null;
 
-            $pdfCache = app(\App\Services\Pdf\GeneratedPdfCache::class);
+            $pdfCache = app(GeneratedPdfCache::class);
             $bundleRevision = hash('sha256', serialize([
                 1,
                 $pdfCache->bastSingleRevision($lhpp),

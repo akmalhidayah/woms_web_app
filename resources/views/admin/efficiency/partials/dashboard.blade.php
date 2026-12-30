@@ -616,7 +616,7 @@
                     @empty
                         <tr>
                             <td colspan="6" class="px-4 py-8 text-center text-slate-500">
-                                Belum ada catatan pemakaian material pada periode {{ $monthOptions[$month] ?? $month }} {{ $year }}.
+                                Belum ada catatan pemakaian material pada periode {{ $periodShortLabel ?? ((int) $month === 0 ? 'Setahun Penuh '.$year : (($monthOptions[$month] ?? $month).' '.$year)) }}.
                             </td>
                         </tr>
                     @endforelse

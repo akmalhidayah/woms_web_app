@@ -13,6 +13,9 @@ use App\Models\WorkshopConsumablePrice;
 use App\Models\WorkshopConsumableUsage;
 use App\Models\WorkshopOsLaborCost;
 use App\Models\WorkshopReferencePrice;
+use App\Services\AppSheet\GoogleDriveMediaService;
+use App\Services\AppSheet\GoogleOAuthService;
+use App\Services\AppSheet\GoogleSheetsReader;
 use App\Services\WorkshopEfficiency\HistoryConsumableSyncService;
 use App\Services\WorkshopEfficiency\ScrapWeightCalculator;
 use App\Services\WorkshopEfficiency\WorkshopEfficiencyAnalyticsService;
@@ -24,9 +27,11 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
+use Throwable;
 
 class WorkshopEfficiencyController extends Controller
 {
@@ -43,6 +48,9 @@ class WorkshopEfficiencyController extends Controller
         private readonly HistoryConsumableSyncService $syncService,
         private readonly WorkshopEfficiencyAnalyticsService $analyticsService,
         private readonly WorkshopEfficiencyExcelExporter $excelExporter,
+        private readonly GoogleOAuthService $googleOAuth,
+        private readonly GoogleSheetsReader $googleSheetsReader,
+        private readonly GoogleDriveMediaService $googleDriveMedia,
     ) {}
 
     public function index(Request $request): View
@@ -132,6 +140,7 @@ class WorkshopEfficiencyController extends Controller
         // Lazy-load query berat HANYA untuk tab aktif
         if ($activeTab === 'dashboard') {
             $dashboard = $this->analyticsService->buildDashboardPayload($year, $month, $tipe, $sumber);
+            $dashboard['top_consumables'] = $this->attachTopConsumableThumbnails($dashboard['top_consumables'] ?? []);
         } elseif ($activeTab === 'material-bekas') {
             $heroKpi = $this->analyticsService->buildHeroKpiSummary($year, $month, $tipe, $sumber);
             $dashboard['kpi'] = $heroKpi;
@@ -1413,5 +1422,121 @@ class WorkshopEfficiencyController extends Controller
         }
 
         return '( ........................................ )';
+    }
+
+    /**
+     * Tarik URL thumbnail ringan (Google Drive proxy) khusus untuk item Top 5 Consumable
+     * (gabungan Top 5 versi Rp dan Top 5 versi Qty) pada Tab Dashboard.
+     *
+     * @param  list<array<string, mixed>>  $topConsumables
+     * @return list<array<string, mixed>>
+     */
+    private function attachTopConsumableThumbnails(array $topConsumables): array
+    {
+        if ($topConsumables === []) {
+            return [];
+        }
+
+        if (! $this->googleOAuth->isConnected() || ! $this->googleOAuth->hasDriveReadScope()) {
+            return $topConsumables;
+        }
+
+        $topRpKeys = collect($topConsumables)
+            ->sortByDesc(fn (array $item): float => (float) ($item['total_rp'] ?? 0))
+            ->take(5)
+            ->keys()
+            ->all();
+
+        $topQtyKeys = collect($topConsumables)
+            ->sortByDesc(fn (array $item): float => (float) ($item['total_qty'] ?? 0))
+            ->take(5)
+            ->keys()
+            ->all();
+
+        $candidateIndexes = array_flip(array_unique(array_merge($topRpKeys, $topQtyKeys)));
+        if ($candidateIndexes === []) {
+            return $topConsumables;
+        }
+
+        $imageMap = $this->resolveStockConsumableImageMap();
+        if ($imageMap['by_uid'] === [] && $imageMap['by_desc'] === []) {
+            return $topConsumables;
+        }
+
+        foreach ($topConsumables as $index => &$item) {
+            if (! isset($candidateIndexes[$index])) {
+                continue;
+            }
+
+            $uidKey = mb_strtoupper(trim((string) ($item['uid_appsheet'] ?? '')));
+            $descKey = mb_strtoupper(trim((string) ($item['nama_barang'] ?? '')));
+            $relativeImagePath = ($uidKey !== '' ? ($imageMap['by_uid'][$uidKey] ?? null) : null)
+                ?? ($descKey !== '' ? ($imageMap['by_desc'][$descKey] ?? null) : null);
+
+            if (! is_string($relativeImagePath) || trim($relativeImagePath) === '') {
+                continue;
+            }
+
+            try {
+                $item['image_url'] = $this->googleDriveMedia->mediaUrl(
+                    GoogleDriveMediaService::STOCK_COLLECTION,
+                    $relativeImagePath,
+                    GoogleDriveMediaService::VARIANT_THUMB,
+                );
+            } catch (Throwable) {
+                $item['image_url'] = null;
+            }
+        }
+        unset($item);
+
+        return $topConsumables;
+    }
+
+    /**
+     * @return array{by_uid: array<string, string>, by_desc: array<string, string>}
+     */
+    private function resolveStockConsumableImageMap(): array
+    {
+        $cacheKey = 'appsheet:stock-consumable-img-map:v1:'.sha1(
+            (string) config('services.google.spreadsheet_id', '').'|'.(string) config('services.google.stock_consumable_sheet', ''),
+        );
+
+        $cached = Cache::store()->get($cacheKey);
+        if (is_array($cached) && isset($cached['by_uid'], $cached['by_desc'])) {
+            return $cached;
+        }
+
+        try {
+            $rows = $this->googleSheetsReader->stockConsumable();
+        } catch (Throwable) {
+            return ['by_uid' => [], 'by_desc' => []];
+        }
+
+        $byUid = [];
+        $byDesc = [];
+
+        foreach ($rows as $row) {
+            $img = trim((string) ($row['IMG'] ?? ''));
+            if ($img === '') {
+                continue;
+            }
+
+            $isConsumableCategory = mb_strtoupper(trim((string) ($row['CATEGORY'] ?? ''))) === 'CONSUMABLE';
+            $uid = mb_strtoupper(trim((string) ($row['UID'] ?? '')));
+            $desc = mb_strtoupper(trim((string) ($row['DESC.'] ?? '')));
+
+            if ($uid !== '' && ($isConsumableCategory || ! isset($byUid[$uid]))) {
+                $byUid[$uid] = $img;
+            }
+
+            if ($desc !== '' && ($isConsumableCategory || ! isset($byDesc[$desc]))) {
+                $byDesc[$desc] = $img;
+            }
+        }
+
+        $map = ['by_uid' => $byUid, 'by_desc' => $byDesc];
+        Cache::store()->put($cacheKey, $map, 300);
+
+        return $map;
     }
 }

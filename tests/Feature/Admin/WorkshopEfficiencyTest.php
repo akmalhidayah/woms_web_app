@@ -16,10 +16,13 @@ use App\Models\WorkshopConsumablePrice;
 use App\Models\WorkshopConsumableUsage;
 use App\Models\WorkshopOsLaborCost;
 use App\Models\WorkshopReferencePrice;
+use App\Services\AppSheet\GoogleDriveMediaService;
+use App\Services\AppSheet\GoogleOAuthService;
 use App\Services\AppSheet\GoogleSheetsReader;
 use App\Services\WorkshopEfficiency\WorkshopEfficiencyAnalyticsService;
 use App\Support\AdminMenuPermissions;
 use App\Support\AdminMenuRegistry;
+use App\Support\AppSheet\GoogleDriveMedia;
 use Database\Seeders\WorkshopEfficiencyMasterSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Mockery\MockInterface;
@@ -1019,5 +1022,107 @@ class WorkshopEfficiencyTest extends TestCase
         $this->artisan('woms:sync-consumables', ['--year' => 2026, '--month' => 12])
             ->expectsOutputToContain('Gagal sinkronisasi History Consumable')
             ->assertExitCode(1);
+    }
+
+    public function test_dashboard_top_five_consumables_attach_appsheet_thumbnails_and_allow_efficiency_admin_media_access(): void
+    {
+        $efficiencyAdmin = User::factory()->create([
+            'role' => User::ROLE_ADMIN,
+            'admin_role' => User::ADMIN_ROLE_ADMIN,
+        ]);
+
+        AdminRoleMenuAccess::query()->create([
+            'admin_role' => User::ADMIN_ROLE_ADMIN,
+            'menu_key' => AdminMenuRegistry::MENU_EFISIENSI_MATERIAL_BEKAS,
+        ]);
+        app(AdminMenuPermissions::class)->forget();
+
+        WorkshopConsumableUsage::query()->create([
+            'tanggal' => '2026-12-10',
+            'uid_appsheet' => 'BMS-C88',
+            'nama_barang' => 'CUTTING TORCH (BLANDER POTONG)',
+            'kategori' => 'PERALATAN KHUSUS',
+            'satuan' => 'Pcs',
+            'qty' => 1,
+            'harga_satuan' => 250000,
+            'total_biaya' => 250000,
+            'sumber' => WorkshopConsumableUsage::SUMBER_HISTORY_CONSUMABLE,
+            'created_by' => $efficiencyAdmin->id,
+        ]);
+
+        WorkshopConsumableUsage::query()->create([
+            'tanggal' => '2026-12-11',
+            'uid_appsheet' => null,
+            'nama_barang' => 'METERAN 5M',
+            'kategori' => 'PERALATAN KHUSUS',
+            'satuan' => 'Pcs',
+            'qty' => 5,
+            'harga_satuan' => 20000,
+            'total_biaya' => 100000,
+            'sumber' => WorkshopConsumableUsage::SUMBER_MANUAL,
+            'created_by' => $efficiencyAdmin->id,
+        ]);
+
+        $mockOAuth = \Mockery::mock(GoogleOAuthService::class);
+        $mockOAuth->shouldReceive('isConnected')->andReturn(true);
+        $mockOAuth->shouldReceive('hasDriveReadScope')->andReturn(true);
+        $this->app->instance(GoogleOAuthService::class, $mockOAuth);
+
+        $mockReader = \Mockery::mock(GoogleSheetsReader::class);
+        $mockReader->shouldReceive('stockConsumable')->once()->andReturn([
+            [
+                'UID' => 'BMS-C88',
+                'DESC.' => 'CUTTING TORCH (BLANDER POTONG)',
+                'CATEGORY' => 'CONSUMABLE',
+                'IMG' => 'STOCK CONS BMS_Images/torch.jpg',
+            ],
+            [
+                'UID' => 'BMS-C01',
+                'DESC.' => 'METERAN 5M',
+                'CATEGORY' => 'CONSUMABLE',
+                'IMG' => 'STOCK CONS BMS_Images/meteran.jpg',
+            ],
+        ]);
+        $this->app->instance(GoogleSheetsReader::class, $mockReader);
+
+        $torchKey = str_repeat('1', 64);
+        $meteranKey = str_repeat('2', 64);
+        $torchUrl = route('admin.appsheet.media.show', ['key' => $torchKey]);
+        $meteranUrl = route('admin.appsheet.media.show', ['key' => $meteranKey]);
+
+        $mockMedia = \Mockery::mock(GoogleDriveMediaService::class);
+        $mockMedia->shouldReceive('mediaUrl')
+            ->once()
+            ->with(GoogleDriveMediaService::STOCK_COLLECTION, 'STOCK CONS BMS_Images/torch.jpg', GoogleDriveMediaService::VARIANT_THUMB)
+            ->andReturn($torchUrl);
+        $mockMedia->shouldReceive('mediaUrl')
+            ->once()
+            ->with(GoogleDriveMediaService::STOCK_COLLECTION, 'STOCK CONS BMS_Images/meteran.jpg', GoogleDriveMediaService::VARIANT_THUMB)
+            ->andReturn($meteranUrl);
+        $mockMedia->shouldReceive('media')
+            ->once()
+            ->with($torchKey)
+            ->andReturn(new GoogleDriveMedia('fake-jpg', 'image/jpeg'));
+        $this->app->instance(GoogleDriveMediaService::class, $mockMedia);
+
+        // Non-dashboard tab must NOT trigger stockConsumable lookup
+        $this->actingAs($efficiencyAdmin)
+            ->get(route('admin.efficiency.index', ['tab' => 'consumable', 'year' => 2026, 'month' => 12]))
+            ->assertOk();
+
+        // Dashboard tab resolves thumbnails for Top 5 consumables
+        $response = $this->actingAs($efficiencyAdmin)
+            ->get(route('admin.efficiency.index', ['tab' => 'dashboard', 'year' => 2026, 'month' => 12]))
+            ->assertOk();
+
+        $topConsumables = collect($response->viewData('dashboard')['top_consumables'])->keyBy('nama_barang');
+        $this->assertSame($torchUrl, $topConsumables['CUTTING TORCH (BLANDER POTONG)']['image_url']);
+        $this->assertSame($meteranUrl, $topConsumables['METERAN 5M']['image_url']);
+
+        // Admin with ONLY efisiensi_material_bekas access can fetch the proxied thumbnail image
+        $this->actingAs($efficiencyAdmin)
+            ->get($torchUrl)
+            ->assertOk()
+            ->assertHeader('Content-Type', 'image/jpeg');
     }
 }

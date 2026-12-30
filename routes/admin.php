@@ -130,10 +130,12 @@ Route::middleware(['auth'])->group(function () {
                     ->name('google.connect');
                 Route::get('google/callback', [GoogleOAuthController::class, 'callback'])
                     ->name('google.callback');
-                Route::get('media/{key}', [AppSheetMediaController::class, 'show'])
-                    ->where('key', '[a-f0-9]{64}')
-                    ->name('media.show');
             });
+
+            Route::get('media/{key}', [AppSheetMediaController::class, 'show'])
+                ->middleware('admin_menu:appsheet_history_consumable,appsheet_stock_consumable,daily_report,efisiensi_material_bekas')
+                ->where('key', '[a-f0-9]{64}')
+                ->name('media.show');
 
             Route::middleware('admin_menu:appsheet_history_consumable')->group(function () {
                 Route::get('history-consumable', [AppSheetController::class, 'historyConsumable'])

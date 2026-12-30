@@ -230,6 +230,7 @@ class WorkshopEfficiencyAnalyticsService
         $newMaterialRp = round((float) $newMaterialRows->sum(fn (ScrapMaterialUsage $item): float => (float) $item->total_penghematan), 2);
 
         $monthlyConsumables = WorkshopConsumableUsage::query()
+            ->with('consumablePrice:id,uid_appsheet')
             ->whereYear('tanggal', $year)
             ->when($month > 0, fn ($query) => $query->whereMonth('tanggal', $month))
             ->get();
@@ -275,13 +276,18 @@ class WorkshopEfficiencyAnalyticsService
             ->map(function (Collection $group): array {
                 /** @var WorkshopConsumableUsage $first */
                 $first = $group->first();
+                $uidAppsheet = $group
+                    ->map(fn (WorkshopConsumableUsage $row): string => trim((string) ($row->uid_appsheet ?: $row->consumablePrice?->uid_appsheet ?: '')))
+                    ->first(fn (string $uid): bool => $uid !== '') ?: null;
 
                 return [
                     'nama_barang' => $first->nama_barang,
+                    'uid_appsheet' => $uidAppsheet,
                     'kategori' => $first->kategori ?: 'Consumable',
                     'satuan' => $first->satuan ?: 'Pcs',
                     'total_rp' => round((float) $group->sum(fn (WorkshopConsumableUsage $row): float => (float) $row->total_biaya), 2),
                     'total_qty' => round((float) $group->sum(fn (WorkshopConsumableUsage $row): float => (float) $row->qty), 3),
+                    'image_url' => null,
                 ];
             })
             ->sortByDesc('total_rp')

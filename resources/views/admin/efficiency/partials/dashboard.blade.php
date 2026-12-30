@@ -475,6 +475,12 @@
                 x-data="{
                     metric: 'rp',
                     items: @js($topConsumables),
+                    failedImages: {},
+                    markImageFailed(url) {
+                        if (url) {
+                            this.failedImages[url] = true;
+                        }
+                    },
                     sortedItems() {
                         const key = this.metric === 'qty' ? 'total_qty' : 'total_rp';
                         return [...this.items]
@@ -532,16 +538,39 @@
                     </template>
 
                     <template x-for="(item, idx) in sortedItems()" :key="item.nama_barang + '-' + idx">
-                        <div class="space-y-1">
-                            <div class="flex items-center justify-between gap-2 text-[11px]">
-                                <span class="truncate font-semibold text-slate-800" x-text="(idx + 1) + '. ' + item.nama_barang"></span>
-                                <span class="shrink-0 font-extrabold text-slate-900" x-text="formatMetric(item)"></span>
+                        <div class="flex items-center gap-2.5">
+                            <div class="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-[#e8cc99]/90 bg-white/90">
+                                <template x-if="item.image_url && !failedImages[item.image_url]">
+                                    <img
+                                        :src="item.image_url"
+                                        :alt="item.nama_barang"
+                                        loading="lazy"
+                                        decoding="async"
+                                        referrerpolicy="no-referrer"
+                                        class="h-full w-full object-cover"
+                                        x-on:error="markImageFailed(item.image_url)"
+                                    >
+                                </template>
+                                <template x-if="!item.image_url || failedImages[item.image_url]">
+                                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="h-4 w-4 text-[#9c6b24]/55" aria-hidden="true">
+                                        <path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z" />
+                                        <path d="M12 22V12" />
+                                        <path d="m3.3 7 7.703 4.734a2 2 0 0 0 1.994 0L20.7 7" />
+                                    </svg>
+                                </template>
                             </div>
-                            <div class="h-1.5 w-full overflow-hidden rounded-full bg-[#9c6b24]/15">
-                                <div
-                                    class="h-full rounded-full bg-[#7c8a9e] transition-all duration-300"
-                                    :style="'width: ' + barWidth(item) + '%'"
-                                ></div>
+
+                            <div class="min-w-0 flex-1 space-y-1.5">
+                                <div class="flex items-center justify-between gap-2 text-[11px]">
+                                    <span class="truncate font-semibold text-slate-800" x-text="(idx + 1) + '. ' + item.nama_barang"></span>
+                                    <span class="shrink-0 font-extrabold text-slate-900" x-text="formatMetric(item)"></span>
+                                </div>
+                                <div class="h-1.5 w-full overflow-hidden rounded-full bg-[#9c6b24]/15">
+                                    <div
+                                        class="h-full rounded-full bg-[#7c8a9e] transition-all duration-300"
+                                        :style="'width: ' + barWidth(item) + '%'"
+                                    ></div>
+                                </div>
                             </div>
                         </div>
                     </template>

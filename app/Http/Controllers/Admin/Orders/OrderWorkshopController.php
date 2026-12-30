@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin\Orders;
 
 use App\Domain\Orders\Enums\OrderUserNoteStatus;
+use App\Http\Controllers\Admin\WorkshopEfficiencyController;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\Orders\StoreOrderRequest;
 use App\Http\Requests\Admin\Orders\UpdateOrderWorkshopRequest;
@@ -14,6 +15,7 @@ use App\Models\User;
 use App\Services\BengkelTasks\WorkshopOrderTaskSyncer;
 use App\Services\BengkelTasks\WorkshopStartService;
 use App\Services\BengkelTasks\WorkshopWorkPackageService;
+use App\Support\AdminMenuRegistry;
 use App\Support\WorkshopReadiness;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
@@ -76,6 +78,8 @@ class OrderWorkshopController extends Controller
                 'latestQualityControlReport.signatures',
                 'latestQualityControlReport.signatures.signer:id,name,email,nomor_hp',
             ])
+            ->withCount('scrapMaterialUsages')
+            ->withSum('scrapMaterialUsages', 'berat_kg')
             ->when(
                 $activeTab === 'history',
                 fn ($query) => $query->whereHas(
@@ -140,6 +144,7 @@ class OrderWorkshopController extends Controller
                     ->orderBy('name')
                     ->get(['id', 'name', 'email', 'role', 'nomor_hp']),
             'workshopReadiness' => $this->workshopReadiness,
+            ...WorkshopEfficiencyController::calculatorModalViewData($request->user()),
         ]);
     }
 
@@ -151,8 +156,13 @@ class OrderWorkshopController extends Controller
 
         try {
             $order = DB::transaction(function () use ($request, $validated, $isMaterialService, &$orderInserted): Order {
+                $orderPayload = collect($validated)->except(['pic_user', 'pelayanan_material'])->all();
+                if ($request->has('exclude_from_efficiency')) {
+                    $orderPayload['exclude_from_efficiency'] = $request->boolean('exclude_from_efficiency');
+                }
+
                 $order = Order::create([
-                    ...collect($validated)->except(['pic_user', 'pelayanan_material'])->all(),
+                    ...$orderPayload,
                     'biaya' => $validated['biaya'] ?? null,
                     'created_by' => $request->user()?->id,
                 ]);
@@ -193,19 +203,43 @@ class OrderWorkshopController extends Controller
             throw ValidationException::withMessages($errors);
         }
 
+        $shouldPromptEfficiency = ! $order->exclude_from_efficiency
+            && ! $order->scrapMaterialUsages()->exists()
+            && AdminMenuRegistry::canAccess($request->user(), AdminMenuRegistry::MENU_EFISIENSI_MATERIAL_BEKAS);
+
         if ($isMaterialService) {
-            return redirect()
-                ->route('admin.orders.workshop.index', ['search' => $order->nomor_order, 'tab' => 'history'])
+            $historyParams = ['search' => $order->nomor_order, 'tab' => 'history'];
+            $redirect = redirect()
+                ->route('admin.orders.workshop.index', $historyParams)
                 ->with('status', 'Order Pelayanan Material berhasil dibuat dan langsung masuk Riwayat.');
+
+            if ($shouldPromptEfficiency) {
+                $redirect->with(
+                    'efficiency_prompt_order',
+                    $order->buildEfficiencyModalPayload('bengkel', route('admin.orders.workshop.index', $historyParams, false)),
+                );
+            }
+
+            return $redirect;
         }
 
-        return redirect()
-            ->route('admin.orders.workshop.index', ['search' => $order->nomor_order])
+        $actionParams = ['search' => $order->nomor_order];
+        $redirect = redirect()
+            ->route('admin.orders.workshop.index', $actionParams)
             ->with('status', 'Order pekerjaan bengkel berhasil dibuat.')
             ->with('work_package_order', [
                 'nomor_order' => $order->nomor_order,
                 'url' => route('admin.orders.workshop.work-packages.index', $order),
             ]);
+
+        if ($shouldPromptEfficiency) {
+            $redirect->with(
+                'efficiency_prompt_order',
+                $order->buildEfficiencyModalPayload('bengkel', route('admin.orders.workshop.index', $actionParams, false)),
+            );
+        }
+
+        return $redirect;
     }
 
     public function update(UpdateOrderWorkshopRequest $request, Order $order): JsonResponse

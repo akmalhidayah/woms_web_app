@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin\Orders;
 
 use App\Domain\Orders\Enums\OrderDocumentType;
+use App\Http\Controllers\Admin\WorkshopEfficiencyController;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\Orders\StoreOrderDocumentRequest;
 use App\Models\Order;
@@ -28,7 +29,9 @@ class OrderDocumentController extends Controller
      */
     public function index(Order $order): View
     {
-        $order->load(['creator', 'documents.uploader', 'scopeOfWork.creator', 'orderWorkshop']);
+        $order->load(['creator', 'documents.uploader', 'scopeOfWork.creator', 'orderWorkshop'])
+            ->loadCount('scrapMaterialUsages')
+            ->loadSum('scrapMaterialUsages', 'berat_kg');
 
         $documentMap = $order->documents
             ->filter(fn ($document) => in_array($document->jenis_dokumen->value, ['abnormalitas', 'gambar_teknik'], true))
@@ -39,8 +42,10 @@ class OrderDocumentController extends Controller
             'documentMap' => $documentMap,
             'scopeOfWork' => $order->scopeOfWork,
             'returnUrl' => $this->returnUrl($order),
+            'efficiencyContext' => $order->isWorkshopOrder() ? 'bengkel' : 'jasa',
             'recentSignatureDataUrl' => app(RecentApprovalSignatureResolver::class)
                 ->latestFullSignatureForUser(request()->user()),
+            ...WorkshopEfficiencyController::calculatorModalViewData(request()->user()),
         ]);
     }
 

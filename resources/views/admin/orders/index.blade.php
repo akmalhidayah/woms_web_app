@@ -99,16 +99,18 @@
         $today = now()->format('Y-m-d');
     @endphp
 
-    @if (session('status'))
+    @if (session('status') && ! (($canManageEfficiency ?? false) && (session()->has('efficiency_prompt_order') || session()->has('efficiency_saved_notice'))))
         <div id="flash-success" data-message="{{ session('status') }}" class="hidden"></div>
     @endif
 
-    @if ($errors->any())
+    @if ($errors->any() && old('form_context') !== 'efficiency_scrap')
         <div id="flash-error" data-message="{{ implode(' • ', $errors->all()) }}" class="hidden"></div>
     @endif
 
     <div class="order-list-compact orders-index-compact woms-exec-page space-y-3.5">
         <div class="space-y-3.5">
+            @include('admin.orders.partials.efficiency-saved-notice')
+
             <section class="woms-exec-hero" aria-label="Header & Filter Order Pekerjaan Jasa">
                 <div class="flex flex-col gap-3.5 xl:flex-row xl:items-center xl:justify-between">
                     <div class="flex items-center gap-3.5">
@@ -497,10 +499,38 @@ $initialWorkFlowSummary = match (true) {
                                                         @endif
                                                     @endif
 
+                                                    @if (($canManageEfficiency ?? false) && $order->canShowEfficiencyAction('jasa'))
+                                                        @php
+                                                            $jasaScrapCount = (int) ($order->scrap_material_usages_count ?? 0);
+                                                            $jasaScrapKg = round((float) ($order->scrap_material_usages_sum_berat_kg ?? 0), 2);
+                                                            $jasaScrapTooltip = $jasaScrapCount > 0
+                                                                ? sprintf('Sudah tercatat %d item · %s Kg — klik untuk tambah material', $jasaScrapCount, number_format($jasaScrapKg, 2, ',', '.'))
+                                                                : 'Catat Efisiensi & Material Bekas';
+                                                        @endphp
+                                                        <button
+                                                            type="button"
+                                                            class="order-efficiency-trigger relative inline-flex h-7 w-7 items-center justify-center rounded-lg bg-teal-600 text-white shadow-sm transition hover:bg-teal-700"
+                                                            data-efficiency-order-id="{{ $order->id }}"
+                                                            data-efficiency-payload='@json($order->buildEfficiencyModalPayload('jasa', request()->getRequestUri()))'
+                                                            title="{{ $jasaScrapTooltip }}"
+                                                            aria-label="{{ $jasaScrapTooltip }}"
+                                                        >
+                                                            <i data-lucide="recycle" class="h-3 w-3"></i>
+                                                            @if ($jasaScrapCount > 0)
+                                                                <span class="pointer-events-none absolute -top-1 -right-1 inline-flex h-3.5 w-3.5 items-center justify-center rounded-full bg-emerald-500 text-white ring-2 ring-white">
+                                                                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" class="h-2 w-2" aria-hidden="true">
+                                                                        <path d="M20 6 9 17l-5-5" />
+                                                                    </svg>
+                                                                </span>
+                                                            @endif
+                                                        </button>
+                                                    @endif
+
                                                     <button
                                                         type="button"
                                                         class="edit-order-trigger inline-flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-600 text-white shadow-sm transition hover:bg-emerald-700"
                                                         data-action="{{ route('admin.orders.update', $order) }}"
+                                                        data-order-id="{{ $order->id }}"
                                                         data-order-key="{{ $order->getRouteKey() }}"
                                                         data-nomor-order="{{ $order->nomor_order }}"
                                                         data-notifikasi="{{ $order->notifikasi }}"
@@ -512,6 +542,7 @@ $initialWorkFlowSummary = match (true) {
                                                         data-catatan-status="{{ $currentNoteStatus }}"
                                                         data-catatan="{{ $order->catatan }}"
                                                         data-tanggal-order="{{ optional($order->tanggal_order)->format('Y-m-d') }}"
+                                                        data-exclude-from-efficiency="{{ $order->exclude_from_efficiency ? '1' : '0' }}"
                                                         title="Edit"
                                                     >
                                                         <i data-lucide="pencil" class="h-3 w-3"></i>
@@ -862,6 +893,20 @@ $initialWorkFlowSummary = match (true) {
                             <textarea id="editCatatanTextarea" rows="3" placeholder="Catatan (opsional)" class="hidden w-full rounded-lg border border-slate-400 px-4 py-3 text-sm focus:border-blue-500 focus:outline-none"></textarea>
                             <input type="hidden" name="catatan" id="editCatatan" value="{{ old('form_context') === 'edit' ? old('catatan') : '' }}">
                         </div>
+                    </div>
+                    <div class="md:col-span-2">
+                        <label for="editExcludeFromEfficiency" class="flex cursor-pointer items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs font-medium text-slate-700 transition hover:bg-slate-100/70">
+                            <input type="hidden" name="exclude_from_efficiency" value="0">
+                            <input
+                                id="editExcludeFromEfficiency"
+                                name="exclude_from_efficiency"
+                                type="checkbox"
+                                value="1"
+                                class="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                                @checked(old('form_context') === 'edit' && (bool) old('exclude_from_efficiency'))
+                            >
+                            <span>Order ini pakai material baru (sembunyikan ikon efisiensi)</span>
+                        </label>
                     </div>
                 </div>
 
@@ -1401,8 +1446,21 @@ $initialWorkFlowSummary = match (true) {
                         { allowLegacy: true }
                     );
                     syncModalNoteField('edit', button.dataset.catatanStatus || 'pending', button.dataset.catatan || '');
+                    const excludeCheckbox = document.getElementById('editExcludeFromEfficiency');
+                    if (excludeCheckbox) {
+                        excludeCheckbox.checked = button.dataset.excludeFromEfficiency === '1';
+                    }
 
                     openModal(editModal);
+                });
+            });
+
+            document.querySelectorAll('.order-efficiency-trigger').forEach((button) => {
+                button.addEventListener('click', () => {
+                    try {
+                        const payload = JSON.parse(button.dataset.efficiencyPayload || '{}');
+                        window.dispatchEvent(new CustomEvent('open-order-efficiency-modal', { detail: payload }));
+                    } catch (_) {}
                 });
             });
 
@@ -1453,6 +1511,10 @@ $initialWorkFlowSummary = match (true) {
                         { allowLegacy: true }
                     );
                     syncModalNoteField('edit', @json(old('catatan_status', 'pending')), @json(old('catatan', '')));
+                    const excludeCheckbox = document.getElementById('editExcludeFromEfficiency');
+                    if (excludeCheckbox) {
+                        excludeCheckbox.checked = @json((bool) old('exclude_from_efficiency'));
+                    }
                     openModal(editModal);
                 }
             }
@@ -1552,4 +1614,8 @@ $initialWorkFlowSummary = match (true) {
         });
     </script>
     @include('admin.orders.partials.unique-check')
+    @include('admin.orders.partials.efficiency-prompt-modal')
+    @if ($canManageEfficiency ?? false)
+        @include('admin.efficiency.partials.scrap-calculator-modal')
+    @endif
 </x-layouts.admin>

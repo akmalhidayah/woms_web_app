@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin\Orders;
 
 use App\Domain\Orders\Enums\OrderUserNoteStatus;
+use App\Http\Controllers\Admin\WorkshopEfficiencyController;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\Orders\CheckOrderUniquenessRequest;
 use App\Http\Requests\Admin\Orders\StoreOrderRequest;
@@ -17,6 +18,7 @@ use App\Models\User;
 use App\Models\WorkshopHandover;
 use App\Services\BengkelTasks\WorkshopOrderTaskSyncer;
 use App\Services\Orders\OrderDeletionService;
+use App\Support\AdminMenuRegistry;
 use App\Support\RecentApprovalSignatureResolver;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -88,6 +90,8 @@ class OrderController extends Controller
                 'initialWork.signatures:id,initial_work_id,role_key,role_label,acting_as_label,signer_user_id,signer_name,status,token_encrypted,token_expires_at,signed_at,delegated_from_user_id,delegated_from_name,delegation_reason',
                 'initialWork.signatures.signer:id,name,email,nomor_hp',
             ])
+            ->withCount('scrapMaterialUsages')
+            ->withSum('scrapMaterialUsages', 'berat_kg')
             ->search($search)
             ->when($documentStatus === 'complete', function ($query): void {
                 $query
@@ -130,6 +134,7 @@ class OrderController extends Controller
             'approvalReassignmentUsers' => User::query()
                 ->orderBy('name')
                 ->get(['id', 'name', 'email', 'role', 'nomor_hp']),
+            ...WorkshopEfficiencyController::calculatorModalViewData($request->user()),
         ]);
     }
 
@@ -150,8 +155,13 @@ class OrderController extends Controller
     public function store(StoreOrderRequest $request): RedirectResponse
     {
         $order = DB::transaction(function () use ($request): Order {
+            $payload = $request->validated();
+            if ($request->has('exclude_from_efficiency')) {
+                $payload['exclude_from_efficiency'] = $request->boolean('exclude_from_efficiency');
+            }
+
             $order = Order::create([
-                ...$request->validated(),
+                ...$payload,
                 'created_by' => $request->user()?->id,
             ]);
 
@@ -160,9 +170,20 @@ class OrderController extends Controller
             return $order;
         });
 
-        return redirect()
+        $redirect = redirect()
             ->route('admin.orders.show', $order)
             ->with('status', 'Order pekerjaan berhasil dibuat.');
+
+        if ($order->catatan_status === OrderUserNoteStatus::ApprovedWorkshopJasa
+            && ! $order->exclude_from_efficiency
+            && AdminMenuRegistry::canAccess($request->user(), AdminMenuRegistry::MENU_EFISIENSI_MATERIAL_BEKAS)) {
+            $redirect->with(
+                'efficiency_prompt_order',
+                $order->buildEfficiencyModalPayload('jasa', route('admin.orders.show', $order, false)),
+            );
+        }
+
+        return $redirect;
     }
 
     /**
@@ -170,7 +191,9 @@ class OrderController extends Controller
      */
     public function show(Order $order): View
     {
-        $order->load(['creator', 'documents.uploader', 'scopeOfWork.creator']);
+        $order->load(['creator', 'documents.uploader', 'scopeOfWork.creator', 'orderWorkshop'])
+            ->loadCount('scrapMaterialUsages')
+            ->loadSum('scrapMaterialUsages', 'berat_kg');
 
         $documentMap = $order->documents
             ->filter(fn ($document) => in_array($document->jenis_dokumen->value, ['abnormalitas', 'gambar_teknik'], true))
@@ -180,8 +203,10 @@ class OrderController extends Controller
             'order' => $order,
             'documentMap' => $documentMap,
             'scopeOfWork' => $order->scopeOfWork,
+            'efficiencyContext' => $order->catatan_status === OrderUserNoteStatus::ApprovedWorkshop ? 'bengkel' : 'jasa',
             'recentSignatureDataUrl' => app(RecentApprovalSignatureResolver::class)
                 ->latestFullSignatureForUser(request()->user()),
+            ...WorkshopEfficiencyController::calculatorModalViewData(request()->user()),
         ]);
     }
 
@@ -198,11 +223,19 @@ class OrderController extends Controller
      */
     public function update(UpdateOrderRequest $request, Order $order): RedirectResponse
     {
+        $previousStatus = $order->catatan_status?->value;
         $markedAsMaterialService = false;
 
         DB::transaction(function () use ($request, $order, &$markedAsMaterialService): void {
             $validated = $request->validated();
-            $order->update(collect($validated)->except(['pic_user', 'pelayanan_material'])->all());
+            $orderAttributes = collect($validated)->except(['pic_user', 'pelayanan_material'])->all();
+            if ($request->has('exclude_from_efficiency')) {
+                $orderAttributes['exclude_from_efficiency'] = $request->boolean('exclude_from_efficiency');
+            } else {
+                unset($orderAttributes['exclude_from_efficiency']);
+            }
+
+            $order->update($orderAttributes);
             $workshop = $this->workshopOrderTaskSyncer->ensureWorkshopLifecycle($order->fresh() ?: $order);
             if ($workshop && array_key_exists('pic_user', $validated)) {
                 $workshop->update(['pic_user' => $validated['pic_user']]);
@@ -214,20 +247,45 @@ class OrderController extends Controller
 
         $order->refresh()->load('orderWorkshop');
 
+        $shouldPromptEfficiency = $previousStatus !== OrderUserNoteStatus::ApprovedWorkshopJasa->value
+            && $order->catatan_status === OrderUserNoteStatus::ApprovedWorkshopJasa
+            && ! $order->exclude_from_efficiency
+            && ! $order->scrapMaterialUsages()->exists()
+            && AdminMenuRegistry::canAccess($request->user(), AdminMenuRegistry::MENU_EFISIENSI_MATERIAL_BEKAS);
+
         if ($order->isWorkshopOrder()) {
-            return redirect()
-                ->route('admin.orders.workshop.index', array_filter([
-                    'search' => $order->nomor_order,
-                    'tab' => $markedAsMaterialService ? 'history' : null,
-                ]))
+            $workshopParams = array_filter([
+                'search' => $order->nomor_order,
+                'tab' => $markedAsMaterialService ? 'history' : null,
+            ]);
+            $redirect = redirect()
+                ->route('admin.orders.workshop.index', $workshopParams)
                 ->with('status', $markedAsMaterialService
                     ? 'Order ditandai Pelayanan Material dan langsung masuk Riwayat tanpa Serah Terima.'
                     : 'Order pekerjaan berhasil diperbarui.');
+
+            if ($shouldPromptEfficiency) {
+                $redirect->with(
+                    'efficiency_prompt_order',
+                    $order->buildEfficiencyModalPayload('jasa', route('admin.orders.workshop.index', $workshopParams, false)),
+                );
+            }
+
+            return $redirect;
         }
 
-        return redirect()
+        $redirect = redirect()
             ->route('admin.orders.show', $order)
             ->with('status', 'Order pekerjaan berhasil diperbarui.');
+
+        if ($shouldPromptEfficiency) {
+            $redirect->with(
+                'efficiency_prompt_order',
+                $order->buildEfficiencyModalPayload('jasa', route('admin.orders.show', $order, false)),
+            );
+        }
+
+        return $redirect;
     }
 
     /**
@@ -289,6 +347,8 @@ class OrderController extends Controller
      */
     public function updateUserNote(UpdateOrderUserNoteRequest $request, Order $order): JsonResponse
     {
+        $previousStatus = $order->catatan_status?->value;
+
         DB::transaction(function () use ($request, $order): void {
             $order->update([
                 'catatan_status' => $request->validated('catatan_status'),
@@ -300,6 +360,12 @@ class OrderController extends Controller
 
         $order->refresh();
 
+        $shouldPromptEfficiency = $previousStatus !== OrderUserNoteStatus::ApprovedWorkshopJasa->value
+            && $order->catatan_status === OrderUserNoteStatus::ApprovedWorkshopJasa
+            && ! $order->exclude_from_efficiency
+            && ! $order->scrapMaterialUsages()->exists()
+            && AdminMenuRegistry::canAccess($request->user(), AdminMenuRegistry::MENU_EFISIENSI_MATERIAL_BEKAS);
+
         return response()->json([
             'message' => 'Catatan user berhasil diperbarui.',
             'order' => [
@@ -308,7 +374,34 @@ class OrderController extends Controller
                 'catatan_status_label' => $order->catatan_status?->label(),
                 'catatan' => $order->catatan,
             ],
+            'efficiency_prompt_order' => $shouldPromptEfficiency
+                ? $order->buildEfficiencyModalPayload('jasa', route('admin.orders.index', [], false))
+                : null,
         ]);
+    }
+
+    /**
+     * Tandai / cabut penanda "Material Baru (Tanpa Efisiensi)" pada sebuah order.
+     */
+    public function updateEfficiencyExclusion(Request $request, Order $order): JsonResponse|RedirectResponse
+    {
+        $request->validate([
+            'exclude_from_efficiency' => ['required', 'boolean'],
+        ]);
+
+        $order->update([
+            'exclude_from_efficiency' => $request->boolean('exclude_from_efficiency'),
+        ]);
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'ok' => true,
+                'exclude_from_efficiency' => (bool) $order->exclude_from_efficiency,
+                'order_id' => $order->id,
+            ]);
+        }
+
+        return back()->with('status', 'Pengaturan efisiensi order berhasil diperbarui.');
     }
 
     /**

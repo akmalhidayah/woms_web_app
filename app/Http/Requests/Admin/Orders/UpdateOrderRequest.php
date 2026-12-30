@@ -80,6 +80,7 @@ class UpdateOrderRequest extends FormRequest
             'catatan' => $detailOptions !== null
                 ? [$usesWorkshopRegu ? 'required' : 'nullable', 'string', Rule::in($detailOptions)]
                 : ['nullable', 'string'],
+            'exclude_from_efficiency' => ['nullable', 'boolean'],
         ];
     }
 

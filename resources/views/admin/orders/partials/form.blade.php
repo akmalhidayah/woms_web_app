@@ -239,6 +239,23 @@
                     placeholder="Catatan tambahan admin"
                 >{{ old('catatan', $order->catatan) }}</textarea>
             </div>
+
+            @if ($order->exists)
+                <div class="rounded-2xl border border-slate-200 bg-slate-50/80 px-4 py-3">
+                    <label for="exclude_from_efficiency" class="flex cursor-pointer items-center gap-3 text-sm font-medium text-slate-700">
+                        <input type="hidden" name="exclude_from_efficiency" value="0">
+                        <input
+                            id="exclude_from_efficiency"
+                            name="exclude_from_efficiency"
+                            type="checkbox"
+                            value="1"
+                            class="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                            @checked((bool) old('exclude_from_efficiency', $order->exclude_from_efficiency))
+                        >
+                        <span>Order ini pakai material baru (sembunyikan ikon efisiensi)</span>
+                    </label>
+                </div>
+            @endif
         </div>
     </section>
 

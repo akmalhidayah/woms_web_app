@@ -47,6 +47,7 @@ class Order extends Model
         'target_selesai',
         'biaya',
         'catatan',
+        'exclude_from_efficiency',
         'created_by',
     ];
 
@@ -62,6 +63,7 @@ class Order extends Model
             'tanggal_order' => 'date',
             'target_selesai' => 'date',
             'biaya' => 'decimal:2',
+            'exclude_from_efficiency' => 'boolean',
         ];
     }
 
@@ -380,6 +382,100 @@ class Order extends Model
     public function bengkelTasks(): HasMany
     {
         return $this->hasMany(BengkelTask::class);
+    }
+
+    /**
+     * Pemakaian material bekas / catatan efisiensi yang terhubung ke order ini.
+     */
+    public function scrapMaterialUsages(): HasMany
+    {
+        return $this->hasMany(ScrapMaterialUsage::class);
+    }
+
+    /**
+     * Apakah tombol / aksi pencatatan efisiensi boleh ditampilkan untuk order ini.
+     *
+     * @param  'bengkel'|'jasa'|null  $context
+     */
+    public function canShowEfficiencyAction(?string $context = null): bool
+    {
+        if ($this->exclude_from_efficiency) {
+            return false;
+        }
+
+        if ($context === 'bengkel') {
+            return in_array($this->catatan_status?->value, [
+                OrderUserNoteStatus::ApprovedWorkshop->value,
+                OrderUserNoteStatus::ApprovedWorkshopJasa->value,
+            ], true);
+        }
+
+        if ($context === 'jasa') {
+            return $this->catatan_status === OrderUserNoteStatus::ApprovedWorkshopJasa;
+        }
+
+        return in_array($this->catatan_status?->value, [
+            OrderUserNoteStatus::ApprovedWorkshop->value,
+            OrderUserNoteStatus::ApprovedWorkshopJasa->value,
+        ], true);
+    }
+
+    /**
+     * Default tipe_order pada modal kalkulator efisiensi sesuai konteks halaman.
+     *
+     * @param  'bengkel'|'jasa'|null  $context
+     */
+    public function defaultEfficiencyOrderType(?string $context = null): string
+    {
+        if ($context === 'bengkel') {
+            return ScrapMaterialUsage::TIPE_BENGKEL;
+        }
+
+        if ($context === 'jasa') {
+            return ScrapMaterialUsage::TIPE_JASA;
+        }
+
+        return $this->catatan_status === OrderUserNoteStatus::ApprovedWorkshop
+            ? ScrapMaterialUsage::TIPE_BENGKEL
+            : ScrapMaterialUsage::TIPE_JASA;
+    }
+
+    /**
+     * Payload standar untuk membuka modal kalkulator atau popup prompt efisiensi dari halaman Order.
+     *
+     * @param  'bengkel'|'jasa'|null  $context
+     * @return array<string, mixed>
+     */
+    public function buildEfficiencyModalPayload(?string $context = null, ?string $returnUrl = null): array
+    {
+        $existingCount = array_key_exists('scrap_material_usages_count', $this->attributes)
+            ? (int) $this->attributes['scrap_material_usages_count']
+            : ($this->relationLoaded('scrapMaterialUsages') ? $this->scrapMaterialUsages->count() : 0);
+
+        $existingTotalKg = array_key_exists('scrap_material_usages_sum_berat_kg', $this->attributes)
+            ? round((float) ($this->attributes['scrap_material_usages_sum_berat_kg'] ?? 0), 3)
+            : ($this->relationLoaded('scrapMaterialUsages')
+                ? round((float) $this->scrapMaterialUsages->sum('berat_kg'), 3)
+                : 0.0);
+
+        return [
+            'order_id' => $this->id,
+            'nomor_order' => (string) $this->nomor_order,
+            'nama_pekerjaan' => (string) $this->nama_pekerjaan,
+            'unit_kerja' => (string) ($this->unit_kerja ?? ''),
+            'seksi' => (string) ($this->seksi ?? ''),
+            'tipe_order' => $this->defaultEfficiencyOrderType($context),
+            'existing_count' => $existingCount,
+            'existing_total_kg' => $existingTotalKg,
+            'efficiency_url' => route('admin.efficiency.index', [
+                'tab' => 'material-bekas',
+                'year' => ($this->tanggal_order ?? now())->year,
+                'month' => 0,
+                'search' => $this->nomor_order,
+            ]),
+            'exclusion_url' => route('admin.orders.efficiency-exclusion', $this),
+            'return_url' => $returnUrl ?? request()->getRequestUri(),
+        ];
     }
 
     public function isWorkshopOrder(): bool

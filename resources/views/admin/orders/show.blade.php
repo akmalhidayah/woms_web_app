@@ -3,9 +3,12 @@
         $abnormalitas = $documentMap->get('abnormalitas');
         $gambarTeknik = $documentMap->get('gambar_teknik');
         $scopeItems = $scopeOfWork?->scope_items ?? [];
-        $showSowOnLoad = old('scope_pekerjaan') || old('nama_penginput');
+        $showSowOnLoad = old('form_context') !== 'efficiency_scrap' && (old('scope_pekerjaan') || old('nama_penginput'));
         $abnormalitasUploadHint = 'Maks. 10 MB - PDF';
         $gambarTeknikUploadHint = 'Maks. 10 MB - JPG, JPEG, PDF - bisa pilih beberapa file, digabung jadi satu PDF';
+        $canShowOrderEfficiency = ($canManageEfficiency ?? false) && $order->canShowEfficiencyAction($efficiencyContext ?? null);
+        $scrapCount = (int) ($order->scrap_material_usages_count ?? 0);
+        $scrapTotalKg = round((float) ($order->scrap_material_usages_sum_berat_kg ?? 0), 2);
     @endphp
 
     <div
@@ -16,13 +19,15 @@
         })"
         class="space-y-3"
     >
-        @if (session('status'))
+        @include('admin.orders.partials.efficiency-saved-notice')
+
+        @if (session('status') && ! (($canManageEfficiency ?? false) && session()->has('efficiency_prompt_order')))
             <div class="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11px] font-medium text-emerald-700">
                 {{ session('status') }}
             </div>
         @endif
 
-        @if ($errors->any())
+        @if ($errors->any() && old('form_context') !== 'efficiency_scrap')
             <div class="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] text-rose-700">
                 <div class="font-semibold">Periksa kembali data dokumen.</div>
                 <ul class="mt-1 list-disc pl-4">
@@ -45,10 +50,30 @@
                     </div>
                 </div>
 
-                <a href="{{ $returnUrl ?? route('admin.orders.index') }}" class="inline-flex w-fit items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-[10px] font-semibold text-blue-700 transition hover:bg-blue-100">
-                    <i data-lucide="arrow-left" class="h-3 w-3"></i>
-                    Kembali
-                </a>
+                <div class="flex flex-wrap items-center gap-2">
+                    @if ($canShowOrderEfficiency)
+                        <button
+                            type="button"
+                            data-efficiency-order-id="{{ $order->id }}"
+                            @click="$dispatch('open-order-efficiency-modal', @js($order->buildEfficiencyModalPayload($efficiencyContext ?? null, request()->getRequestUri())))"
+                            class="inline-flex w-fit items-center gap-1.5 rounded-lg border border-teal-200 bg-teal-50 px-3 py-1.5 text-[10px] font-semibold text-teal-800 transition hover:bg-teal-100"
+                            title="{{ $scrapCount > 0 ? 'Sudah tercatat '.$scrapCount.' item · '.number_format($scrapTotalKg, 2, ',', '.').' Kg — klik untuk tambah material' : 'Catat Efisiensi & Material Bekas' }}"
+                        >
+                            <i data-lucide="recycle" class="h-3 w-3 text-teal-700"></i>
+                            <span>Catat Efisiensi</span>
+                            @if ($scrapCount > 0)
+                                <span class="inline-flex items-center rounded-full bg-emerald-600 px-1.5 py-0.5 text-[9px] font-bold text-white">
+                                    {{ $scrapCount }} &middot; {{ number_format($scrapTotalKg, 1, ',', '.') }} Kg
+                                </span>
+                            @endif
+                        </button>
+                    @endif
+
+                    <a href="{{ $returnUrl ?? route('admin.orders.index') }}" class="inline-flex w-fit items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-[10px] font-semibold text-blue-700 transition hover:bg-blue-100">
+                        <i data-lucide="arrow-left" class="h-3 w-3"></i>
+                        Kembali
+                    </a>
+                </div>
             </div>
 
             <div class="mt-2 flex flex-wrap gap-1.5 border-t border-slate-100 pt-2">
@@ -207,4 +232,9 @@
 
         @include('admin.orders.partials.scope-of-work-modal', ['order' => $order, 'scopeOfWork' => $scopeOfWork])
     </div>
+
+    @include('admin.orders.partials.efficiency-prompt-modal')
+    @if ($canManageEfficiency ?? false)
+        @include('admin.efficiency.partials.scrap-calculator-modal')
+    @endif
 </x-layouts.admin>

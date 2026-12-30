@@ -9,6 +9,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Order;
 use App\Models\ScrapMaterialUsage;
 use App\Models\UnitWorkSection;
+use App\Models\User;
 use App\Models\WorkshopConsumablePrice;
 use App\Models\WorkshopConsumableUsage;
 use App\Models\WorkshopOsLaborCost;
@@ -20,6 +21,7 @@ use App\Services\WorkshopEfficiency\HistoryConsumableSyncService;
 use App\Services\WorkshopEfficiency\ScrapWeightCalculator;
 use App\Services\WorkshopEfficiency\WorkshopEfficiencyAnalyticsService;
 use App\Services\WorkshopEfficiency\WorkshopEfficiencyExcelExporter;
+use App\Support\AdminMenuRegistry;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Database\Seeders\WorkshopEfficiencyMasterSeeder;
 use Illuminate\Http\JsonResponse;
@@ -27,6 +29,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -52,6 +55,41 @@ class WorkshopEfficiencyController extends Controller
         private readonly GoogleSheetsReader $googleSheetsReader,
         private readonly GoogleDriveMediaService $googleDriveMedia,
     ) {}
+
+    /**
+     * Data ringan khusus modal kalkulator material bekas untuk halaman Order (tanpa query analitik).
+     *
+     * @return array{
+     *     canManageEfficiency: bool,
+     *     activeReferencePrices: Collection<int, WorkshopReferencePrice>,
+     *     densityPresets: list<array<string, mixed>>,
+     *     standardProfileGroups: array<string, mixed>
+     * }
+     */
+    public static function calculatorModalViewData(?User $user): array
+    {
+        $canManageEfficiency = AdminMenuRegistry::canAccess($user, AdminMenuRegistry::MENU_EFISIENSI_MATERIAL_BEKAS);
+
+        if (! $canManageEfficiency) {
+            return [
+                'canManageEfficiency' => false,
+                'activeReferencePrices' => collect(),
+                'densityPresets' => [],
+                'standardProfileGroups' => [],
+            ];
+        }
+
+        return [
+            'canManageEfficiency' => true,
+            'activeReferencePrices' => WorkshopReferencePrice::query()
+                ->where('is_active', true)
+                ->orderBy('kategori')
+                ->orderBy('kode')
+                ->get(),
+            'densityPresets' => ScrapWeightCalculator::densityPresets(),
+            'standardProfileGroups' => ScrapWeightCalculator::standardProfileGroups(),
+        ];
+    }
 
     public function index(Request $request): View
     {
@@ -417,6 +455,74 @@ class WorkshopEfficiencyController extends Controller
 
         $usage = ScrapMaterialUsage::query()->create($payload);
 
+        if ($usage->order_id) {
+            Order::query()
+                ->whereKey($usage->order_id)
+                ->where('exclude_from_efficiency', true)
+                ->update(['exclude_from_efficiency' => false]);
+        }
+
+        $safeReturnUrl = $this->resolveSafeInternalReturnUrl(
+            is_string($request->input('_return_url')) ? $request->input('_return_url') : null,
+            $request,
+        );
+
+        $efficiencyLink = route('admin.efficiency.index', [
+            'tab' => 'material-bekas',
+            'year' => $usage->tanggal->year,
+            'month' => $usage->tanggal->month,
+            'search' => $usage->nomor_order,
+        ]);
+
+        if ($safeReturnUrl !== null) {
+            $redirectResponse = redirect()->to($safeReturnUrl);
+
+            if ($request->boolean('save_and_add_more')) {
+                $dim = is_array($usage->dimensi_json) ? $usage->dimensi_json : [];
+                $existingCount = $usage->order_id
+                    ? ScrapMaterialUsage::query()->where('order_id', $usage->order_id)->count()
+                    : 0;
+                $existingTotalKg = $usage->order_id
+                    ? round((float) ScrapMaterialUsage::query()->where('order_id', $usage->order_id)->sum('berat_kg'), 3)
+                    : 0.0;
+
+                return $redirectResponse
+                    ->with('prefill_scrap_order', [
+                        'tanggal' => $usage->tanggal->format('Y-m-d'),
+                        'order_id' => $usage->order_id ? (string) $usage->order_id : '',
+                        'nomor_order' => (string) ($usage->nomor_order ?? ''),
+                        'tipe_order' => $usage->tipe_order,
+                        'sumber_material' => $usage->sumber_material ?: ScrapMaterialUsage::SUMBER_MATERIAL_BEKAS,
+                        'nama_pekerjaan' => $usage->nama_pekerjaan,
+                        'unit_kerja' => (string) ($usage->unit_kerja ?? ''),
+                        'seksi' => (string) ($usage->seksi ?? ''),
+                        'reference_price_id' => $usage->reference_price_id ? (string) $usage->reference_price_id : '',
+                        'bentuk_material' => $usage->bentuk_material,
+                        'profile_group' => (string) ($dim['profile_group'] ?? 'besi_siku'),
+                        'density' => (float) ($dim['density'] ?? ScrapWeightCalculator::DEFAULT_STEEL_DENSITY),
+                        'return_url' => $safeReturnUrl,
+                        'existing_count' => $existingCount,
+                        'existing_total_kg' => $existingTotalKg,
+                        'efficiency_url' => $efficiencyLink,
+                    ])
+                    ->with('efficiency_saved_notice', [
+                        'message' => 'Baris material berhasil disimpan. Silakan lanjutkan input baris berikutnya untuk Order yang sama.',
+                        'url' => $efficiencyLink,
+                        'nomor_order' => (string) ($usage->nomor_order ?? ''),
+                    ]);
+            }
+
+            return $redirectResponse->with('efficiency_saved_notice', [
+                'message' => sprintf(
+                    'Pemakaian material bekas untuk Order %s berhasil dicatat (%s Kg).',
+                    $usage->nomor_order ?: '-',
+                    number_format((float) $usage->berat_kg, 2, ',', '.'),
+                ),
+                'url' => $efficiencyLink,
+                'nomor_order' => (string) ($usage->nomor_order ?? ''),
+            ]);
+        }
+
         $redirectResponse = redirect()
             ->route('admin.efficiency.index', [
                 'tab' => $request->input('_return_tab', 'material-bekas'),
@@ -446,6 +552,54 @@ class WorkshopEfficiencyController extends Controller
         }
 
         return $redirectResponse->with('success', 'Pemakaian material & pekerjaan berhasil dicatat.');
+    }
+
+    private function resolveSafeInternalReturnUrl(?string $url, Request $request): ?string
+    {
+        if ($url === null) {
+            return null;
+        }
+
+        $trimmed = trim($url);
+        if ($trimmed === '' || preg_match('/[\r\n\0\\\\]/', $trimmed) === 1) {
+            return null;
+        }
+
+        if (str_starts_with($trimmed, '/')) {
+            return str_starts_with($trimmed, '//') ? null : $trimmed;
+        }
+
+        $parts = parse_url($trimmed);
+        if (! is_array($parts)) {
+            return null;
+        }
+
+        $scheme = strtolower((string) ($parts['scheme'] ?? ''));
+        $host = strtolower((string) ($parts['host'] ?? ''));
+        $path = (string) ($parts['path'] ?? '');
+
+        if (! in_array($scheme, ['http', 'https'], true)
+            || $host === ''
+            || $host !== strtolower($request->getHost())
+            || isset($parts['user'])
+            || isset($parts['pass'])
+            || ($path !== '' && str_starts_with($path, '//'))) {
+            return null;
+        }
+
+        if (isset($parts['port']) && (int) $parts['port'] !== (int) $request->getPort()) {
+            return null;
+        }
+
+        $safePath = $path !== '' ? $path : '/';
+        if (! str_starts_with($safePath, '/')) {
+            $safePath = '/'.$safePath;
+        }
+
+        $query = isset($parts['query']) && $parts['query'] !== '' ? '?'.$parts['query'] : '';
+        $fragment = isset($parts['fragment']) && $parts['fragment'] !== '' ? '#'.$parts['fragment'] : '';
+
+        return $safePath.$query.$fragment;
     }
 
     public function updateScrap(Request $request, ScrapMaterialUsage $scrapUsage): RedirectResponse

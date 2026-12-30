@@ -3,14 +3,14 @@
         $today = now()->format('Y-m-d');
     @endphp
 
-    @if (session('status'))
+    @if (session('status') && ! (($canManageEfficiency ?? false) && (session()->has('efficiency_prompt_order') || session()->has('efficiency_saved_notice'))))
         <div id="flash-success" data-message="{{ session('status') }}" class="hidden"></div>
     @endif
     @if (session('work_package_order'))
         <div id="work-package-order" data-payload='@json(session('work_package_order'))' class="hidden"></div>
     @endif
 
-    @if ($errors->any())
+    @if ($errors->any() && old('form_context') !== 'efficiency_scrap')
         <div id="flash-error" data-message="{{ implode(' | ', $errors->all()) }}" class="hidden"></div>
     @endif
 
@@ -324,6 +324,8 @@
             @endforeach
         </nav>
 
+        @include('admin.orders.partials.efficiency-saved-notice')
+
         <section class="order-list-panel overflow-visible rounded-[1.35rem] border border-slate-200 bg-white shadow-sm">
             <div class="overflow-x-auto">
                 <table class="min-w-full divide-y divide-slate-200 text-[10px] text-slate-700 order-workshop-table">
@@ -522,6 +524,32 @@
                                             <span class="truncate">{{ $workshopSummary }}</span>
                                         </button>
                                         <div class="order-workshop-actions">
+                                            @if (($canManageEfficiency ?? false) && $order->canShowEfficiencyAction('bengkel'))
+                                                @php
+                                                    $bengkelScrapCount = (int) ($order->scrap_material_usages_count ?? 0);
+                                                    $bengkelScrapKg = round((float) ($order->scrap_material_usages_sum_berat_kg ?? 0), 2);
+                                                    $bengkelScrapTooltip = $bengkelScrapCount > 0
+                                                        ? sprintf('Sudah tercatat %d item · %s Kg — klik untuk tambah material', $bengkelScrapCount, number_format($bengkelScrapKg, 2, ',', '.'))
+                                                        : 'Catat Efisiensi & Material Bekas';
+                                                @endphp
+                                                <button
+                                                    type="button"
+                                                    title="{{ $bengkelScrapTooltip }}"
+                                                    aria-label="{{ $bengkelScrapTooltip }}"
+                                                    class="order-efficiency-trigger relative inline-flex h-8 w-8 items-center justify-center rounded-lg border border-teal-200 bg-teal-50 text-teal-700 shadow-sm transition hover:bg-teal-100"
+                                                    data-efficiency-order-id="{{ $order->id }}"
+                                                    data-efficiency-payload='@json($order->buildEfficiencyModalPayload('bengkel', request()->getRequestUri()))'
+                                                >
+                                                    <i data-lucide="recycle" class="h-3.5 w-3.5"></i>
+                                                    @if ($bengkelScrapCount > 0)
+                                                        <span class="pointer-events-none absolute -top-1 -right-1 inline-flex h-3.5 w-3.5 items-center justify-center rounded-full bg-emerald-500 text-white ring-2 ring-white">
+                                                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" class="h-2 w-2" aria-hidden="true">
+                                                                <path d="M20 6 9 17l-5-5" />
+                                                            </svg>
+                                                        </span>
+                                                    @endif
+                                                </button>
+                                            @endif
                                             <button
                                                 type="button"
                                                 title="Detail &amp; Dokumen"
@@ -544,6 +572,7 @@
                                                 aria-label="Edit order"
                                                 class="edit-order-trigger inline-flex h-8 w-8 items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700 shadow-sm transition hover:bg-emerald-100"
                                                 data-action="{{ route('admin.orders.update', $order) }}"
+                                                data-order-id="{{ $order->id }}"
                                                 data-order-key="{{ $order->getRouteKey() }}"
                                                 data-nomor-order="{{ $order->nomor_order }}"
                                                 data-notifikasi="{{ $order->notifikasi }}"
@@ -559,6 +588,7 @@
                                                 data-tanggal-order="{{ optional($order->tanggal_order)->format('Y-m-d') }}"
                                                 data-pelayanan-material="{{ $workshop?->legacyCompleted() ? '1' : '0' }}"
                                                 data-pelayanan-material-locked="{{ $order->workshopHandover ? '1' : '0' }}"
+                                                data-exclude-from-efficiency="{{ $order->exclude_from_efficiency ? '1' : '0' }}"
                                             >
                                                 <i data-lucide="pencil" class="h-3.5 w-3.5"></i>
                                             </button>
@@ -982,6 +1012,20 @@
                                 <p class="mt-1 text-xs font-medium text-rose-600">{{ $message }}</p>
                             @enderror
                         @endif
+                    </div>
+                    <div class="md:col-span-2">
+                        <label for="editExcludeFromEfficiency" class="flex cursor-pointer items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs font-medium text-slate-700 transition hover:bg-slate-100/70">
+                            <input type="hidden" name="exclude_from_efficiency" value="0">
+                            <input
+                                id="editExcludeFromEfficiency"
+                                name="exclude_from_efficiency"
+                                type="checkbox"
+                                value="1"
+                                class="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                                @checked(old('form_context') === 'edit' && (bool) old('exclude_from_efficiency'))
+                            >
+                            <span>Order ini pakai material baru (sembunyikan ikon efisiensi)</span>
+                        </label>
                     </div>
                 </div>
 
@@ -1600,9 +1644,22 @@
                     );
                     syncModalNoteField('edit', button.dataset.catatanStatus || defaultWorkshopStatus, button.dataset.catatan || '');
                     setMaterialService('edit', button.dataset.pelayananMaterial === '1', button.dataset.pelayananMaterialLocked === '1');
+                    const excludeCheckbox = document.getElementById('editExcludeFromEfficiency');
+                    if (excludeCheckbox) {
+                        excludeCheckbox.checked = button.dataset.excludeFromEfficiency === '1';
+                    }
 
                     closeRowActionMenus();
                     openEditOrderModal();
+                });
+            });
+
+            document.querySelectorAll('.order-efficiency-trigger').forEach((button) => {
+                button.addEventListener('click', () => {
+                    try {
+                        const payload = JSON.parse(button.dataset.efficiencyPayload || '{}');
+                        window.dispatchEvent(new CustomEvent('open-order-efficiency-modal', { detail: payload }));
+                    } catch (_) {}
                 });
             });
 
@@ -1641,6 +1698,10 @@
                     );
                     syncModalNoteField('edit', @json(old('catatan_status', \App\Domain\Orders\Enums\OrderUserNoteStatus::ApprovedWorkshop->value)), @json(old('catatan', '')));
                     setMaterialService('edit', @json((bool) old('pelayanan_material')), editTrigger.dataset.pelayananMaterialLocked === '1');
+                    const excludeCheckbox = document.getElementById('editExcludeFromEfficiency');
+                    if (excludeCheckbox) {
+                        excludeCheckbox.checked = @json((bool) old('exclude_from_efficiency'));
+                    }
                     openEditOrderModal();
                 }
             }
@@ -1835,19 +1896,30 @@
 
             const workPackageOrder = document.getElementById('work-package-order');
             const workPackagePayload = workPackageOrder?.dataset.payload ? JSON.parse(workPackageOrder.dataset.payload) : null;
-            if (workPackagePayload?.url && swal) {
-                swal.fire({
-                    icon: 'success',
-                    title: 'Order berhasil dibuat',
-                    text: `Order ${workPackagePayload.nomor_order} berhasil dibuat. Apakah pekerjaan ini perlu dibagi menjadi beberapa paket?`,
-                    showCancelButton: true,
-                    confirmButtonText: 'Atur Pembagian Pekerjaan',
-                    cancelButtonText: 'Tidak, Selesai',
-                }).then((result) => {
-                    if (result.isConfirmed) {
-                        window.location.href = workPackagePayload.url;
-                    }
-                });
+            const hasEfficiencyPrompt = Boolean(@json(($canManageEfficiency ?? false) && session()->has('efficiency_prompt_order')));
+            const showWorkPackagePrompt = () => {
+                if (workPackagePayload?.url && swal) {
+                    swal.fire({
+                        icon: 'success',
+                        title: 'Order berhasil dibuat',
+                        text: `Order ${workPackagePayload.nomor_order} berhasil dibuat. Apakah pekerjaan ini perlu dibagi menjadi beberapa paket?`,
+                        showCancelButton: true,
+                        confirmButtonText: 'Atur Pembagian Pekerjaan',
+                        cancelButtonText: 'Tidak, Selesai',
+                    }).then((result) => {
+                        if (result.isConfirmed) {
+                            window.location.href = workPackagePayload.url;
+                        }
+                    });
+                }
+            };
+
+            if (hasEfficiencyPrompt) {
+                window.addEventListener('efficiency-prompt-dismissed', () => {
+                    showWorkPackagePrompt();
+                }, { once: true });
+            } else {
+                showWorkPackagePrompt();
             }
 
             if (errorFlash?.dataset.message) {
@@ -1888,4 +1960,8 @@
         });
     </script>
     @include('admin.orders.partials.unique-check')
+    @include('admin.orders.partials.efficiency-prompt-modal')
+    @if ($canManageEfficiency ?? false)
+        @include('admin.efficiency.partials.scrap-calculator-modal')
+    @endif
 </x-layouts.admin>
